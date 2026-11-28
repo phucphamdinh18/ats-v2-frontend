@@ -30,10 +30,10 @@ beforeEach(() => {
   api.client.mockReturnValue({
     from: () => ({ select: () => ({ order: api.templateOrder }) }),
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { email: "ta@example.test" } }, error: null }) },
-    functions: { invoke: vi.fn().mockResolvedValue({ data: { sender_email: "ta@example.test", ready: true }, error: null }) },
+    functions: { invoke: vi.fn().mockResolvedValue({ data: { sender_email: "ta@example.test", ready: false, reason: "GMAIL_PERMISSION_REQUIRED" }, error: null }) },
   });
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 it("fills invitation details from the selected candidate's booked Job interview and removes duplicate schedule fields", async () => {
   render(<BoschInterviewTemplates jobId="job-1" jobTitle="Engineer" initialApplication={null} onAccessLost={vi.fn()} />);
@@ -49,13 +49,22 @@ it("fills invitation details from the selected candidate's booked Job interview 
   expect(screen.queryByLabelText("Ngày phỏng vấn")).toBeNull();
   expect(screen.queryByLabelText("Giờ phỏng vấn")).toBeNull();
   expect(screen.queryByLabelText("Địa điểm")).toBeNull();
-  expect(screen.getByRole("button", { name: "Gửi thư mời" }).hasAttribute("disabled")).toBe(false);
+  const openDraftButton = screen.getByRole("button", { name: "Mở Gmail để gửi thư" });
+  expect(openDraftButton.hasAttribute("disabled")).toBe(false);
+  const openGmail = vi.spyOn(window, "open").mockImplementation(() => ({ opener: null } as unknown as Window));
+  fireEvent.click(openDraftButton);
+  expect(openGmail).toHaveBeenCalledTimes(1);
+  const composeUrl = new URL(String(openGmail.mock.calls[0]?.[0]));
+  expect(composeUrl.origin).toBe("https://mail.google.com");
+  expect(composeUrl.searchParams.get("to")).toBe("candidate@example.test");
+  expect(composeUrl.searchParams.get("authuser")).toBe("ta@example.test");
+  expect(composeUrl.searchParams.get("su")).toContain("Engineer");
 });
 
-it("requires an internal booking before enabling candidate invitation sending", async () => {
+it("requires an internal booking before enabling a candidate Gmail draft", async () => {
   api.worklist.mockResolvedValue([]);
   render(<BoschInterviewTemplates jobId="job-1" jobTitle="Engineer" initialApplication={null} onAccessLost={vi.fn()} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "Ứng viên" }), { target: { value: application.application_id } });
   expect(await screen.findByText(/Hãy đặt lịch nội bộ trước/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Gửi thư mời" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Mở Gmail để gửi thư" }).hasAttribute("disabled")).toBe(true);
 });
