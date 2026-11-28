@@ -133,10 +133,11 @@ export type CreateInterviewInput = {
   timezone: string;
   location?: string;
   meeting_url?: string;
+  meeting_mode?: "ONSITE" | "ONLINE";
   notes?: string;
 };
 
-export type InterviewCalendarSync = { status: "SYNCED" | "SYNC_FAILED"; invitation_requested?: boolean; event_url?: string | null; code?: string };
+export type InterviewCalendarSync = { status: "SYNCED" | "SYNC_FAILED"; invitation_requested?: boolean; event_url?: string | null; meeting_url?: string | null; meeting_link_pending?: boolean; code?: string };
 
 export async function createInterview(input: CreateInterviewInput): Promise<{ interview_id: string; created: boolean; calendar_sync: InterviewCalendarSync }> {
   const { data, error } = await getClient().functions.invoke("interviews", { body: { action: "create", ...input } });
