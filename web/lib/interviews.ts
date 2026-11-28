@@ -212,6 +212,16 @@ export async function cancelInterview(interviewId: string) {
   return interviewCommand<{ interview_id: string; cancelled: boolean; calendar_sync?: { status: string; code?: string } }>({ action: "cancel", request_id: crypto.randomUUID(), interview_id: interviewId }, "interview");
 }
 
+export async function rescheduleInterview(input: { interviewId: string; startsAt: string; endsAt: string }) {
+  assertInterviewId(input.interviewId);
+  const startsAt = Date.parse(input.startsAt); const endsAt = Date.parse(input.endsAt);
+  if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || startsAt >= endsAt || startsAt <= Date.now()) throw new Error("Thời gian mới phải hợp lệ và nằm trong tương lai.");
+  return interviewCommand<{ interview_id: string; rescheduled: boolean; starts_at: string; ends_at: string; calendar_sync?: { status: string; code?: string } }>({
+    action: "reschedule", request_id: crypto.randomUUID(), interview_id: input.interviewId,
+    starts_at: new Date(startsAt).toISOString(), ends_at: new Date(endsAt).toISOString(),
+  }, "interview");
+}
+
 export async function listInterviewFeedback(interviewId: string) {
   assertInterviewId(interviewId);
   return interviewCommand<InterviewFeedback[]>({ action: "feedback_list", interview_id: interviewId }, "feedback");
