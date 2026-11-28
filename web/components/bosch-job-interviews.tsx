@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { listApplications, type Application } from "@/lib/applications";
-import { cancelInterview, completeInterview, createInterview, listInterviewAvailability, listInterviewDecisions, listInterviewFeedback, listInterviewRoster, listInterviewWorklist, submitInterviewDecision, submitInterviewFeedback, syncInterviewGoogleCalendar, type InterviewBusySlot, type InterviewDecision, type InterviewFeedback, type InterviewGoogleCalendarStatus, type InterviewRosterMember, type InterviewStatus, type InterviewWorklistItem } from "@/lib/interviews";
+import { cancelInterview, completeInterview, createInterview, rescheduleInterview, listInterviewAvailability, listInterviewDecisions, listInterviewFeedback, listInterviewRoster, listInterviewWorklist, submitInterviewDecision, submitInterviewFeedback, syncInterviewGoogleCalendar, type InterviewBusySlot, type InterviewDecision, type InterviewFeedback, type InterviewGoogleCalendarStatus, type InterviewRosterMember, type InterviewStatus, type InterviewWorklistItem } from "@/lib/interviews";
 import { beginGoogleCalendarConnection } from "@/lib/google-calendar";
 import { ApiError } from "@/lib/supabase";
 import { useLanguage } from "./language";
@@ -37,6 +37,10 @@ export function InterviewLifecycleActions({ item, en, onChanged, onAccessLost }:
   const [strengths, setStrengths] = useState(""); const [concerns, setConcerns] = useState(""); const [summary, setSummary] = useState("");
   const [decision, setDecision] = useState<InterviewDecision["decision"]>("PROCEED"); const [decisionNote, setDecisionNote] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [rescheduleStart, setRescheduleStart] = useState(localInputValue(new Date(item.starts_at)));
+  const [rescheduleEnd, setRescheduleEnd] = useState(localInputValue(new Date(item.ends_at)));
+  useEffect(() => { setRescheduleOpen(false); setRescheduleStart(localInputValue(new Date(item.starts_at))); setRescheduleEnd(localInputValue(new Date(item.ends_at))); }, [item.id, item.starts_at, item.ends_at]);
   const mayReadFeedback = item.is_participant || item.can_decide || item.can_manage;
   useEffect(() => {
     let active = true; setFeedback([]); setDecisions([]); setError(""); setNotice("");
@@ -57,9 +61,40 @@ export function InterviewLifecycleActions({ item, en, onChanged, onAccessLost }:
     <strong>{en ? "Interview actions" : "Thao tác phỏng vấn"}</strong>
     {error && <p role="alert" className={styles.error}>{error}</p>}{notice && <p role="status" className={styles.bookingSuccess}>{notice}</p>}
     {item.status === "SCHEDULED" && item.can_manage && <div className={styles.bookingActions}>
+      <button type="button" className={styles.outline} disabled={busy} onClick={() => { setError(""); setNotice(""); setRescheduleOpen((open) => !open); }}>{en ? "Reschedule" : "Đổi lịch"}</button>
       <button type="button" className={styles.outline} disabled={busy || !startPassed} title={!startPassed ? (en ? "Available after the interview starts." : "Chỉ dùng được sau khi buổi phỏng vấn bắt đầu.") : undefined} onClick={() => void submit(() => completeInterview(item.id), en ? "Interview marked as completed." : "Đã đánh dấu phỏng vấn hoàn tất.")}>{en ? "Mark completed" : "Đánh dấu hoàn tất"}</button>
       <button type="button" className={styles.outline} disabled={busy} onClick={() => { const ok = window.confirm(en ? "Cancel this interview? Google Calendar will remove the event and notify invitees." : "Hủy buổi phỏng vấn này? Google Calendar sẽ xóa sự kiện và gửi thông báo hủy cho người được mời."); if (ok) void submit(() => cancelInterview(item.id), en ? "Interview cancelled. Google Calendar cancellation was requested." : "Đã hủy phỏng vấn và yêu cầu Google Calendar gửi thông báo."); }}>{en ? "Cancel interview" : "Hủy phỏng vấn"}</button>
     </div>}
+    {item.status === "SCHEDULED" && item.can_manage && rescheduleOpen && <form onSubmit={(event) => {
+      event.preventDefault();
+      const start = new Date(rescheduleStart); const end = new Date(rescheduleEnd);
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start.getTime() <= Date.now() || start >= end) {
+        setError(en ? "Choose a valid future start and end time." : "Chọn giờ bắt đầu trong tương lai và giờ kết thúc sau giờ bắt đầu."); return;
+      }
+      void (async () => {
+        setBusy(true); setError(""); setNotice("");
+        try {
+          const result = await rescheduleInterview({ interviewId: item.id, startsAt: start.toISOString(), endsAt: end.toISOString() });
+          setRescheduleOpen(false); setNotice(result.calendar_sync?.status === "SYNCED"
+            ? (en ? "Interview rescheduled. Google Calendar sent an update to internal invitees." : "Đã đổi lịch. Google Calendar đã gửi cập nhật cho người tham gia nội bộ.")
+            : (en ? "Interview time saved, but Google Calendar was not updated. Use Sync Google Calendar to retry." : "Đã lưu giờ mới nhưng chưa cập nhật được Google Calendar. Hãy dùng Đồng bộ Google Calendar để thử lại."));
+          onChanged();
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : (en ? "Could not reschedule this interview." : "Không đổi được lịch phỏng vấn."));
+          if (cause instanceof ApiError && cause.status === 401) onAccessLost();
+        } finally { setBusy(false); }
+      })();
+    }}>
+      <div className={styles.bookingParticipants}>
+        <label className={styles.bookingField}><span>{en ? "New start" : "Giờ bắt đầu mới"}</span><input type="datetime-local" required value={rescheduleStart} min={localInputValue(new Date())} onChange={(event) => setRescheduleStart(event.target.value)} /></label>
+        <label className={styles.bookingField}><span>{en ? "New end" : "Giờ kết thúc mới"}</span><input type="datetime-local" required value={rescheduleEnd} min={rescheduleStart || localInputValue(new Date())} onChange={(event) => setRescheduleEnd(event.target.value)} /></label>
+        <p>{en ? "Internal Google Calendar invitees will receive the updated time. Send the candidate an updated email separately." : "Người được mời trong Google Calendar sẽ nhận giờ mới. Hãy gửi email cập nhật cho ứng viên riêng."}</p>
+        <div className={styles.bookingActions}>
+          <button type="submit" className={styles.outline} disabled={busy}>{busy ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save new time" : "Lưu lịch mới")}</button>
+          <button type="button" className={styles.outline} disabled={busy} onClick={() => setRescheduleOpen(false)}>{en ? "Cancel" : "Đóng"}</button>
+        </div>
+      </div>
+    </form>}
     {item.status === "COMPLETED" && item.is_participant && !item.feedback_submitted && <form onSubmit={(event) => { event.preventDefault(); void submit(() => submitInterviewFeedback({ interviewId: item.id, score, recommendation, strengths, concerns, summary }), en ? "Feedback submitted." : "Đã gửi feedback."); }}>
       <label className={styles.bookingField}><span>{en ? "Score (1–5)" : "Điểm (1–5)"}</span><select value={score} onChange={(event) => setScore(Number(event.target.value))}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option><option value={4}>4</option><option value={5}>5</option></select></label>
       <label className={styles.bookingField}><span>{en ? "Recommendation" : "Đề xuất"}</span><select value={recommendation} onChange={(event) => setRecommendation(event.target.value as InterviewFeedback["recommendation"])}><option value="STRONG_YES">Strong yes</option><option value="YES">Yes</option><option value="NO">No</option><option value="STRONG_NO">Strong no</option></select></label>
