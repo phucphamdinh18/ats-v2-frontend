@@ -148,7 +148,7 @@ export default function BoschJobDetail({ job, onBack, onEdit, onModule, canViewO
       </div>
       <div role="tabpanel" aria-label={interviewView === "calendar" ? (en ? "Internal calendar" : "Lịch nội bộ") : (en ? "Candidate invitation" : "Thư mời ứng viên")}>
         {interviewView === "calendar"
-          ? <BoschJobInterviews key={job.id} jobId={job.id} initialApplicationId={initialBookingApplicationId} showWorklist={false} onAccessLost={onAccessLost || NOOP_ACCESS} onAllInterviews={() => onModule("interviews")}/>
+          ? <BoschJobInterviews key={job.id} jobId={job.id} initialApplicationId={initialBookingApplicationId} showWorklist={false} onAccessLost={onAccessLost || NOOP_ACCESS} onAllInterviews={() => onModule("interviews")} onBooked={(application) => { setSelectedApplication(application); setInterviewView("candidate-email"); }}/>
           : <BoschInterviewTemplates key={job.id} jobId={job.id} initialApplication={selectedApplication} jobTitle={job.title} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
       </div>
     </section>}
