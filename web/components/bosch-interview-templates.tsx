@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { getClient, ApiError } from "@/lib/supabase";
 import { listApplications, type Application } from "@/lib/applications";
 import { candidateProfile } from "@/lib/candidates";
-import { listInterviewWorklist, type InterviewWorklistItem } from "@/lib/interviews";
+import { getCandidateCalendarInviteStatus, listInterviewWorklist, sendCandidateCalendarInvite, type CandidateCalendarInvitation, type InterviewWorklistItem } from "@/lib/interviews";
 import { useLanguage } from "./language";
 import { Copy, MailPlus, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import styles from "./bosch-interview-templates.module.css";
@@ -58,6 +58,9 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
   const [scheduleError, setScheduleError] = useState("");
   const [senderEmail, setSenderEmail] = useState("");
   const [senderLoading, setSenderLoading] = useState(false);
+  const [calendarInvite, setCalendarInvite] = useState<CandidateCalendarInvitation | null>(null);
+  const [calendarInviteLoading, setCalendarInviteLoading] = useState(false);
+  const [calendarInviteError, setCalendarInviteError] = useState("");
   const [emailFields, setEmailFields] = useState({ recruiter_name: "" });
   const previewSubject = useMemo(() => renderPreview(draft.subject), [draft.subject]);
   const previewBody = useMemo(() => renderPreview(draft.body_text), [draft.body_text]);
@@ -154,6 +157,21 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     return () => { active = false; };
   }, [en, onAccessLost, selectedInterview?.id]);
   useEffect(() => {
+    let active = true;
+    setCalendarInvite(null);
+    setCalendarInviteError("");
+    if (!selectedInterview || !candidateEmail) { setCalendarInviteLoading(false); return () => { active = false; }; }
+    setCalendarInviteLoading(true);
+    void getCandidateCalendarInviteStatus(selectedInterview.id).then((result) => {
+      if (active) setCalendarInvite(result);
+    }).catch((cause) => {
+      if (!active) return;
+      setCalendarInviteError(cause instanceof Error ? cause.message : (en ? "Could not load the candidate RSVP status." : "Không tải được trạng thái phản hồi lịch của ứng viên."));
+      if ((cause as ApiError)?.status === 401) onAccessLost();
+    }).finally(() => { if (active) setCalendarInviteLoading(false); });
+    return () => { active = false; };
+  }, [candidateEmail, en, onAccessLost, selectedInterview?.id]);
+  useEffect(() => {
     if (!selectedTemplateId || !rows.some((row) => row.id === selectedTemplateId && row.is_active))
       setSelectedTemplateId(rows.find((row) => row.is_active)?.id || "");
   }, [rows, selectedTemplateId]);
@@ -210,6 +228,30 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     subject: renderEmailText(selectedTemplate.subject, { ...scheduledValues, ...emailFields, candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
     body: renderEmailText(selectedTemplate.body_text, { ...scheduledValues, ...emailFields, candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
   } : null;
+  async function sendCalendarInvitation() {
+    if (!selectedInterview) return;
+    setCalendarInviteLoading(true); setCalendarInviteError(""); setError(""); setNotice("");
+    try {
+      const result = calendarInvite?.invited
+        ? await getCandidateCalendarInviteStatus(selectedInterview.id)
+        : await sendCandidateCalendarInvite(selectedInterview.id);
+      setCalendarInvite(result);
+      setNotice(result.sent
+        ? (en ? "Google Calendar sent the candidate an RSVP invitation. Internal invitees may also receive an event update." : "Google Calendar đã gửi lời mời RSVP cho ứng viên. Người tham gia nội bộ có thể cũng nhận thông báo cập nhật lịch.")
+        : (en ? "The candidate already has this Calendar invitation. RSVP status refreshed." : "Ứng viên đã có lời mời Calendar này. Đã tải lại trạng thái phản hồi."));
+    } catch (cause) {
+      setCalendarInviteError(cause instanceof Error ? cause.message : (en ? "Could not send the candidate Calendar invitation." : "Không gửi được lời mời Calendar cho ứng viên."));
+      if ((cause as ApiError)?.status === 401) onAccessLost();
+    } finally { setCalendarInviteLoading(false); }
+  }
+  const responseLabel = (value?: string) => {
+    const status = String(value || "NOT_INVITED").toUpperCase();
+    if (status === "ACCEPTED") return en ? "Accepted" : "Đã chấp nhận";
+    if (status === "DECLINED") return en ? "Declined" : "Đã từ chối";
+    if (status === "TENTATIVE") return en ? "Maybe" : "Có thể";
+    if (status === "NEEDS_ACTION" || status === "NEEDSACTION") return en ? "Awaiting response" : "Đang chờ phản hồi";
+    return en ? "Not invited" : "Chưa gửi lời mời";
+  }
   function openInvitationDraft() {
     if (!selectedApplication || !selectedTemplate || !candidateEmail || !selectedInterview || !renderedEmail || !senderEmail) return;
     const params = new URLSearchParams({
@@ -231,7 +273,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
   }
   return <section className={styles.root} aria-label={en ? "Candidate email invitations" : "Thư mời email cho ứng viên"}>
     <header className={styles.header}><div><p className={styles.eyebrow}>{en ? "FLOW 2 · CANDIDATE EMAIL" : "LUỒNG 2 · EMAIL CHO ỨNG VIÊN"}</p><h2>{en ? "Candidate email invitations" : "Thư mời email cho ứng viên"}</h2><p>{en ? "Use the interview booked in the internal calendar. Edit the message in your email app before sending." : "Dùng lịch đã đặt ở view nội bộ. Bạn có thể sửa nội dung ngay trong ứng dụng email trước khi gửi."}</p></div><button type="button" className={styles.refresh} onClick={() => setRefresh((value) => value + 1)} disabled={loading}><RefreshCw size={16}/>{en ? "Refresh" : "Tải lại"}</button></header>
-    <aside className={styles.workflowNotice} aria-label={en ? "Candidate email workflow" : "Luồng email cho ứng viên"}><MailPlus size={18}/><p>{en ? "Candidate email only. This does not require selecting interviewers and will not invite internal ATS users." : "Chỉ gửi email cho ứng viên. Không cần chọn interviewer và luồng này không mời người nội bộ ATS."}</p></aside>
+    <aside className={styles.workflowNotice} aria-label={en ? "Candidate email workflow" : "Luồng email cho ứng viên"}><MailPlus size={18}/><p>{en ? "The email template is a separate Gmail draft. Use the Calendar invitation below to give the candidate Yes / No / Maybe RSVP buttons. Google sends that invite from the event organizer account; internal invitees may receive an event update." : "Email mẫu là bản nháp Gmail riêng. Dùng nút lời mời Calendar bên dưới để ứng viên có lựa chọn Có / Không / Có thể. Google gửi lời mời từ tài khoản tổ chức lịch; người tham gia nội bộ có thể nhận thông báo cập nhật."}</p></aside>
     <section className={styles.composer} aria-label={en ? "Prepare candidate invitation" : "Soạn thư mời ứng viên"}>
       <h3>{en ? "Prepare invitation email" : "Soạn email thư mời"}</h3>
       <div className={styles.composerGrid}>
@@ -248,7 +290,15 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
       {selectedInterview && <p className={styles.emailRecipient}>{en ? "Sender (Primary TA)" : "Người gửi (Primary TA)"}: {senderLoading ? (en ? "Loading account…" : "Đang tải tài khoản…") : senderEmail || (en ? "No Primary TA account found" : "Chưa tìm thấy tài khoản Primary TA")}</p>}
       {selectedInterview && !senderLoading && !senderEmail && <p className={styles.scheduleNotice}>{en ? "Assign a Primary TA with a connected Google Calendar before preparing the invitation." : "Cần phân công Primary TA đã kết nối Google Calendar trước khi soạn thư mời."}</p>}
       {renderedEmail && <section className={styles.preview} aria-label={en ? "Candidate email preview" : "Xem trước email ứng viên"}><h4>{en ? "Email preview" : "Xem trước email"}</h4><strong>{renderedEmail.subject}</strong><p>{renderedEmail.body}</p></section>}
-      <button type="button" className={styles.primary} onClick={openInvitationDraft} disabled={!selectedApplication || !selectedTemplate || candidateLoading || !candidateEmail || scheduleLoading || !selectedInterview || senderLoading || !senderEmail}>{en ? "Open Gmail draft" : "Mở Gmail để gửi thư"}</button>
+      <div className={styles.calendarInvite}>
+        <button type="button" className={styles.secondary} onClick={() => void sendCalendarInvitation()} disabled={!selectedInterview || !candidateEmail || candidateLoading || scheduleLoading || calendarInviteLoading}>
+          {calendarInviteLoading ? (en ? "Checking RSVP…" : "Đang kiểm tra RSVP…") : calendarInvite?.invited ? (en ? "Refresh candidate RSVP" : "Làm mới phản hồi ứng viên") : (en ? "Send Calendar invitation with RSVP" : "Gửi lời mời lịch có xác nhận")}
+        </button>
+        <span>{en ? "Candidate response: " : "Phản hồi ứng viên: "}{calendarInviteLoading ? (en ? "Loading…" : "Đang tải…") : responseLabel(calendarInvite?.response_status)}</span>
+        {calendarInvite?.calendar_organizer_email && <small>{en ? "Calendar organizer" : "Tài khoản tổ chức lịch"}: {calendarInvite.calendar_organizer_email}</small>}
+        {calendarInviteError && <p className={styles.error} role="alert">{calendarInviteError}</p>}
+      </div>
+      <button type="button" className={styles.primary} onClick={openInvitationDraft} disabled={!selectedApplication || !selectedTemplate || candidateLoading || !candidateEmail || scheduleLoading || !selectedInterview || senderLoading || !senderEmail}>{en ? "Open TA Gmail draft" : "Mở Gmail của TA để gửi thư"}</button>
       <p className={styles.note}>{en ? "Gmail opens with the Primary TA account selected. Review the draft and press Send in Gmail. ATS does not send or record the email." : "Gmail sẽ mở với tài khoản Primary TA được chọn. Kiểm tra thư nháp rồi nhấn Gửi trong Gmail. ATS không tự gửi hoặc lưu email."}</p>
     </section>
     <div className={styles.actions}><button type="button" className={styles.primary} onClick={() => startCreate("ONSITE")}><Plus size={17}/>{en ? "Create template" : "Tạo mẫu thư"}</button><span>{en ? "Available across authorized Jobs" : "Dùng chung cho các Job bạn được cấp quyền"}</span></div>
