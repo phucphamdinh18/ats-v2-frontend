@@ -27,7 +27,11 @@ beforeEach(() => {
   api.candidate.mockResolvedValue({ candidate: { email: "candidate@example.test" } });
   api.worklist.mockResolvedValue([bookedInterview]);
   api.templateOrder.mockResolvedValue({ data: [invitationTemplate], error: null });
-  api.client.mockReturnValue({ from: () => ({ select: () => ({ order: api.templateOrder }) }) });
+  api.client.mockReturnValue({
+    from: () => ({ select: () => ({ order: api.templateOrder }) }),
+    auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { email: "ta@example.test" } }, error: null }) },
+    functions: { invoke: vi.fn().mockResolvedValue({ data: { sender_email: "ta@example.test", ready: true }, error: null }) },
+  });
 });
 afterEach(cleanup);
 
@@ -45,13 +49,13 @@ it("fills invitation details from the selected candidate's booked Job interview 
   expect(screen.queryByLabelText("Ngày phỏng vấn")).toBeNull();
   expect(screen.queryByLabelText("Giờ phỏng vấn")).toBeNull();
   expect(screen.queryByLabelText("Địa điểm")).toBeNull();
-  expect(screen.getByRole("button", { name: "Mở email nháp để gửi" }).hasAttribute("disabled")).toBe(false);
+  expect(screen.getByRole("button", { name: "Gửi thư mời" }).hasAttribute("disabled")).toBe(false);
 });
 
-it("requires an internal booking before opening the candidate email draft", async () => {
+it("requires an internal booking before enabling candidate invitation sending", async () => {
   api.worklist.mockResolvedValue([]);
   render(<BoschInterviewTemplates jobId="job-1" jobTitle="Engineer" initialApplication={null} onAccessLost={vi.fn()} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "Ứng viên" }), { target: { value: application.application_id } });
   expect(await screen.findByText(/Hãy đặt lịch nội bộ trước/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Mở email nháp để gửi" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Gửi thư mời" }).hasAttribute("disabled")).toBe(true);
 });
