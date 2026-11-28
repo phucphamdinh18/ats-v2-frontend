@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { getClient, ApiError } from "@/lib/supabase";
 import { listApplications, type Application } from "@/lib/applications";
 import { candidateProfile } from "@/lib/candidates";
 import { listInterviewWorklist, type InterviewWorklistItem } from "@/lib/interviews";
+import { beginGoogleCalendarConnection } from "@/lib/google-calendar";
 import { useLanguage } from "./language";
-import { Copy, MailPlus, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { Copy, LoaderCircle, MailPlus, Pencil, Plus, RefreshCw, Save, Send, Trash2, X } from "lucide-react";
 import styles from "./bosch-interview-templates.module.css";
 
 type Mode = "ONSITE" | "ONLINE";
@@ -56,9 +57,16 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
   const [selectedInterviewId, setSelectedInterviewId] = useState("");
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
+  const [senderEmail, setSenderEmail] = useState("");
+  const [senderReady, setSenderReady] = useState(false);
+  const [senderLoading, setSenderLoading] = useState(false);
+  const [senderCanConnect, setSenderCanConnect] = useState(false);
+  const [sending, setSending] = useState(false);
+  const sendRequestId = useRef<string | null>(null);
   const [emailFields, setEmailFields] = useState({ recruiter_name: "" });
   const previewSubject = useMemo(() => renderPreview(draft.subject), [draft.subject]);
   const previewBody = useMemo(() => renderPreview(draft.body_text), [draft.body_text]);
+  const selectedInterview = scheduledInterviews.find((row) => row.id === selectedInterviewId) || scheduledInterviews[0] || null;
 
   const load = useCallback(async () => {
     setLoading(true); setError(""); setNotice("");
@@ -135,6 +143,26 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     return () => { active = false; };
   }, [applicationId, en, jobId, onAccessLost]);
   useEffect(() => {
+    let active = true;
+    setSenderEmail(""); setSenderReady(false);
+    if (!selectedInterview) { setSenderLoading(false); return () => { active = false; }; }
+    setSenderLoading(true);
+    void getClient().functions.invoke("interviews", { body: { action: "invitation_sender", interview_id: selectedInterview.id } }).then(async ({ data, error: invokeError }) => {
+      if (invokeError) throw invokeError;
+      if (!active) return;
+      setSenderEmail(typeof data?.sender_email === "string" ? data.sender_email : "");
+      setSenderReady(data?.ready === true);
+      const { data: auth } = await getClient().auth.getUser();
+      setSenderCanConnect(Boolean(data?.sender_email && auth.user?.email?.trim().toLowerCase() === String(data.sender_email).trim().toLowerCase()));
+      if (data?.error) setScheduleError(String(data.error));
+    }).catch((cause) => {
+      if (!active) return;
+      setScheduleError(cause instanceof Error ? cause.message : (en ? "Could not check the TA Gmail connection." : "Không kiểm tra được kết nối Gmail của TA."));
+      if ((cause as ApiError)?.status === 401) onAccessLost();
+    }).finally(() => { if (active) setSenderLoading(false); });
+    return () => { active = false; };
+  }, [en, onAccessLost, selectedInterview?.id]);
+  useEffect(() => {
     if (!selectedTemplateId || !rows.some((row) => row.id === selectedTemplateId && row.is_active))
       setSelectedTemplateId(rows.find((row) => row.is_active)?.id || "");
   }, [rows, selectedTemplateId]);
@@ -178,7 +206,6 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
 
   const selectedApplication = applications.find((row) => row.application_id === applicationId);
   const selectedTemplate = rows.find((row) => row.id === selectedTemplateId && row.is_active);
-  const selectedInterview = scheduledInterviews.find((row) => row.id === selectedInterviewId) || scheduledInterviews[0] || null;
   const formattedSchedule = selectedInterview ? scheduleDateTime(selectedInterview, locale) : null;
   const interviewerNames = selectedInterview?.participants.map((person) => person.display_name.trim()).filter(Boolean).join(", ") || "";
   const scheduledValues: Record<string, string> = selectedInterview ? {
@@ -192,11 +219,28 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     subject: renderEmailText(selectedTemplate.subject, { ...scheduledValues, ...emailFields, candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
     body: renderEmailText(selectedTemplate.body_text, { ...scheduledValues, ...emailFields, candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
   } : null;
-  function openEmailDraft() {
-    if (!selectedApplication || !selectedTemplate || !candidateEmail || !selectedInterview || !renderedEmail) return;
-    const params = new URLSearchParams({ subject: renderedEmail.subject, body: renderedEmail.body });
-    window.location.href = `mailto:${encodeURIComponent(candidateEmail)}?${params.toString()}`;
-    setNotice(en ? "A draft addressed only to the candidate was opened in your email app. Review it and press Send there." : "Đã mở email nháp gửi riêng cho ứng viên. Kiểm tra nội dung rồi nhấn Gửi trong ứng dụng email.");
+  async function sendInvitation() {
+    if (!selectedApplication || !selectedTemplate || !candidateEmail || !selectedInterview || !renderedEmail || sending) return;
+    if (!window.confirm(en ? `Send this interview invitation to ${candidateEmail} from ${senderEmail || "the assigned TA's Gmail"}?` : `Gửi thư mời phỏng vấn đến ${candidateEmail} bằng Gmail của ${senderEmail || "TA phụ trách Job"}?`)) return;
+    setSending(true); setError(""); setNotice("");
+    sendRequestId.current ||= crypto.randomUUID();
+    try {
+      const { data, error: invokeError } = await getClient().functions.invoke("interviews", { body: {
+        action: "send_candidate_invitation", request_id: sendRequestId.current, interview_id: selectedInterview.id,
+        subject: renderedEmail.subject, body_text: renderedEmail.body,
+      } });
+      if (invokeError) {
+        let message = en ? "Could not send the invitation." : "Không gửi được thư mời.";
+        try { const response = await invokeError.context?.json(); if (typeof response?.error === "string") message = response.error; } catch { /* Network errors may not contain a response body. */ }
+        throw new Error(message);
+      }
+      if (data?.error) throw new Error(String(data.error));
+      sendRequestId.current = null;
+      setNotice(en ? `Invitation sent to ${candidateEmail} from ${data?.sender_email || senderEmail}.` : `Đã gửi thư mời đến ${candidateEmail} bằng Gmail ${data?.sender_email || senderEmail}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : (en ? "Could not send the invitation." : "Không gửi được thư mời."));
+      if ((cause as ApiError)?.status === 401) onAccessLost();
+    } finally { setSending(false); }
   }
   return <section className={styles.root} aria-label={en ? "Candidate email invitations" : "Thư mời email cho ứng viên"}>
     <header className={styles.header}><div><p className={styles.eyebrow}>{en ? "FLOW 2 · CANDIDATE EMAIL" : "LUỒNG 2 · EMAIL CHO ỨNG VIÊN"}</p><h2>{en ? "Candidate email invitations" : "Thư mời email cho ứng viên"}</h2><p>{en ? "Use the interview booked in the internal calendar. Edit the message in your email app before sending." : "Dùng lịch đã đặt ở view nội bộ. Bạn có thể sửa nội dung ngay trong ứng dụng email trước khi gửi."}</p></div><button type="button" className={styles.refresh} onClick={() => setRefresh((value) => value + 1)} disabled={loading}><RefreshCw size={16}/>{en ? "Refresh" : "Tải lại"}</button></header>
@@ -214,9 +258,12 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
       {selectedApplication && !scheduleLoading && !scheduleError && !selectedInterview && <p className={styles.scheduleNotice} role="status">{en ? "No scheduled interview was found for this candidate on this Job. Book the internal calendar first; date, time, location and meeting link will then fill in automatically." : "Chưa tìm thấy lịch phỏng vấn của ứng viên này trong Job. Hãy đặt lịch nội bộ trước; ngày, giờ, địa điểm và link họp sẽ tự điền."}</p>}
       {selectedInterview && formattedSchedule && <p className={styles.scheduleSummary}>{en ? "From internal calendar" : "Lấy từ lịch nội bộ"}: {formattedSchedule.date} · {formattedSchedule.time} · {selectedInterview.location || (en ? "Location to be confirmed" : "Chưa chốt địa điểm")}</p>}
       {selectedApplication && <p className={styles.emailRecipient}>{en ? "To" : "Người nhận"}: {candidateLoading ? (en ? "Loading candidate email…" : "Đang tải email ứng viên…") : candidateEmail || (en ? "No candidate email on file" : "Ứng viên chưa có email trong hồ sơ")}</p>}
+      {selectedInterview && <p className={styles.emailRecipient}>{en ? "From assigned TA" : "Người gửi (TA phụ trách)"}: {senderLoading ? (en ? "Checking Gmail access…" : "Đang kiểm tra quyền Gmail…") : senderEmail || (en ? "No Primary TA assigned" : "Chưa có Primary TA cho Job")}</p>}
+      {selectedInterview && !senderLoading && senderEmail && !senderReady && <p className={styles.scheduleNotice}>{senderCanConnect ? (en ? "Connect this TA's Google account and allow Gmail sending to enable direct invitations." : "Kết nối Google của TA này và cho phép gửi Gmail để bật chức năng gửi thư mời trực tiếp.") : (en ? "The assigned TA must sign in to ATS and connect their own Google account. Admin cannot connect Gmail on the TA's behalf." : "TA phụ trách cần đăng nhập ATS và tự kết nối Google của mình. Admin không thể cấp quyền Gmail thay TA.")}</p>}
+      {selectedInterview && !senderLoading && senderEmail && !senderReady && senderCanConnect && <button type="button" className={styles.secondary} onClick={() => void beginGoogleCalendarConnection()}>{en ? "Connect TA Gmail" : "Kết nối Gmail của TA"}</button>}
       {renderedEmail && <section className={styles.preview} aria-label={en ? "Candidate email preview" : "Xem trước email ứng viên"}><h4>{en ? "Email preview" : "Xem trước email"}</h4><strong>{renderedEmail.subject}</strong><p>{renderedEmail.body}</p></section>}
-      <button type="button" className={styles.primary} onClick={openEmailDraft} disabled={!selectedApplication || !selectedTemplate || candidateLoading || !candidateEmail || scheduleLoading || !selectedInterview}>{en ? "Open email draft" : "Mở email nháp để gửi"}</button>
-      <p className={styles.note}>{en ? "The email app opens with the candidate as the only recipient. You still review and send it there; ATS does not send or record this email yet." : "Ứng dụng email sẽ mở với ứng viên là người nhận duy nhất. Bạn kiểm tra và nhấn Gửi tại đó; ATS hiện chưa tự gửi hoặc lưu lịch sử email này."}</p>
+      <button type="button" className={styles.primary} onClick={() => void sendInvitation()} disabled={!selectedApplication || !selectedTemplate || candidateLoading || !candidateEmail || scheduleLoading || !selectedInterview || senderLoading || !senderReady || sending}>{sending ? <><LoaderCircle size={16}/>{en ? "Sending…" : "Đang gửi…"}</> : <><Send size={16}/>{en ? "Send invitation" : "Gửi thư mời"}</>}</button>
+      <p className={styles.note}>{senderReady ? (en ? "ATS sends directly through the assigned TA's connected Gmail. The candidate is the only recipient." : "ATS gửi trực tiếp bằng Gmail đã kết nối của TA phụ trách. Chỉ ứng viên nhận email.") : (en ? "The assigned Primary TA must connect Gmail and grant email-sending access before ATS can send." : "Primary TA cần kết nối Gmail và cấp quyền gửi thư thì ATS mới gửi được.")}</p>
     </section>
     <div className={styles.actions}><button type="button" className={styles.primary} onClick={() => startCreate("ONSITE")}><Plus size={17}/>{en ? "Create template" : "Tạo mẫu thư"}</button><span>{en ? "Available across authorized Jobs" : "Dùng chung cho các Job bạn được cấp quyền"}</span></div>
     {error && <p className={styles.error} role="alert">{error}</p>}{notice && <p className={styles.notice} role="status">{notice}</p>}
