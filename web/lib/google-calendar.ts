@@ -5,6 +5,7 @@ export type GoogleCalendarConnection = {
   google_email: string | null;
   connected_at: string | null;
   can_create_events?: boolean;
+  can_send_email?: boolean;
 };
 
 async function invoke(action: "status" | "begin" | "disconnect") {
@@ -35,6 +36,7 @@ export async function getGoogleCalendarConnectionStatus(): Promise<GoogleCalenda
     google_email: data.google_email,
     connected_at: data.connected_at,
     can_create_events: data.can_create_events === true,
+    can_send_email: data.can_send_email === true,
   };
 }
 
