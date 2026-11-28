@@ -71,8 +71,8 @@ it("identifies assigned recruiters and interviewers by email and their Job roles
   expect(screen.queryByText("Team member")).toBeNull();
 });
 
-async function prepareFreeSlot() {
-  render(<BoschJobInterviews jobId="job-1" onAccessLost={vi.fn()} onAllInterviews={vi.fn()} />);
+async function prepareFreeSlot(props: { onBooked?: (application: { application_id: string }) => void } = {}) {
+  render(<BoschJobInterviews jobId="job-1" onAccessLost={vi.fn()} onAllInterviews={vi.fn()} {...props} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "Ứng viên" }), { target: { value: application.application_id } });
   const interviewer = await screen.findByLabelText(/Interviewer A/);
   fireEvent.click(interviewer);
@@ -80,7 +80,8 @@ async function prepareFreeSlot() {
 }
 
 it("checks selected participants and creates an ATS interview with invitations", async () => {
-  await prepareFreeSlot();
+  const onBooked = vi.fn();
+  await prepareFreeSlot({ onBooked });
   const calendar = document.querySelector<HTMLElement>("[data-calendar-rows]")?.parentElement;
   const freeSlot = screen.getAllByRole("button", { name: /10:00$/ }).find((button) => !(button as HTMLButtonElement).disabled);
   expect(freeSlot).toBeTruthy();
@@ -95,6 +96,7 @@ it("checks selected participants and creates an ATS interview with invitations",
   expect(api.create.mock.calls[0][0]).toMatchObject({ application_id: application.application_id, participant_ids: [roster[0].id], interview_type: "INTERVIEW" });
   expect(screen.getByText(/Đã đặt lịch cho Candidate A/)).toBeTruthy();
   expect(screen.getByText(/Google Calendar đã tạo sự kiện/)).toBeTruthy();
+  expect(onBooked).toHaveBeenCalledWith(application);
   await waitFor(() => expect(calendar?.querySelector('[data-calendar-event="ats"]')?.textContent).toContain("Candidate A"));
 });
 
