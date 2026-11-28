@@ -67,5 +67,5 @@ it("requires an internal booking before enabling a candidate Gmail draft", async
   render(<BoschInterviewTemplates jobId="job-1" jobTitle="Engineer" initialApplication={null} onAccessLost={vi.fn()} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "Ứng viên" }), { target: { value: application.application_id } });
   expect(await screen.findByText(/Hãy đặt lịch nội bộ trước/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Mở Gmail để gửi thư" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Mở Gmail của TA để gửi thư" }).hasAttribute("disabled")).toBe(true);
 });
