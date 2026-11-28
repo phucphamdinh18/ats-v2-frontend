@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import BoschInterviewTemplates from "../components/bosch-interview-templates";
 
-const api = vi.hoisted(() => ({ applications: vi.fn(), candidate: vi.fn(), worklist: vi.fn(), templateOrder: vi.fn(), client: vi.fn() }));
+const api = vi.hoisted(() => ({ applications: vi.fn(), candidate: vi.fn(), worklist: vi.fn(), calendarStatus: vi.fn(), templateOrder: vi.fn(), client: vi.fn() }));
 vi.mock("../lib/applications", () => ({ listApplications: api.applications }));
 vi.mock("../lib/candidates", () => ({ candidateProfile: api.candidate }));
-vi.mock("../lib/interviews", () => ({ listInterviewWorklist: api.worklist }));
+vi.mock("../lib/interviews", () => ({ listInterviewWorklist: api.worklist, getCandidateCalendarInviteStatus: api.calendarStatus, sendCandidateCalendarInvite: vi.fn() }));
 vi.mock("../lib/supabase", () => ({ ApiError: class ApiError extends Error { constructor(message: string, public status?: number) { super(message); } }, getClient: api.client }));
 
 const application = { application_id: "00000000-0000-4000-8000-000000000001", candidate_id: "candidate-1", candidate_name: "Candidate A", stage: "INTERVIEW", status: "ACTIVE", source: null, created_at: "2026-11-19T00:00:00Z" };
@@ -26,6 +26,7 @@ beforeEach(() => {
   api.applications.mockResolvedValue({ applications: [application], limit: 100, offset: 0 });
   api.candidate.mockResolvedValue({ candidate: { email: "candidate@example.test" } });
   api.worklist.mockResolvedValue([bookedInterview]);
+  api.calendarStatus.mockResolvedValue({ candidate_email: "candidate@example.test", calendar_organizer_email: "organizer@example.test", invited: false, sent: false, response_status: "NOT_INVITED" });
   api.templateOrder.mockResolvedValue({ data: [invitationTemplate], error: null });
   api.client.mockReturnValue({
     from: () => ({ select: () => ({ order: api.templateOrder }) }),
@@ -49,7 +50,7 @@ it("fills invitation details from the selected candidate's booked Job interview 
   expect(screen.queryByLabelText("Ngày phỏng vấn")).toBeNull();
   expect(screen.queryByLabelText("Giờ phỏng vấn")).toBeNull();
   expect(screen.queryByLabelText("Địa điểm")).toBeNull();
-  const openDraftButton = screen.getByRole("button", { name: "Mở Gmail để gửi thư" });
+  const openDraftButton = screen.getByRole("button", { name: "Mở Gmail của TA để gửi thư" });
   expect(openDraftButton.hasAttribute("disabled")).toBe(false);
   const openGmail = vi.spyOn(window, "open").mockImplementation(() => ({ opener: null } as unknown as Window));
   fireEvent.click(openDraftButton);
