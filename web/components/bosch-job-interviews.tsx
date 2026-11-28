@@ -78,8 +78,8 @@ export function InterviewLifecycleActions({ item, en, onChanged, onAccessLost }:
   </section>;
 }
 
-export default function BoschJobInterviews({ jobId, initialApplicationId, onAccessLost, onAllInterviews, showWorklist = true }: {
-  jobId: string; initialApplicationId?: string; onAccessLost: () => void; onAllInterviews: () => void; showWorklist?: boolean;
+export default function BoschJobInterviews({ jobId, initialApplicationId, onAccessLost, onAllInterviews, onBooked, showWorklist = true }: {
+  jobId: string; initialApplicationId?: string; onAccessLost: () => void; onAllInterviews: () => void; onBooked?: (application: Application) => void; showWorklist?: boolean;
 }) {
   const { locale } = useLanguage();
   const en = locale === "en";
@@ -338,6 +338,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
         setCalendarSyncRetryId(created.interview_id);
       }
       setReloadWorklist((value) => value + 1);
+      onBooked?.(selectedApplication);
     } catch (cause) {
       setBookingError(cause instanceof Error ? cause.message : (en ? "Could not book this interview." : "Không đặt được lịch phỏng vấn."));
       if (cause instanceof ApiError && cause.status === 401) onAccessLost();
@@ -489,7 +490,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
       {showWorklist && <button className={styles.outline} type="button" onClick={onAllInterviews}>{en ? "Full interview worklist" : "Mở lịch phỏng vấn"} </button>}</div>
 
     <aside className={styles.interviewFlowNotice} aria-label={en ? "Shared calendar workflow" : "Luồng đặt lịch nội bộ"}>
-      <strong>{en ? "FLOW 2 · SHARED CALENDAR" : "LUỒNG 2 · ĐẶT LỊCH CHUNG"}</strong>
+      <strong>{en ? "FLOW 1 · SHARED CALENDAR" : "LUỒNG 1 · ĐẶT LỊCH CHUNG"}</strong>
       <p>{en ? "This creates a calendar event for the candidate and the selected internal interviewers. It does not use or send the candidate email template." : "Luồng này tạo sự kiện lịch cho ứng viên và interviewer nội bộ bạn chọn. Luồng này không dùng và không gửi mẫu email ở tab Thư mời ứng viên."}</p>
     </aside>
     <section className={styles.bookingPanel} aria-label={en ? "Book an interview" : "Đặt lịch phỏng vấn"}>
