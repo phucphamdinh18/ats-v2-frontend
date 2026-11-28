@@ -17,10 +17,16 @@ it("shows the reference Job ID layout and navigates with actual Job data",()=>{
  fireEvent.click(screen.getByRole("button",{name:"Quay lại Bảng Master"}));
  expect(onBack).toHaveBeenCalledTimes(1);
  expect(screen.queryByRole("combobox",{name:"Chọn Job cho Hiring Pipeline"})).toBeNull();
- fireEvent.click(screen.getByRole("button",{name:"Đặt lịch"}));
+ fireEvent.click(screen.getByRole("button",{name:"Phỏng vấn"}));
+ expect(screen.getByRole("tab",{name:"Lịch nội bộ"}).getAttribute("aria-selected")).toBe("true");
  expect(screen.getByRole("heading",{name:"Lập lịch phỏng vấn"})).toBeTruthy();
  expect(screen.getByRole("heading",{name:"Đặt lịch phỏng vấn"})).toBeTruthy();
  expect(screen.queryByRole("button",{name:/Mở lịch phỏng vấn|Full interview worklist/})).toBeNull();
+ fireEvent.click(screen.getByRole("tab",{name:"Thư mời ứng viên"}));
+ expect(screen.getByRole("tab",{name:"Thư mời ứng viên"}).getAttribute("aria-selected")).toBe("true");
+ expect(screen.getByRole("tabpanel",{name:"Thư mời ứng viên"})).toBeTruthy();
+ fireEvent.click(screen.getByRole("tab",{name:"Lịch nội bộ"}));
+ expect(screen.getByRole("tab",{name:"Lịch nội bộ"}).getAttribute("aria-selected")).toBe("true");
  expect(onModule).not.toHaveBeenCalled();
 });
 it("hides unauthorized Offer navigation on Job Detail",()=>{
