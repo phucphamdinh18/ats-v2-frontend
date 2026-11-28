@@ -212,6 +212,24 @@ export async function cancelInterview(interviewId: string) {
   return interviewCommand<{ interview_id: string; cancelled: boolean; calendar_sync?: { status: string; code?: string } }>({ action: "cancel", request_id: crypto.randomUUID(), interview_id: interviewId }, "interview");
 }
 
+export type CandidateCalendarInvitation = {
+  candidate_email: string;
+  calendar_organizer_email?: string;
+  invited: boolean;
+  sent: boolean;
+  response_status: "NOT_INVITED" | "NEEDS_ACTION" | "ACCEPTED" | "DECLINED" | "TENTATIVE" | string;
+};
+
+export async function sendCandidateCalendarInvite(interviewId: string) {
+  assertInterviewId(interviewId);
+  return interviewCommand<CandidateCalendarInvitation>({ action: "candidate_calendar_invite", interview_id: interviewId }, "candidate_calendar_invitation");
+}
+
+export async function getCandidateCalendarInviteStatus(interviewId: string) {
+  assertInterviewId(interviewId);
+  return interviewCommand<CandidateCalendarInvitation>({ action: "candidate_calendar_invite_status", interview_id: interviewId }, "candidate_calendar_invitation");
+}
+
 export async function rescheduleInterview(input: { interviewId: string; startsAt: string; endsAt: string }) {
   assertInterviewId(input.interviewId);
   const startsAt = Date.parse(input.startsAt); const endsAt = Date.parse(input.endsAt);
