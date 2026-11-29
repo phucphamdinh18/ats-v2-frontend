@@ -98,11 +98,15 @@ function scope(active: boolean, roles: string[], jobs: unknown[] = [], membershi
     return query;
   });
 }
-it("exposes Interview to a scoped Hiring Manager but never offers privileged Offer module", async () => {
+it("keeps Interviews inside the scoped Job and never offers privileged Offer module", async () => {
   scope(true, ["HIRING_MANAGER"], [{ id: "job1", title: "Test Job", status: "OPEN", job_code: "TEST-1" }]);
   render(<Workspace />);
   await screen.findByRole("button", { name: "Mở pipeline Test Job" });
-  expect(screen.getAllByRole("button", { name: "Phỏng vấn" }).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Phỏng vấn" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Mở pipeline Test Job" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Phỏng vấn" }));
+  expect(screen.getByRole("tab", { name: "Lịch nội bộ" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Thư mời ứng viên" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Đề nghị tuyển dụng" })).toBeNull();
 });
 
