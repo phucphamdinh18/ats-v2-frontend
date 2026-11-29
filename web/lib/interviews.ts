@@ -224,7 +224,7 @@ export async function sendCandidateCalendarInvite(interviewId: string, subject: 
   assertInterviewId(interviewId);
   const cleanSubject = subject.trim();
   const cleanBody = bodyText.trim();
-  if (!cleanSubject || cleanSubject.length > 240 || /[\\r\\n]/.test(cleanSubject) || !cleanBody || cleanBody.length > 12000) {
+  if (!cleanSubject || cleanSubject.length > 240 || /[\r\n]/.test(cleanSubject) || !cleanBody || cleanBody.length > 12000) {
     throw new Error("Nội dung thư mời không hợp lệ.");
   }
   return interviewCommand<CandidateCalendarInvitation>({
