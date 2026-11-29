@@ -110,7 +110,8 @@ it("shows the full Google busy time range inside the weekly calendar block", asy
   const { container } = render(<BoschJobInterviews jobId="job-1" onAccessLost={vi.fn()} onAllInterviews={vi.fn()} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "Ứng viên" }), { target: { value: application.application_id } });
   fireEvent.click(await screen.findByLabelText(/Interviewer A/));
-  expect(await screen.findByText("10:00–13:45")).toBeTruthy();
+  const event = await screen.findByTitle("Bận · Interviewer A · 10:00–13:45");
+  expect(event.querySelector("small")?.textContent).toBe("10:00–13:45");
   expect(container.querySelectorAll('[data-calendar-event="google"]')).toHaveLength(1);
   expect(screen.getByText("Google Busy")).toBeTruthy();
 });
@@ -137,14 +138,12 @@ it("lets the recruiter drag across week cells to choose the full interview time"
   }
   const selectedRange = container.querySelector<HTMLElement>('[data-calendar-event="selected"]');
   expect(selectedRange).toBeTruthy();
-  expect(selectedRange?.textContent).toContain("10:00");
-  expect(selectedRange?.textContent).toContain("11:00");
+  expect(selectedRange?.querySelector("strong")?.textContent).toBe("Đang chọn · Candidate A");
+  expect(selectedRange?.querySelector("small")?.textContent).toBe("10:00–11:00");
   const selectedCells = [...container.querySelectorAll<HTMLButtonElement>('[data-calendar-slot="true"][data-range-selected="true"]')];
   expect(selectedCells).toHaveLength(2);
   expect(selectedCells[0].getAttribute("data-selected-start")).toBe("true");
   expect(selectedCells[1].getAttribute("data-selected-end")).toBe("true");
-  expect(selectedRange?.textContent).toContain("10:00");
-  expect(selectedRange?.textContent).toContain("11:00");
   expect(container.querySelector('[data-selected-range="true"]')).toBeNull();
 });
 

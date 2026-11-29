@@ -542,7 +542,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
       (lanes[lane] ||= []).push(item);
     });
     const laneCount = Math.max(1, lanes.length);
-    const formatTime = (value: number) => new Intl.DateTimeFormat(en ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit", hour12: en, timeZone: bookingTimezone }).format(new Date(value));
+    const timeFormatter = new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: bookingTimezone });
     return lanes.flatMap((lane, laneIndex) => lane.map((item) => {
       const clippedStart = Math.max(item.starts, dayStart);
       const clippedEnd = Math.min(item.ends, dayEnd);
@@ -552,8 +552,14 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
         span += 1;
       }
       const color = item.kind === "selected" ? "#df0024" : item.participantId ? interviewerColor(item.participantId) : "#0878b9";
-      return <div key={item.key} className={`${styles.weekEvent} ${item.kind === "google" ? styles.weekEventGoogle : item.kind === "ats" ? styles.weekEventAts : styles.weekEventSelected}`} data-calendar-event={item.kind} title={`${item.title} · ${formatTime(item.starts)}–${formatTime(item.ends)}`} style={{ top: (clippedStart - dayStart) / 60_000 * (32 / 30), height: Math.max((clippedEnd - clippedStart) / 60_000 * (32 / 30), 22), left: `${laneIndex / laneCount * 100}%`, width: `${span / laneCount * 100}%`, borderLeft: `4px solid ${color}` }}>
-        <strong>{item.title}</strong><small>{formatTime(item.starts)}–{formatTime(item.ends)}</small>
+      const startTime = timeFormatter.format(item.starts);
+      const endTime = timeFormatter.format(item.ends);
+      return <div key={item.key} className={`${styles.weekEvent} ${item.kind === "google" ? styles.weekEventGoogle : item.kind === "ats" ? styles.weekEventAts : styles.weekEventSelected}`} data-calendar-event={item.kind} title={`${item.title} · ${startTime}–${endTime}`} style={{
+        top: `calc(var(--week-row-height) * ${(clippedStart - dayStart) / 1_800_000})`,
+        height: `max(22px, calc(var(--week-row-height) * ${(clippedEnd - clippedStart) / 1_800_000}))`,
+        left: `${laneIndex / laneCount * 100}%`, width: `${span / laneCount * 100}%`, borderLeft: `4px solid ${color}`,
+      }}>
+        <strong>{item.title}</strong><small><span>{startTime}–</span><wbr/><span>{endTime}</span></small>
       </div>;
     }));
   }

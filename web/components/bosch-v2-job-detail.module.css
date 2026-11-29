@@ -266,16 +266,20 @@
 .weekHeader>span{position:sticky;left:0;z-index:4;background:#f6f8fb;color:#61748a;font-size:11px}
 .weekHeader>strong small{color:#61748a;font-size:11px;font-weight:600;text-transform:uppercase}
 /* Keep event cards in the calendar body below the sticky day headings. */
-.weekRows{position:relative;isolation:isolate;user-select:none}
-.weekRow{min-height:32px}
-.weekTime{position:sticky;left:0;z-index:5;display:flex;align-items:flex-start;justify-content:center;padding-top:3px;border-right:1px solid #dfe6ed;border-bottom:1px solid #e6ebf0;background:#f8fafc;color:#61748a;font-size:11px}
-.weekCell{min-width:0;height:32px;padding:1px 3px;border:0;border-right:1px solid #e5eaf0;border-bottom:1px solid #e5eaf0;background:white;color:#7a2c2c;text-align:left;font-size:10px;line-height:1.15;overflow:hidden;cursor:pointer}
+.weekRows{--week-row-height:40px;position:relative;isolation:isolate;user-select:none}
+.weekRow,.weekTime,.weekCell{height:var(--week-row-height)}
+.weekTime{position:sticky;left:0;z-index:5;display:flex;align-items:flex-start;justify-content:center;padding-top:3px;border-right:1px solid #dfe6ed;border-bottom:1px solid #e6ebf0;background:#f8fafc;color:#40566f;font-size:13px;font-variant-numeric:tabular-nums}
+.weekCell{min-width:0;padding:1px 3px;border:0;border-right:1px solid #e5eaf0;border-bottom:1px solid #e5eaf0;background:white;color:#7a2c2c;text-align:left;font-size:10px;line-height:1.15;overflow:hidden;cursor:pointer}
 .weekCell:not(:disabled):hover{background:#eff8f1;box-shadow:inset 0 0 0 1px #44a36b}
 .weekCell:disabled{cursor:not-allowed}
 .weekEventLayer{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
-.weekEvent{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;overflow:hidden;padding:4px 6px;border:1px solid;border-radius:7px;line-height:1.1;box-shadow:0 1px 2px #13223818}
-.weekEvent strong{font-size:11px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.weekEvent small{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.weekEvent{container: week-event / size;position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:hidden;padding:2px 5px;border:1px solid;border-radius:6px;box-shadow:0 1px 2px #13223818}
+.weekEvent strong{flex:none;font-size:14px;line-height:17px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.weekEvent small{flex:none;font-size:13px;line-height:16px;font-variant-numeric:tabular-nums}
+.weekEvent small span{white-space:nowrap}
+@container week-event (height < 34px) or ((width < 76px) and (height < 50px)) {
+  .weekEvent strong{display:none}
+}
 .weekEventGoogle{background:#fff1f1;border-color:#e98b93;color:#96323c}
 .weekEventAts{background:#f8fbff;border-color:#1687da;color:#0873bb}
 .weekEventSelected{background:#1687da;border-color:#0873bb;color:#fff;box-shadow:0 2px 5px #102b4c35}
@@ -495,19 +499,11 @@
 .weekPerson{border-radius:7px}
 .weekCalendar{max-height:520px;border-color:#d7e0e9;border-radius:8px}
 .weekHeader{box-shadow:0 1px 3px #172b420d}
-.weekRow{min-height:32px}
-.weekTime,.weekCell{height:32px}
-.weekEvent{border-radius:6px}
-.weekEvent strong{font-size:12px}
-.weekEvent small{font-size:11px}
 .bookingNotice{border-left-width:3px;border-radius:0 7px 7px 0}
 .bookingActions{padding-top:4px}
 .bookButton{min-height:44px;border-radius:7px;box-shadow:0 2px 4px #df001b20}
 .weekMiniGoogleBusy{background:#fff0f0;color:#96323c}
 .weekMiniAtsBusy{background:#edf5ff;color:#17659b}
-.weekRows{--week-row-height:32px}
-.weekRow{min-height:var(--week-row-height)}
-.weekTime,.weekCell{height:var(--week-row-height)}
 .weekEventLayer{display:grid;grid-template-columns:58px repeat(7,minmax(104px,1fr));grid-template-rows:1fr;min-width:790px}
 .weekDayEvents{position:relative;grid-row:1;min-width:0;height:100%}
 .weekDayEvents .weekEvent{right:auto;box-sizing:border-box;overflow:hidden}
@@ -645,9 +641,13 @@
 .calendarPage .weekToolbar > div:first-child { flex: 1 1 180px; }
 .calendarPage .weekToolbar > span { color: #0d1f36; align-self: center; }
 .calendarPage .weekTimezone { margin-top: 3px !important; }
+.calendarPage .weekCalendar {
+  --week-time-column: 54px;
+  --week-day-column: 96px;
+}
 .calendarPage .weekHeader, .calendarPage .weekRow, .calendarPage .weekEventLayer {
-  grid-template-columns: 54px repeat(7, minmax(70px, 1fr));
-  min-width: 544px;
+  grid-template-columns: var(--week-time-column) repeat(7, minmax(var(--week-day-column), 1fr));
+  min-width: calc(var(--week-time-column) + 7 * var(--week-day-column));
 }
 .calendarPage .weekHeader { min-height: 50px; background: #f5f7fa; }
 .calendarPage .weekHeader [data-selected-day] { background: #dceeff; }
