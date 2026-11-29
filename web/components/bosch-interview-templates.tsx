@@ -235,22 +235,29 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     body: renderEmailText(selectedTemplate.body_text, { ...scheduledValues, ...emailFields, candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
   } : null;
   async function sendCalendarInvitation() {
-    if (!selectedInterview || rsvpRequestRef.current) return;
+    if (!selectedInterview || !renderedEmail || rsvpRequestRef.current) return;
     rsvpRequestRef.current = true;
     setCalendarInviteLoading(true); setCalendarInviteError(""); setError(""); setNotice("");
     try {
-      const result = calendarInvite?.invited
-        ? await getCandidateCalendarInviteStatus(selectedInterview.id)
-        : renderedEmail
-          ? await sendCandidateCalendarInvite(selectedInterview.id, renderedEmail.subject, renderedEmail.body)
-          : null;
-      if (!result) return;
+      const result = await sendCandidateCalendarInvite(selectedInterview.id, renderedEmail.subject, renderedEmail.body);
       setCalendarInvite(result);
       setNotice(result.sent
-        ? (en ? "Google Calendar sent the candidate an RSVP invitation. Internal invitees may also receive an event update." : "Google Calendar đã gửi lời mời RSVP cho ứng viên. Người tham gia nội bộ có thể cũng nhận thông báo cập nhật lịch.")
-        : (en ? "The candidate already has this Calendar invitation. RSVP status refreshed." : "Ứng viên đã có lời mời Calendar này. Đã tải lại trạng thái phản hồi."));
+        ? (en ? "Google Calendar sent the invitation with the selected template. Existing internal attendees may also receive an event update." : "Google Calendar đã gửi lời mời kèm mẫu đã chọn. Người tham gia nội bộ hiện tại có thể nhận thông báo cập nhật lịch.")
+        : (en ? "The same template is already on this invitation; Google did not send it again." : "Mẫu này đã có trong lời mời; Google không gửi trùng lần nữa."));
     } catch (cause) {
       setCalendarInviteError(cause instanceof Error ? cause.message : (en ? "Could not send the candidate Calendar invitation." : "Không gửi được lời mời Calendar cho ứng viên."));
+      if ((cause as ApiError)?.status === 401) onAccessLost();
+    } finally { rsvpRequestRef.current = false; setCalendarInviteLoading(false); }
+  }
+  async function refreshCandidateResponse() {
+    if (!selectedInterview || rsvpRequestRef.current) return;
+    rsvpRequestRef.current = true;
+    setCalendarInviteLoading(true); setCalendarInviteError(""); setError("");
+    try {
+      const result = await getCandidateCalendarInviteStatus(selectedInterview.id);
+      setCalendarInvite(result);
+    } catch (cause) {
+      setCalendarInviteError(cause instanceof Error ? cause.message : (en ? "Could not refresh the candidate response." : "Không tải được phản hồi ứng viên."));
       if ((cause as ApiError)?.status === 401) onAccessLost();
     } finally { rsvpRequestRef.current = false; setCalendarInviteLoading(false); }
   }
@@ -281,9 +288,12 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
       {calendarInvite?.calendar_organizer_email && <p className={styles.emailRecipient}>{en ? "Calendar organizer" : "Tài khoản tổ chức lịch"}: {calendarInvite.calendar_organizer_email}</p>}
       {renderedEmail && <section className={styles.preview} aria-label={en ? "Candidate Calendar invitation preview" : "Xem trước lời mời Calendar cho ứng viên"}><h4>{en ? "Invitation preview" : "Xem trước lời mời"}</h4><strong>{renderedEmail.subject}</strong><p>{renderedEmail.body}</p></section>}
       <div className={styles.calendarInvite}>
-        <button type="button" className={styles.secondary} onClick={() => void sendCalendarInvitation()} disabled={!selectedInterview || !candidateEmail || candidateLoading || scheduleLoading || calendarInviteLoading || (!calendarInvite?.invited && (!selectedTemplate || !renderedEmail))}>
-          {calendarInviteLoading ? (en ? (calendarInvite?.invited ? "Checking response…" : "Sending invitation…") : (calendarInvite?.invited ? "Đang kiểm tra phản hồi…" : "Đang gửi lời mời…")) : calendarInvite?.invited ? (en ? "Check now" : "Kiểm tra ngay") : (en ? "Send one invitation with RSVP" : "Gửi một lời mời có RSVP")}
+        <button type="button" className={styles.primary} onClick={() => void sendCalendarInvitation()} disabled={!selectedInterview || !candidateEmail || candidateLoading || scheduleLoading || calendarInviteLoading || !selectedTemplate || !renderedEmail}>
+          {calendarInviteLoading ? (en ? "Sending / updating invitation…" : "Đang gửi / cập nhật lời mời…") : (en ? "Send or update invitation" : "Gửi hoặc cập nhật lời mời")}
         </button>
+        {calendarInvite?.invited && <button type="button" className={styles.secondary} onClick={() => void refreshCandidateResponse()} disabled={calendarInviteLoading}>
+          {calendarInviteLoading ? (en ? "Checking…" : "Đang kiểm tra…") : (en ? "Check response now" : "Kiểm tra phản hồi ngay")}
+        </button>}
         <span>{en ? "Candidate response: " : "Phản hồi ứng viên: "}{calendarInviteLoading ? (en ? "Loading…" : "Đang tải…") : responseLabel(calendarInvite?.response_status)}</span>
         {calendarInvite?.invited && <small>{en ? "The candidate responds in Google Calendar. ATS checks the response automatically while this page is open; use this button to check immediately." : "Ứng viên chọn phản hồi trong Google Calendar. ATS tự kiểm tra khi trang này đang mở; dùng nút này nếu muốn kiểm tra ngay."}</small>}
         {calendarInvite?.calendar_organizer_email && <small>{en ? "Calendar organizer" : "Tài khoản tổ chức lịch"}: {calendarInvite.calendar_organizer_email}</small>}
