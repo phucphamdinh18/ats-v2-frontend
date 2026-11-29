@@ -15,9 +15,9 @@ type Draft = Pick<InvitationTemplate, "name" | "delivery_mode" | "subject" | "bo
 const emptyDraft: Draft = { name: "", delivery_mode: "ONSITE", subject: "", body_text: "", is_active: true };
 const sampleValues: Record<string, string> = {
   candidate_name: "Nguyen Van A", job_title: "Software Engineer", interview_date: "30 Nov 2026", interview_time: "10:00–11:00 (GMT+7)",
-  location: "Bosch office, Ho Chi Minh City", meeting_link: "https://meet.google.com/example", interviewer_names: "Phuc Pham", recruiter_name: "Recruitment Team",
+  location: "Bosch office, Ho Chi Minh City", meeting_link: "https://meet.google.com/example", interviewer_names: "Phuc Pham", recruiter_name: "",
 };
-const tokens = Object.keys(sampleValues);
+const tokens = Object.keys(sampleValues).filter((token) => token !== "recruiter_name");
 function renderPreview(value: string) { return value.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (match, key: string) => sampleValues[key] ?? match); }
 
 function scheduleDateTime(interview: InterviewWorklistItem, locale: "vi" | "en") {
@@ -52,6 +52,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
   const [candidateEmail, setCandidateEmail] = useState("");
   const [candidateLoading, setCandidateLoading] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [managementTemplateId, setManagementTemplateId] = useState("");
   const [scheduledInterviews, setScheduledInterviews] = useState<InterviewWorklistItem[]>([]);
   const [selectedInterviewId, setSelectedInterviewId] = useState("");
   const [scheduleLoading, setScheduleLoading] = useState(false);
@@ -60,7 +61,6 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
   const [calendarInvite, setCalendarInvite] = useState<CandidateCalendarInvitation | null>(null);
   const [calendarInviteLoading, setCalendarInviteLoading] = useState(false);
   const [calendarInviteError, setCalendarInviteError] = useState("");
-  const [emailFields, setEmailFields] = useState({ recruiter_name: "" });
   const previewSubject = useMemo(() => renderPreview(draft.subject), [draft.subject]);
   const previewBody = useMemo(() => renderPreview(draft.body_text), [draft.body_text]);
   const selectedInterview = scheduledInterviews.find((row) => row.id === selectedInterviewId) || scheduledInterviews[0] || null;
@@ -181,6 +181,10 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     if (!selectedTemplateId || !rows.some((row) => row.id === selectedTemplateId && row.is_active))
       setSelectedTemplateId(rows.find((row) => row.is_active)?.id || "");
   }, [rows, selectedTemplateId]);
+  useEffect(() => {
+    if (!rows.some((row) => row.id === managementTemplateId))
+      setManagementTemplateId(rows[0]?.id || "");
+  }, [rows, managementTemplateId]);
   function startCreate(mode: Mode = "ONSITE") { setDraft({ ...emptyDraft, delivery_mode: mode }); setEditing(null); setFormOpen(true); setNotice(""); setError(""); }
   function startEdit(row: InvitationTemplate) { setDraft({ name: row.name, delivery_mode: row.delivery_mode, subject: row.subject, body_text: row.body_text, is_active: row.is_active }); setEditing(row.id); setFormOpen(true); setNotice(""); setError(""); }
   function closeForm() { setFormOpen(false); setEditing(null); setDraft(emptyDraft); }
@@ -230,9 +234,10 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     meeting_link: selectedInterview.meeting_url || (en ? "To be confirmed" : "Sẽ xác nhận"),
     interviewer_names: interviewerNames || (en ? "To be confirmed" : "Sẽ xác nhận"),
   } : { interview_date: "", interview_time: "", location: "", meeting_link: "", interviewer_names: "" };
+  const selectedManagementTemplate = rows.find((row) => row.id === managementTemplateId) || null;
   const renderedEmail = selectedTemplate && selectedInterview ? {
-    subject: renderEmailText(selectedTemplate.subject, { ...scheduledValues, ...emailFields, candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
-    body: renderEmailText(selectedTemplate.body_text, { ...scheduledValues, ...emailFields, candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
+    subject: renderEmailText(selectedTemplate.subject, { ...scheduledValues, recruiter_name: "", candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
+    body: renderEmailText(selectedTemplate.body_text, { ...scheduledValues, recruiter_name: "", candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
   } : null;
   async function sendCalendarInvitation() {
     if (!selectedInterview || !renderedEmail || rsvpRequestRef.current) return;
@@ -278,7 +283,6 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
         <label>{en ? "Candidate" : "Ứng viên"}<select value={applicationId} onChange={(event) => setApplicationId(event.target.value)}><option value="">{en ? "Choose a candidate" : "Chọn ứng viên"}</option>{applications.map((row) => <option key={row.application_id} value={row.application_id}>{row.candidate_name}</option>)}</select></label>
         <label>{en ? "Email template" : "Mẫu email"}<select value={selectedTemplateId} onChange={(event) => setSelectedTemplateId(event.target.value)}><option value="">{en ? "Choose a template" : "Chọn mẫu thư"}</option>{rows.filter((row) => row.is_active).map((row) => <option key={row.id} value={row.id}>{row.name} · {row.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")}</option>)}</select></label>
         {scheduledInterviews.length > 1 && <label>{en ? "Interview appointment" : "Lịch phỏng vấn"}<select value={selectedInterviewId} onChange={(event) => setSelectedInterviewId(event.target.value)}>{scheduledInterviews.map((row) => { const formatted = scheduleDateTime(row, locale); return <option key={row.id} value={row.id}>{formatted.date} · {formatted.time}</option>; })}</select></label>}
-        <label>{en ? "Recruiter name" : "Tên recruiter"}<input value={emailFields.recruiter_name} onChange={(event) => setEmailFields((current) => ({ ...current, recruiter_name: event.target.value }))} /></label>
       </div>
       {scheduleLoading && <p className={styles.note} role="status">{en ? "Loading the booked interview details…" : "Đang lấy thông tin lịch đã đặt…"}</p>}
       {scheduleError && <p className={styles.error} role="alert">{scheduleError}</p>}
@@ -311,7 +315,10 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
       <label className={styles.checkbox}><input type="checkbox" checked={draft.is_active} onChange={(event) => setDraft((current) => ({ ...current, is_active: event.target.checked }))}/>{en ? "Active and available to recruiters" : "Đang bật để recruiter sử dụng"}</label>
       <div className={styles.footer}><button type="button" className={styles.secondary} onClick={closeForm}>{en ? "Cancel" : "Hủy"}</button><button type="submit" className={styles.primary} disabled={saving}><Save size={16}/>{saving ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save template" : "Lưu mẫu thư")}</button></div>
     </form>}
-    {loading ? <p className={styles.empty}>{en ? "Loading templates…" : "Đang tải mẫu thư…"}</p> : rows.length ? <div className={styles.cards}>{rows.map((row) => <article className={styles.card} key={row.id}><div className={styles.cardTop}><div className={styles.mailIcon}><MailPlus size={19}/></div><div className={styles.cardTitle}><h3>{row.name}</h3><span className={`${styles.badge} ${row.delivery_mode === "ONLINE" ? styles.online : ""}`}>{row.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")}</span></div><span className={`${styles.status} ${row.is_active ? styles.active : styles.inactive}`}>{row.is_active ? (en ? "Active" : "Đang dùng") : (en ? "Inactive" : "Đã tắt")}</span></div><p className={styles.subject}><strong>{en ? "Subject" : "Tiêu đề"}:</strong> {row.subject}</p><p className={styles.excerpt}>{row.body_text}</p><div className={styles.cardActions}><button type="button" className={styles.secondary} onClick={() => void copyTemplate(row)}><Copy size={15}/>{en ? "Copy email" : "Sao chép thư"}</button><button type="button" className={styles.secondary} onClick={() => startEdit(row)}><Pencil size={15}/>{en ? "Edit" : "Sửa"}</button><button type="button" className={styles.danger} onClick={() => void remove(row)}><Trash2 size={15}/>{en ? "Delete" : "Xóa"}</button></div></article>)}</div> : !formOpen && <div className={styles.emptyState}><div><MailPlus size={22}/></div><h3>{en ? "No invitation templates yet" : "Chưa có mẫu thư mời"}</h3><p>{en ? "Create one for office interviews and another for online interviews." : "Bạn có thể tạo riêng mẫu phỏng vấn tại văn phòng và mẫu phỏng vấn online."}</p><button type="button" className={styles.primary} onClick={() => startCreate("ONSITE")}><Plus size={16}/>{en ? "Create first template" : "Tạo mẫu đầu tiên"}</button></div>}
+    {loading ? <p className={styles.empty}>{en ? "Loading templates…" : "Đang tải mẫu thư…"}</p> : rows.length ? <div className={styles.templateLibrary}>
+      <label className={styles.templateSelect}>{en ? "Invitation templates" : "Danh sách mẫu thư"}<select aria-label={en ? "Invitation templates" : "Danh sách mẫu thư"} value={managementTemplateId} onChange={(event) => setManagementTemplateId(event.target.value)}>{rows.map((row) => <option key={row.id} value={row.id}>{row.name} · {row.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")} · {row.is_active ? (en ? "Active" : "Đang dùng") : (en ? "Inactive" : "Đã tắt")}</option>)}</select></label>
+      {selectedManagementTemplate && <article className={styles.card}><div className={styles.cardTop}><div className={styles.mailIcon}><MailPlus size={19}/></div><div className={styles.cardTitle}><h3>{selectedManagementTemplate.name}</h3><span className={`${styles.badge} ${selectedManagementTemplate.delivery_mode === "ONLINE" ? styles.online : ""}`}>{selectedManagementTemplate.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")}</span></div><span className={`${styles.status} ${selectedManagementTemplate.is_active ? styles.active : styles.inactive}`}>{selectedManagementTemplate.is_active ? (en ? "Active" : "Đang dùng") : (en ? "Inactive" : "Đã tắt")}</span></div><p className={styles.subject}><strong>{en ? "Subject" : "Tiêu đề"}:</strong> {selectedManagementTemplate.subject}</p><p className={styles.excerpt}>{selectedManagementTemplate.body_text}</p><div className={styles.cardActions}><button type="button" className={styles.secondary} onClick={() => void copyTemplate(selectedManagementTemplate)}><Copy size={15}/>{en ? "Copy email" : "Sao chép thư"}</button><button type="button" className={styles.secondary} onClick={() => startEdit(selectedManagementTemplate)}><Pencil size={15}/>{en ? "Edit" : "Sửa"}</button><button type="button" className={styles.danger} onClick={() => void remove(selectedManagementTemplate)}><Trash2 size={15}/>{en ? "Delete" : "Xóa"}</button></div></article>}
+    </div> : !formOpen && <div className={styles.emptyState}><div><MailPlus size={22}/></div><h3>{en ? "No invitation templates yet" : "Chưa có mẫu thư mời"}</h3><p>{en ? "Create one for office interviews and another for online interviews." : "Bạn có thể tạo riêng mẫu phỏng vấn tại văn phòng và mẫu phỏng vấn online."}</p><button type="button" className={styles.primary} onClick={() => startCreate("ONSITE")}><Plus size={16}/>{en ? "Create first template" : "Tạo mẫu đầu tiên"}</button></div>}
 
     <p className={styles.note}>{en ? "Templates are shared and saved in the ATS Preview database." : "Mẫu được lưu dùng chung trong cơ sở dữ liệu ATS Preview."}</p>
   </section>;
