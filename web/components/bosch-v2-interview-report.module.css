@@ -85,6 +85,16 @@
 .tableScroll { min-width: 0; overflow: auto; border: 1px solid var(--report-border); border-radius: 7px; background: #fff; }
 .tableScroll table { width: 100%; min-width: 490px; border-collapse: collapse; font-size: .9rem; }
 .tableScroll th, .tableScroll td { padding: 12px 14px; text-align: left; }
+/* Report headers scroll with their rows inside the table wrapper. */
+.tableScroll th {
+  position: static;
+  background: transparent;
+  border-block: 0;
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
 .tableScroll thead th { background: #edf1f6; font-weight: 700; white-space: nowrap; }
 .tableScroll tbody td, .tableScroll tbody th { border-top: 1px solid #dce5ef; }
 .tableScroll tbody tr:nth-child(even) { background: #fbfcfe; }
