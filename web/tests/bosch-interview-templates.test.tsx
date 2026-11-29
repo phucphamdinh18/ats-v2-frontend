@@ -55,7 +55,7 @@ it("uses the booked interview and selected template in one candidate Calendar in
   expect(sendButton.hasAttribute("disabled")).toBe(false);
   fireEvent.click(sendButton);
   await waitFor(() => expect(api.sendInvite).toHaveBeenCalledWith("interview-1",
-    "Interview for Engineer on 30 Nov 2026",
+    "Interview for Engineer on 30 thg 11, 2026",
     expect.stringContaining("Dear Candidate A")));
   expect(await screen.findByText(/Phản hồi ứng viên: Đang chờ phản hồi/)).toBeTruthy();
   expect(await screen.findByRole("button", { name: "Kiểm tra phản hồi ngay" })).toBeTruthy();
