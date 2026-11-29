@@ -15,23 +15,21 @@ import { jobOverview } from "@/lib/applications";
 import { getGoogleCalendarConnectionStatus, beginGoogleCalendarConnection } from "@/lib/google-calendar";
 import TalentPool from "./talent-pool";
 import RecruitmentOperations from "./recruitment-operations";
-import InterviewWorklist from "./interview-worklist";
 import AdminConsole from "./admin-console";
 import AdminUserAccess from "./admin-user-access";
 import AtsNotificationCenter from "./ats-notification-center";
 import JobEdit from "./job-edit";
 import { format, friendlyError, jobStatusLabel, roleLabel } from "@/lib/i18n";
 
-type WorkspaceTab = "home" | "jobs" | "talent" | "interviews" | "users";
+type WorkspaceTab = "home" | "jobs" | "talent" | "users";
 
 function readSavedWorkspaceTab(userId: string, roles: string[]): WorkspaceTab {
   try {
     const saved = window.sessionStorage.getItem(`ats-v2:last-workspace-tab:${userId}`);
-    const validTabs: WorkspaceTab[] = ["home", "jobs", "talent", "interviews", "users"];
+    const validTabs: WorkspaceTab[] = ["home", "jobs", "talent", "users"];
     let restored: WorkspaceTab = validTabs.includes(saved as WorkspaceTab) ? saved as WorkspaceTab : "jobs";
     if (
       (restored === "talent" && !canReview(roles)) ||
-      (restored === "interviews" && !roles.length) ||
       (restored === "users" && !roles.includes("ADMIN"))
     ) restored = "jobs";
     return restored;
@@ -76,7 +74,7 @@ export default function Workspace() {
   const [calendarPromptOpen, setCalendarPromptOpen] = useState(false);
   const [calendarPromptBusy, setCalendarPromptBusy] = useState(false);
   const [calendarPromptError, setCalendarPromptError] = useState("");
-  const [tab, setTab] = useState<"home" | "jobs" | "talent" | "interviews" | "users">("jobs");
+  const [tab, setTab] = useState<WorkspaceTab>("jobs");
   const [homeSourceVersion, setHomeSourceVersion] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
@@ -406,7 +404,6 @@ export default function Workspace() {
       // Navigation still works when browser storage is unavailable.
     }
   }, [access?.active, access?.userId, workspaceReadyUser, tab, selectedJob?.id, jobView, search, status]);
-  const interviewAllowed = !!allowed && !!access?.roles.length;
   const jobs = useMemo(() => (access?.jobs || []).filter(
     (job) =>
       (status === "ALL" || job.status === status) &&
@@ -460,9 +457,8 @@ export default function Workspace() {
   }, []);
   useEffect(() => {
     if (["create","edit"].includes(jobView) && !adminAllowed) setJobView("master");
-    if (tab === "interviews" && !interviewAllowed) setTab("jobs");
     if (tab === "users" && !adminAllowed) setTab("jobs");
-  }, [tab, jobView, adminAllowed, interviewAllowed, reviewAllowed]);
+  }, [tab, jobView, adminAllowed, reviewAllowed]);
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
   const normalizedGlobalQuery = globalSearchQuery.trim().toLocaleLowerCase(locale);
   const globalNavMatches = [
@@ -654,7 +650,6 @@ export default function Workspace() {
           <button type="button" className={`${styles.navButton} ${tab === "home" ? styles.active : ""}`} aria-current={tab === "home" ? "page" : undefined} onClick={() => setTab("home")}><Icon name="dashboard"/><span className={styles.navLabel}>Home</span></button>
           <button type="button" className={`${styles.navButton} ${tab === "jobs" ? styles.active : ""}`} aria-current={tab === "jobs" ? "page" : undefined} onClick={() => { setTab("jobs"); setJobView("master"); }}><Icon name="jobs"/><span className={styles.navLabel}>{t.jobs}</span></button>
           {reviewAllowed && <button type="button" className={`${styles.navButton} ${tab === "talent" ? styles.active : ""}`} aria-current={tab === "talent" ? "page" : undefined} onClick={() => setTab("talent")}><Icon name="team"/><span className={styles.navLabel}>{locale === "en" ? "Candidates / Talent Pool" : "Ứng viên / Talent Pool"}</span></button>}
-          {interviewAllowed && <button type="button" className={`${styles.navButton} ${tab === "interviews" ? styles.active : ""}`} aria-current={tab === "interviews" ? "page" : undefined} onClick={() => setTab("interviews")}><Icon name="review"/><span className={styles.navLabel}>{locale === "en" ? "Interviews" : "Phỏng vấn"}</span></button>}
           {adminAllowed && <button type="button" className={`${styles.navButton} ${tab === "users" ? styles.active : ""}`} aria-current={tab === "users" ? "page" : undefined} onClick={() => setTab("users")}><Icon name="shield"/><span className={styles.navLabel}>{locale === "en" ? "ATS accounts" : "Tài khoản ATS"}</span></button>}
         </nav>
         <div className={styles.sidebarSpacer}/>
@@ -780,11 +775,9 @@ export default function Workspace() {
                   onAccessLost={invalidate}
                   onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }}
                   onOpenJobs={() => { setTab("jobs"); setJobView("master"); }}
-                  onOpenInterviews={() => setTab("interviews")}/>
+                  onOpenInterviews={() => { setTab("jobs"); setJobView("master"); }}/>
               ) : tab === "talent" && reviewAllowed ? (
                 <BoschModuleLayout module="candidates"><TalentPool key={access.userId} jobs={access.jobs} onAccessLost={invalidate} onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }} /></BoschModuleLayout>
-              ) : tab === "interviews" && allowed ? (
-                <BoschModuleLayout module="interviews"><InterviewWorklist onAccessLost={invalidate} /></BoschModuleLayout>
               ) : tab === "users" && adminAllowed ? (
                 <AdminUserAccess userId={access.userId} onAccessLost={invalidate} />
               ) : (
@@ -864,7 +857,6 @@ export default function Workspace() {
                     key={selectedJob.id}
                     job={selectedJob}
                     onBack={() => setJobView("master")}
-                    onModule={setTab}
                     onEdit={adminAllowed ? job=>{setSelectedJob(job);setJobView("edit");} : undefined}
                     canAdmin={adminAllowed}
                     canViewOffers={canViewSelectedJobOffers}

@@ -20,7 +20,8 @@ type Props = {
   job: Job;
   onBack: () => void;
   onEdit?: (job: Job) => void;
-  onModule: (module: "interviews") => void;
+  /** Kept optional for callers compiled against the legacy global interview route. */
+  onModule?: (module: "interviews") => void;
   canViewOffers: boolean;
   canAdmin: boolean;
   children: ReactNode;
@@ -46,7 +47,7 @@ function readableDate(value: string | null | undefined, locale: "vi" | "en") {
 }
 
 /** New composition only; no API/stage/role changes. */
-export default function BoschJobDetail({ job, onBack, onEdit, onModule, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, children }: Props) {
+export default function BoschJobDetail({ job, onBack, onEdit, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, children }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const copy = getCopy(locale);
@@ -148,7 +149,7 @@ export default function BoschJobDetail({ job, onBack, onEdit, onModule, canViewO
       </div>
       <div role="tabpanel" aria-label={interviewView === "calendar" ? (en ? "Internal calendar" : "Lịch nội bộ") : (en ? "Candidate invitation" : "Thư mời ứng viên")}>
         {interviewView === "calendar"
-          ? <BoschJobInterviews key={job.id} jobId={job.id} initialApplicationId={initialBookingApplicationId} showWorklist={false} onAccessLost={onAccessLost || NOOP_ACCESS} onAllInterviews={() => onModule("interviews")} onBooked={(application) => { setSelectedApplication(application); setInterviewView("candidate-email"); }}/>
+          ? <BoschJobInterviews key={job.id} jobId={job.id} initialApplicationId={initialBookingApplicationId} showWorklist onAccessLost={onAccessLost || NOOP_ACCESS} onBooked={(application) => { setSelectedApplication(application); setInterviewView("candidate-email"); }}/>
           : <BoschInterviewTemplates key={job.id} jobId={job.id} initialApplication={selectedApplication} jobTitle={job.title} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
       </div>
     </section>}

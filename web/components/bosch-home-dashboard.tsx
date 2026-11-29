@@ -731,7 +731,7 @@ export default function BoschHomeDashboard({
                 className={styles.textAction}
                 onClick={onOpenInterviews}
               >
-                {tr("Tất cả lịch", "All interviews")}
+                {tr("Chọn Job để xem lịch", "Choose a Job to view interviews")}
                 <ArrowRight size={15} />
               </button>
             </div>
@@ -840,7 +840,7 @@ export default function BoschHomeDashboard({
               onClick={onOpenInterviews}
             >
               <CalendarClock size={17} />
-              {tr("Mở lịch phỏng vấn", "View schedule")}
+              {tr("Xem lịch theo Job", "View Job interviews")}
             </button>
           </section>
         )}

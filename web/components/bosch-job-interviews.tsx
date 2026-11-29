@@ -8,6 +8,30 @@ import { ApiError } from "@/lib/supabase";
 import { useLanguage } from "./language";
 import styles from "./bosch-v2-job-detail.module.css";
 const LIMIT = 25;
+async function loadJobInterviews(jobId: string, status: InterviewStatus): Promise<InterviewWorklistItem[]> {
+  const results: InterviewWorklistItem[] = [];
+  // The current API has no Job filter. Fetch larger pages in parallel, then
+  // filter authorized rows locally instead of making one request per application.
+  const PAGE_SIZE = 100;
+  const PAGE_BATCH = 4;
+  let page = await listInterviewWorklist(status, PAGE_SIZE, 0);
+  results.push(...page);
+  while (page.length === PAGE_SIZE) {
+    const offset = results.length;
+    page = await listInterviewWorklist(status, PAGE_SIZE, offset);
+    results.push(...page);
+    if (page.length < PAGE_SIZE) break;
+    const extraPages = await Promise.all(Array.from({ length: PAGE_BATCH - 1 }, (_, index) =>
+      listInterviewWorklist(status, PAGE_SIZE, offset + PAGE_SIZE * (index + 1)),
+    ));
+    extraPages.forEach((rows) => results.push(...rows));
+    page = extraPages[extraPages.length - 1];
+    if (extraPages.some((rows) => rows.length < PAGE_SIZE)) break;
+  }
+  return results
+    .filter((item) => item.job_id === jobId)
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+}
 const statuses: InterviewStatus[] = ["SCHEDULED", "COMPLETED", "CANCELLED"];
 function localInputValue(value: Date) {
   const pad = (part: number) => String(part).padStart(2, "0");
@@ -113,14 +137,15 @@ export function InterviewLifecycleActions({ item, en, onChanged, onAccessLost }:
   </section>;
 }
 
-export default function BoschJobInterviews({ jobId, initialApplicationId, onAccessLost, onAllInterviews, onBooked, showWorklist = true }: {
-  jobId: string; initialApplicationId?: string; onAccessLost: () => void; onAllInterviews: () => void; onBooked?: (application: Application) => void; showWorklist?: boolean;
+export default function BoschJobInterviews({ jobId, initialApplicationId, onAccessLost, onBooked, showWorklist = true }: {
+  jobId: string; initialApplicationId?: string; onAccessLost: () => void; onBooked?: (application: Application) => void; showWorklist?: boolean; onAllInterviews?: () => void;
 }) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const statusText = (value: InterviewStatus) => en ? ({ SCHEDULED: "Scheduled", COMPLETED: "Completed", CANCELLED: "Cancelled" } as const)[value] : ({ SCHEDULED: "Đã lên lịch", COMPLETED: "Hoàn tất", CANCELLED: "Đã hủy" } as const)[value];
   const [status, setStatus] = useState<InterviewStatus>("SCHEDULED");
   const [items, setItems] = useState<InterviewWorklistItem[]>([]);
+  const [allJobItems, setAllJobItems] = useState<InterviewWorklistItem[]>([]);
   const [hasNext, setHasNext] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
@@ -262,19 +287,29 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
     if (!showWorklist) { setBusy(false); setItems([]); setError(""); setHasNext(false); setSelectedId(null); return; }
     const ticket = ++version.current;
     setBusy(true); setError(""); setHasNext(false);
-    void listInterviewWorklist(status, LIMIT, offset).then((rows) => {
+    setItems([]); setAllJobItems([]); setSelectedId(null);
+    void loadJobInterviews(jobId, status).then((rows) => {
       if (ticket !== version.current) return;
-      setHasNext(rows.length === LIMIT);
-      const jobRows = rows.filter((row) => row.job_id === jobId);
-      setItems(jobRows);
-      setSelectedId((current) => current && jobRows.some((row) => row.id === current) ? current : null);
+      setAllJobItems(rows);
+      const pageRows = rows.slice(offset, offset + LIMIT);
+      setHasNext(rows.length > offset + LIMIT);
+      setItems(pageRows);
+      setSelectedId((current) => current && pageRows.some((row) => row.id === current) ? current : null);
     }).catch((cause) => {
       if (ticket !== version.current) return;
+      setItems([]); setAllJobItems([]); setSelectedId(null);
       setError(cause instanceof Error ? cause.message : (en ? "Could not load interviews." : "Không tải được lịch phỏng vấn."));
       if (cause instanceof ApiError && cause.status === 401) onAccessLost();
     }).finally(() => { if (ticket === version.current) setBusy(false); });
     return () => { version.current += 1; };
-  }, [jobId, status, offset, onAccessLost, reloadWorklist, showWorklist]);
+  }, [jobId, status, onAccessLost, reloadWorklist, showWorklist]);
+  useEffect(() => {
+    if (!showWorklist || busy) return;
+    const pageRows = allJobItems.slice(offset, offset + LIMIT);
+    setItems(pageRows);
+    setHasNext(allJobItems.length > offset + LIMIT);
+    setSelectedId((current) => current && pageRows.some((item) => item.id === current) ? current : null);
+  }, [allJobItems, offset, busy, showWorklist]);
   const active = items.find((item) => item.id === selectedId);
   const date = (value: string) => {
     const d = new Date(value);
@@ -523,7 +558,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
   }
   return <section className={`${styles.aux} ${styles.interviewWorkspace}`} aria-label={en ? "Job interviews" : "Phỏng vấn theo Job"}>
     <div className={styles.sectionHead}><div><h2>{en ? "Interview scheduling" : "Lập lịch phỏng vấn"}</h2><p>{en ? "Choose a candidate and interviewers, then select an available calendar slot." : "Chọn ứng viên, người phỏng vấn rồi chọn khung giờ còn trống."}</p></div>
-      {showWorklist && <button className={styles.outline} type="button" onClick={onAllInterviews}>{en ? "Full interview worklist" : "Mở lịch phỏng vấn"} </button>}</div>
+    </div>
 
     <aside className={styles.interviewFlowNotice} aria-label={en ? "Shared calendar workflow" : "Luồng đặt lịch nội bộ"}>
       <strong>{en ? "FLOW 1 · SHARED CALENDAR" : "LUỒNG 1 · ĐẶT LỊCH CHUNG"}</strong>
@@ -679,7 +714,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
       <button className={styles.outline} type="button" disabled={busy || offset === 0} onClick={() => setOffset(offset - LIMIT)}>{en ? "Previous" : "Trước"}</button>
       <button className={styles.outline} type="button" disabled={busy || !hasNext} onClick={() => setOffset(offset + LIMIT)}>{en ? "Next" : "Tiếp"}</button>
     </div>
-    <p className={styles.footnote}>{en ? "The API only paginates the global authorized worklist, not by Job. This tab may omit other Job appointments; use Full interview worklist for a complete search." : "API hiện phân trang lịch tổng, chưa lọc theo Job tại máy chủ. Tab này có thể thiếu lịch; hãy mở lịch tổng để kiểm tra đầy đủ."}</p>
+    <p className={styles.footnote}>{en ? "Showing interviews for this Job only. Access follows your Job permissions." : "Danh sách chỉ hiển thị lịch của Job này, theo quyền truy cập Job của bạn."}</p>
     </>}
   </section>;
 }
