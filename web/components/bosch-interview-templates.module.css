@@ -104,14 +104,14 @@
   overflow-wrap: anywhere;
 }
 .previewFields { display: grid; gap: 7px; padding: 0; margin: 0; }
-.previewFields > div { grid-template-columns: minmax(60px, 100px) minmax(0, 1fr); gap: 6px; margin: 0; }
+.previewFields > div { display: grid; grid-template-columns: minmax(60px, 100px) minmax(0, 1fr); gap: 6px; }
 .previewFields dt { color: #40566f; font-weight: 700; }
-.previewFields dd { color: var(--invitation-ink); }
+.previewFields dd { margin: 0; color: var(--invitation-ink); }
 .previewMessage { border-top: 1px solid #dce4ee; padding-top: 10px; }
 .previewMessage p, .preview p { margin: 0; white-space: pre-wrap; line-height: 1.55; }
 .previewFooter { border-top: 1px solid #dce4ee; padding-top: 9px; color: var(--invitation-muted); font-size: 12px; }
 .libraryHeader { align-items: center; }
-.templateTable { width: 100%; border-collapse: collapse; font-size: 13px; white-space: normal; }
+.templateTable { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; white-space: normal; }
 .templateTable th, .templateTable td { padding: 9px 10px; text-align: left; overflow-wrap: anywhere; }
 .templateTable thead th {
   position: static;

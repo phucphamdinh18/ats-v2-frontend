@@ -195,6 +195,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
   const eligibleApplications = applications.filter((item) => item.status === "ACTIVE" && ["SCREEN", "INTERVIEW"].includes(item.stage));
   const selectedApplication = eligibleApplications.find((item) => item.application_id === bookingApplicationId);
   const bookingTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh";
+  const isVietnamTimezone = bookingTimezone === "Asia/Ho_Chi_Minh" || bookingTimezone === "Asia/Saigon";
   const timezoneLabel = new Intl.DateTimeFormat("en", { timeZone: bookingTimezone, timeZoneName: "shortOffset" })
     .formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value || bookingTimezone;
   const calendarWeekStart = sundayOf(weekAnchor);
@@ -550,7 +551,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
         if (lanes[nextLane].some((other) => other.starts < item.ends && other.ends > item.starts)) break;
         span += 1;
       }
-      const color = item.participantId ? interviewerColor(item.participantId) : "#0878b9";
+      const color = item.kind === "selected" ? "#df0024" : item.participantId ? interviewerColor(item.participantId) : "#0878b9";
       return <div key={item.key} className={`${styles.weekEvent} ${item.kind === "google" ? styles.weekEventGoogle : item.kind === "ats" ? styles.weekEventAts : styles.weekEventSelected}`} data-calendar-event={item.kind} title={`${item.title} · ${formatTime(item.starts)}–${formatTime(item.ends)}`} style={{ top: (clippedStart - dayStart) / 60_000 * (32 / 30), height: Math.max((clippedEnd - clippedStart) / 60_000 * (32 / 30), 22), left: `${laneIndex / laneCount * 100}%`, width: `${span / laneCount * 100}%`, borderLeft: `4px solid ${color}` }}>
         <strong>{item.title}</strong><small>{formatTime(item.starts)}–{formatTime(item.ends)}</small>
       </div>;
@@ -562,7 +563,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
   return <section className={`${styles.aux} ${styles.interviewWorkspace} ${styles.calendarPage}`} aria-label={en ? "Job interviews" : "Phỏng vấn theo Job"}>
     <header className={styles.calendarPageHeader}>
       <h2>{en ? "Interview scheduling" : "Lập lịch phỏng vấn"}</h2>
-      <span>{bookingTimezone === "Asia/Ho_Chi_Minh" ? (en ? "Vietnam time" : "Giờ Việt Nam") : bookingTimezone} · {timezoneLabel}</span>
+      <span>{isVietnamTimezone ? (en ? "Vietnam time" : "Giờ Việt Nam") : bookingTimezone} · {timezoneLabel}</span>
     </header>
     <div className={styles.calendarBookingLayout}>
     <section className={styles.bookingPanel} aria-label={en ? "Book an interview" : "Đặt lịch phỏng vấn"}>
