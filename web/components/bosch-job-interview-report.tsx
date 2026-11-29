@@ -192,7 +192,6 @@ function AnalysisView({ buckets, selected, period, locale }: {
       </section>
       <section className={styles.card} aria-labelledby="interview-outcomes-heading">
         <h3 id="interview-outcomes-heading">{en ? "Interview outcomes" : "Kết quả phỏng vấn"}</h3>
-        <p className={styles.muted}>{selected.interview_count} {en ? (selected.interview_count === 1 ? "completed interview" : "completed interviews") : "buổi đã hoàn tất"}</p>
         <dl className={styles.outcomes}>
           {outcomes.map((item) => <div key={item.key} data-outcome={item.key}>
             <dt>{item[locale]}</dt><dd>{selected[item.metric]}</dd>
