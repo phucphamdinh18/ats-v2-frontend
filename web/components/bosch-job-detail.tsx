@@ -7,6 +7,7 @@ import JobTeamAccess from "./job-team-access";
 import BoschOffersWorkspace from "./bosch-offers-workspace";
 import BoschJobInterviews from "./bosch-job-interviews";
 import BoschInterviewTemplates from "./bosch-interview-templates";
+import BoschJobInterviewReport from "./bosch-job-interview-report";
 import BoschJobActivity from "./bosch-job-activity";
 import type { Job } from "@/lib/policy";
 import { ArrowLeft, CalendarDays, CalendarPlus, ChevronDown, Layers3, MapPin, Pencil, Target } from "lucide-react";
@@ -15,7 +16,7 @@ import type { Application } from "@/lib/applications";
 import { getCopy, roleLabel } from "@/lib/i18n";
 
 type Tab = "pipeline" | "details" | "sourcing" | "interviews" | "offers" | "team" | "activity";
-type InterviewView = "calendar" | "candidate-email";
+type InterviewView = "calendar" | "candidate-email" | "feedback" | "analysis";
 type Props = {
   job: Job;
   onBack: () => void;
@@ -55,7 +56,7 @@ export default function BoschJobDetail({ job, onBack, onEdit, canViewOffers, can
     const saved = readViewState<Tab | "templates">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", ["pipeline", "details", "sourcing", "interviews", "templates", "offers", "team", "activity"]);
     return saved === "templates" ? "interviews" : saved;
   });
-  const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email"]));
+  const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback", "analysis"]));
   const [actionsOpen, setActionsOpen] = useState(false);
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
   const [initialBookingApplicationId, setInitialBookingApplicationId] = useState<string | undefined>();
@@ -146,11 +147,15 @@ export default function BoschJobDetail({ job, onBack, onEdit, canViewOffers, can
       <div className={styles.interviewViews} role="tablist" aria-label={en ? "Interview views" : "Các chế độ phỏng vấn"}>
         <button type="button" role="tab" aria-selected={interviewView === "calendar"} className={interviewView === "calendar" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("calendar")}>{en ? "Internal calendar" : "Lịch nội bộ"}</button>
         <button type="button" role="tab" aria-selected={interviewView === "candidate-email"} className={interviewView === "candidate-email" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("candidate-email")}>{en ? "Candidate invitation" : "Thư mời ứng viên"}</button>
+        <button type="button" role="tab" aria-selected={interviewView === "feedback"} className={interviewView === "feedback" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("feedback")}>{en ? "Feedback" : "Feedback"}</button>
+        <button type="button" role="tab" aria-selected={interviewView === "analysis"} className={interviewView === "analysis" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("analysis")}>{en ? "Analysis" : "Phân tích"}</button>
       </div>
-      <div role="tabpanel" aria-label={interviewView === "calendar" ? (en ? "Internal calendar" : "Lịch nội bộ") : (en ? "Candidate invitation" : "Thư mời ứng viên")}>
+      <div role="tabpanel" aria-label={({ calendar: en ? "Internal calendar" : "Lịch nội bộ", "candidate-email": en ? "Candidate invitation" : "Thư mời ứng viên", feedback: "Feedback", analysis: en ? "Analysis" : "Phân tích" })[interviewView]}>
         {interviewView === "calendar"
           ? <BoschJobInterviews key={job.id} jobId={job.id} initialApplicationId={initialBookingApplicationId} showWorklist onAccessLost={onAccessLost || NOOP_ACCESS} onBooked={(application) => { setSelectedApplication(application); setInterviewView("candidate-email"); }}/>
-          : <BoschInterviewTemplates key={job.id} jobId={job.id} initialApplication={selectedApplication} jobTitle={job.title} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
+          : interviewView === "candidate-email"
+            ? <BoschInterviewTemplates key={job.id} jobId={job.id} initialApplication={selectedApplication} jobTitle={job.title} onAccessLost={onAccessLost || NOOP_ACCESS}/>
+            : <BoschJobInterviewReport key={`${job.id}-${interviewView}`} jobId={job.id} view={interviewView} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
       </div>
     </section>}
     {tab === "offers" && canViewOffers && <section className={styles.embedded} aria-label="Job Offers">

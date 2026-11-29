@@ -25,6 +25,12 @@ it("shows the reference Job ID layout and navigates with actual Job data",()=>{
  fireEvent.click(screen.getByRole("tab",{name:"Thư mời ứng viên"}));
  expect(screen.getByRole("tab",{name:"Thư mời ứng viên"}).getAttribute("aria-selected")).toBe("true");
  expect(screen.getByRole("tabpanel",{name:"Thư mời ứng viên"})).toBeTruthy();
+ fireEvent.click(screen.getByRole("tab",{name:"Feedback"}));
+ expect(screen.getByRole("tab",{name:"Feedback"}).getAttribute("aria-selected")).toBe("true");
+ expect(screen.getByRole("tabpanel",{name:"Feedback"})).toBeTruthy();
+ fireEvent.click(screen.getByRole("tab",{name:"Phân tích"}));
+ expect(screen.getByRole("tab",{name:"Phân tích"}).getAttribute("aria-selected")).toBe("true");
+ expect(screen.getByRole("tabpanel",{name:"Phân tích"})).toBeTruthy();
  fireEvent.click(screen.getByRole("tab",{name:"Lịch nội bộ"}));
  expect(screen.getByRole("tab",{name:"Lịch nội bộ"}).getAttribute("aria-selected")).toBe("true");
  expect(onModule).not.toHaveBeenCalled();

@@ -178,6 +178,37 @@ export type InterviewFeedback = {
   summary: string | null;
   submitted_at: string;
 };
+export type JobInterviewFeedbackReport = {
+  period: "WEEK" | "MONTH";
+  period_start: string;
+  period_end: string;
+  totals: {
+    interview_count: number;
+    pass_count: number;
+    failed_count: number;
+    mixed_count: number;
+    awaiting_feedback_count: number;
+    feedback_count: number;
+    average_score: number | null;
+  };
+  buckets: Array<{
+    period_start: string;
+    interview_count: number;
+    pass_count: number;
+    failed_count: number;
+    mixed_count: number;
+    awaiting_feedback_count: number;
+    feedback_count: number;
+    average_score: number | null;
+  }>;
+  feedback: Array<InterviewFeedback & {
+    candidate_name: string;
+    job_title: string;
+    interview_type: string;
+    starts_at: string;
+    interviewer_name: string;
+  }>;
+};
 export type InterviewDecision = {
   id: string;
   decision: "PROCEED" | "HOLD" | "DECLINE";
@@ -250,6 +281,13 @@ export async function rescheduleInterview(input: { interviewId: string; startsAt
 export async function listInterviewFeedback(interviewId: string) {
   assertInterviewId(interviewId);
   return interviewCommand<InterviewFeedback[]>({ action: "feedback_list", interview_id: interviewId }, "feedback");
+}
+
+export async function getJobInterviewFeedbackReport(jobId: string, period: "WEEK" | "MONTH") {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId) || !["WEEK", "MONTH"].includes(period)) {
+    throw new Error("Bộ lọc báo cáo feedback không hợp lệ.");
+  }
+  return interviewCommand<JobInterviewFeedbackReport>({ action: "feedback_report", job_id: jobId, period }, "report");
 }
 
 export async function submitInterviewFeedback(input: {
