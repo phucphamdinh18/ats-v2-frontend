@@ -1,97 +1,305 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { ApiError } from "@/lib/supabase";
-import { getJobInterviewFeedbackReport, type JobInterviewFeedbackReport } from "@/lib/interviews";
+import {
+  getJobInterviewFeedbackReport,
+  type InterviewOutcome,
+  type InterviewReportAppointment,
+  type InterviewReportBucket,
+  type InterviewReportPeriod,
+  type JobInterviewFeedbackReport,
+} from "@/lib/interviews";
 import { useLanguage } from "./language";
 import styles from "./bosch-v2-interview-report.module.css";
 
+type Locale = "vi" | "en";
 type Props = { jobId: string; view: "feedback" | "analysis"; onAccessLost: () => void };
-const initialPeriod = "WEEK" as const;
+type Feedback = JobInterviewFeedbackReport["feedback"][number];
 
-function shortDate(value: string, locale: "vi" | "en", period: "WEEK" | "MONTH") {
-  const date = new Date(`${value}T12:00:00`);
-  if (!Number.isFinite(date.getTime())) return value;
-  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "vi-VN", period === "WEEK"
-    ? { day: "2-digit", month: "short" }
-    : { month: "short", year: "2-digit" }).format(date);
+const outcomes = [
+  { key: "PASSED", metric: "pass_count", en: "Passed", vi: "Đạt" },
+  { key: "FAILED", metric: "failed_count", en: "Failed", vi: "Không đạt" },
+  { key: "MIXED", metric: "mixed_count", en: "Mixed feedback", vi: "Trái chiều" },
+  { key: "AWAITING", metric: "awaiting_feedback_count", en: "Awaiting feedback", vi: "Chờ feedback" },
+] as const;
+
+const funnel = [
+  { metric: "new_cv_count", en: "New CVs", vi: "CV mới" },
+  { metric: "screened_cv_count", en: "CVs screened", vi: "CV vào Screening" },
+  { metric: "interview_count", en: "Interviews completed", vi: "Phỏng vấn hoàn tất" },
+  { metric: "offer_count", en: "Offers created", vi: "Offer đã tạo" },
+] as const;
+
+const recommendation = {
+  STRONG_YES: { en: "Strong yes", vi: "Rất phù hợp" },
+  YES: { en: "Yes", vi: "Phù hợp" },
+  NO: { en: "No", vi: "Không phù hợp" },
+  STRONG_NO: { en: "Strong no", vi: "Rất không phù hợp" },
+};
+
+function periodLabel(start: string, period: InterviewReportPeriod, locale: Locale, long: boolean) {
+  const startDate = new Date(start + "T00:00:00Z");
+  const language = locale === "en" ? "en-GB" : "vi-VN";
+  if (period === "MONTH") {
+    return new Intl.DateTimeFormat(language, { month: long ? "long" : "short", year: "numeric", timeZone: "UTC" }).format(startDate);
+  }
+  const endDate = new Date(startDate);
+  endDate.setUTCDate(endDate.getUTCDate() + 6);
+  return new Intl.DateTimeFormat(language, {
+    day: "numeric", month: "short", year: long ? "numeric" : undefined, timeZone: "UTC",
+  }).formatRange(startDate, endDate);
 }
 
-function recommendationLabel(value: string, en: boolean) {
-  return ({ STRONG_YES: en ? "Strong yes" : "Rất phù hợp", YES: en ? "Yes" : "Phù hợp", NO: en ? "No" : "Không phù hợp", STRONG_NO: en ? "Strong no" : "Không phù hợp" } as Record<string, string>)[value] || value;
+function roundLabel(interview: InterviewReportAppointment, locale: Locale) {
+  const type = {
+    PHONE_SCREEN: locale === "en" ? "Phone screen" : "Sàng lọc qua điện thoại",
+    INTERVIEW: locale === "en" ? "Interview" : "Phỏng vấn",
+    FINAL: locale === "en" ? "Final interview" : "Phỏng vấn cuối",
+  }[interview.interview_type] ?? interview.interview_type;
+  return interview.round_number ? `${locale === "en" ? "Round" : "Vòng"} ${interview.round_number} · ${type}` : type;
+}
+
+function searchText(value: string) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").trim();
+}
+
+function OutcomeBadge({ outcome, locale }: { outcome: InterviewOutcome; locale: Locale }) {
+  const label = outcomes.find((item) => item.key === outcome)![locale];
+  return <span className={styles.badge} data-outcome={outcome}>{label}</span>;
+}
+
+function FeedbackDetails({
+  interview, feedback, locale, onClose,
+}: {
+  interview: InterviewReportAppointment; feedback: Feedback[]; locale: Locale; onClose: () => void;
+}) {
+  const en = locale === "en";
+  return <aside className={styles.details} aria-label={en ? "Feedback details" : "Chi tiết feedback"}>
+    <div className={styles.detailHeader}>
+      <h3>{en ? "Feedback details" : "Chi tiết feedback"}</h3>
+      <button type="button" className={styles.iconButton} aria-label={en ? "Close feedback details" : "Đóng chi tiết feedback"} onClick={onClose}><X size={19}/></button>
+    </div>
+    <div className={styles.detailCandidate}>
+      <div><h4>{interview.candidate_name}</h4><p>{roundLabel(interview, locale)}</p></div>
+      <OutcomeBadge outcome={interview.outcome} locale={locale}/>
+    </div>
+    {feedback.length === 0 && <p className={styles.empty}>{en ? "No feedback has been submitted for this interview." : "Chưa có feedback cho buổi phỏng vấn này."}</p>}
+    {feedback.map((row) => <article className={styles.review} key={row.id}>
+      <dl>
+        <div><dt>{en ? "Reviewer" : "Người đánh giá"}</dt><dd>{row.interviewer_name}</dd></div>
+        <div><dt>{en ? "Score" : "Điểm"}</dt><dd>{row.score}/5</dd></div>
+        <div><dt>{en ? "Recommendation" : "Đề xuất"}</dt><dd>{recommendation[row.recommendation][locale]}</dd></div>
+      </dl>
+      {([
+        [en ? "Summary" : "Nhận xét", row.summary],
+        [en ? "Strengths" : "Điểm mạnh", row.strengths],
+        [en ? "Concerns" : "Điểm cần cân nhắc", row.concerns],
+      ] as const).filter(([, value]) => value).map(([label, value]) => <div className={styles.reviewText} key={label}><h5>{label}</h5><p>{value}</p></div>)}
+    </article>)}
+  </aside>;
+}
+
+function FeedbackView({ report, selected, locale }: { report: JobInterviewFeedbackReport; selected: InterviewReportBucket; locale: Locale }) {
+  const en = locale === "en";
+  const [query, setQuery] = useState("");
+  const [outcome, setOutcome] = useState<InterviewOutcome | "">("");
+  const [selectedId, setSelectedId] = useState<string | null>();
+  const feedbackByInterview = new Map<string, Feedback[]>();
+  for (const feedback of report.feedback) {
+    const rows = feedbackByInterview.get(feedback.interview_id) ?? [];
+    rows.push(feedback);
+    feedbackByInterview.set(feedback.interview_id, rows);
+  }
+  const needle = searchText(query);
+  const visible = report.interviews.filter((interview) => {
+    if (interview.period_start !== selected.period_start || (outcome && interview.outcome !== outcome)) return false;
+    const reviewers = feedbackByInterview.get(interview.id)?.map((row) => row.interviewer_name) ?? [];
+    return !needle || searchText([interview.candidate_name, ...interview.interviewers.map((person) => person.name), ...reviewers].join(" ")).includes(needle);
+  });
+  const active = selectedId === undefined ? visible[0] : visible.find((interview) => interview.id === selectedId);
+  const date = new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
+
+  return <>
+    <div className={styles.feedbackFilters}>
+      <label className={styles.search}>
+        <Search size={18} aria-hidden="true"/>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+          aria-label={en ? "Search candidate or interviewer" : "Tìm ứng viên hoặc người phỏng vấn"}
+          placeholder={en ? "Search candidate or interviewer" : "Tìm ứng viên hoặc người phỏng vấn"}/>
+      </label>
+      <select aria-label={en ? "Filter by result" : "Lọc theo kết quả"} value={outcome} onChange={(event) => setOutcome(event.target.value as InterviewOutcome | "")}>
+        <option value="">{en ? "All results" : "Tất cả kết quả"}</option>
+        {outcomes.map((item) => <option key={item.key} value={item.key}>{item[locale]}</option>)}
+      </select>
+    </div>
+    <div className={active ? styles.feedbackGrid : undefined}>
+      <div className={styles.tableScroll}>
+        <table aria-label={en ? "Completed interviews" : "Phỏng vấn hoàn tất"}>
+          <thead><tr>{(en
+            ? ["Candidate", "Interview date", "Interviewer", "Score", "Result"]
+            : ["Ứng viên", "Ngày phỏng vấn", "Người phỏng vấn", "Điểm", "Kết quả"]
+          ).map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody>
+            {visible.map((interview) => {
+              const rows = feedbackByInterview.get(interview.id) ?? [];
+              const people = new Map(interview.interviewers.map((person) => [person.id, person.name]));
+              for (const row of rows) people.set(row.interviewer_id, row.interviewer_name);
+              const names = [...people.values()];
+              const showDetails = () => setSelectedId(interview.id);
+              return <tr key={interview.id} data-selected={active?.id === interview.id} onClick={showDetails}>
+                <td><button type="button" className={styles.rowButton} aria-expanded={active?.id === interview.id}>
+                  <strong>{interview.candidate_name}</strong><small>{roundLabel(interview, locale)}</small>
+                </button></td>
+                <td>{date.format(new Date(interview.starts_at))}</td>
+                <td title={names.join(", ")}>{names.length > 1 ? (en ? `${names.length} interviewers` : `${names.length} người phỏng vấn`) : names[0] || "—"}</td>
+                <td>{rows.length === 1 ? `${rows[0].score}/5` : "—"}</td>
+                <td><OutcomeBadge outcome={interview.outcome} locale={locale}/></td>
+              </tr>;
+            })}
+            {visible.length === 0 && <tr><td colSpan={5} className={styles.empty}>{query || outcome
+              ? (en ? "No interviews match these filters." : "Không có buổi phỏng vấn khớp bộ lọc.")
+              : (en ? "No completed interviews in this period." : "Kỳ này chưa có buổi phỏng vấn hoàn tất.")}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {active && <FeedbackDetails interview={active} feedback={feedbackByInterview.get(active.id) ?? []} locale={locale} onClose={() => setSelectedId(null)}/>}
+    </div>
+  </>;
+}
+
+function AnalysisView({ buckets, selected, period, locale }: {
+  buckets: InterviewReportBucket[]; selected: InterviewReportBucket; period: InterviewReportPeriod; locale: Locale;
+}) {
+  const en = locale === "en";
+  const max = Math.max(1, ...funnel.map(({ metric }) => selected[metric] ?? 0));
+  const comparison = buckets.filter((bucket) => bucket.period_start <= selected.period_start).slice(-3).reverse();
+
+  return <>
+    <div className={styles.analysisGrid}>
+      <section className={styles.card} aria-labelledby="recruitment-funnel-heading">
+        <h3 id="recruitment-funnel-heading">{en ? "Recruitment funnel" : "Phễu tuyển dụng"}</h3>
+        <dl className={styles.funnel}>
+          {funnel.map((item) => {
+            const count = selected[item.metric];
+            return <div key={item.metric}><dt>{item[locale]}</dt><dd>
+              <span className={styles.barTrack} aria-hidden="true"><span style={{ width: `${(count ?? 0) / max * 100}%` }}/></span>
+              <strong>{count ?? "—"}</strong>
+            </dd></div>;
+          })}
+        </dl>
+      </section>
+      <section className={styles.card} aria-labelledby="interview-outcomes-heading">
+        <h3 id="interview-outcomes-heading">{en ? "Interview outcomes" : "Kết quả phỏng vấn"}</h3>
+        <p className={styles.muted}>{selected.interview_count} {en ? (selected.interview_count === 1 ? "completed interview" : "completed interviews") : "buổi đã hoàn tất"}</p>
+        <dl className={styles.outcomes}>
+          {outcomes.map((item) => <div key={item.key} data-outcome={item.key}>
+            <dt>{item[locale]}</dt><dd>{selected[item.metric]}</dd>
+          </div>)}
+        </dl>
+      </section>
+    </div>
+    <section className={styles.card} aria-labelledby="recruitment-breakdown-heading">
+      <h3 id="recruitment-breakdown-heading">{period === "WEEK" ? (en ? "Weekly breakdown" : "Chi tiết theo tuần") : (en ? "Monthly breakdown" : "Chi tiết theo tháng")}</h3>
+      <div className={`${styles.tableScroll} ${styles.breakdown}`}>
+        <table>
+          <thead><tr>{[
+            period === "WEEK" ? (en ? "Week" : "Tuần") : (en ? "Month" : "Tháng"),
+            en ? "New CVs" : "CV mới", en ? "Screened" : "Screening", en ? "Interviews" : "Phỏng vấn",
+            en ? "Passed" : "Đạt", en ? "Failed" : "Không đạt", en ? "Offers created" : "Offer đã tạo",
+          ].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody>{comparison.map((bucket) => <tr key={bucket.period_start} data-selected={selected.period_start === bucket.period_start}>
+            <th scope="row">{periodLabel(bucket.period_start, period, locale, false)}</th>
+            <td>{bucket.new_cv_count ?? "—"}</td><td>{bucket.screened_cv_count ?? "—"}</td><td>{bucket.interview_count}</td>
+            <td>{bucket.pass_count}</td><td>{bucket.failed_count}</td>
+            <td>{bucket.offer_count ? <span className={styles.offer}>{bucket.offer_count}</span> : bucket.offer_count ?? "—"}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <p className={styles.note}>{en
+        ? "Each metric counts activity in its own period. Completed interviews are grouped by interview date."
+        : "Số liệu tính theo hoạt động trong từng kỳ. Buổi đã hoàn tất được tính theo ngày phỏng vấn."}</p>
+    </section>
+  </>;
 }
 
 export default function BoschJobInterviewReport({ jobId, view, onAccessLost }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
-  const [period, setPeriod] = useState<"WEEK" | "MONTH">(initialPeriod);
+  const [period, setPeriod] = useState<InterviewReportPeriod>("WEEK");
+  const [selectedStart, setSelectedStart] = useState("");
   const [report, setReport] = useState<JobInterviewFeedbackReport | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [requested, setRequested] = useState(0);
   const [error, setError] = useState("");
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
-    try { setReport(await getJobInterviewFeedbackReport(jobId, period)); }
-    catch (cause) {
-      setReport(null);
-      setError(cause instanceof Error ? cause.message : (en ? "Could not load interview report." : "Không tải được báo cáo phỏng vấn."));
+  const [loading, setLoading] = useState(true);
+  const feedback = view === "feedback";
+  const heading = feedback ? (en ? "Interview feedback" : "Feedback phỏng vấn") : (en ? "Recruitment analysis" : "Phân tích tuyển dụng");
+
+  useEffect(() => {
+    let ignore = false;
+    getJobInterviewFeedbackReport(jobId, period).then((data) => {
+      if (ignore) return;
+      if (!Array.isArray(data.interviews) || !data.buckets.length || !("new_cv_count" in data.buckets[0])) {
+        throw new Error(en ? "The recruitment report is unavailable in this environment." : "Báo cáo tuyển dụng chưa khả dụng trong môi trường này.");
+      }
+      setReport(data);
+    }).catch((cause: unknown) => {
+      if (ignore) return;
+      setError(cause instanceof Error ? cause.message : (en ? "Could not load the report." : "Không tải được báo cáo."));
       if (cause instanceof ApiError && cause.status === 401) onAccessLost();
-    } finally { setLoading(false); }
-  }, [jobId, period, refreshKey, en, onAccessLost]);
-  useEffect(() => { void load(); }, [load]);
+    }).finally(() => {
+      if (!ignore) setLoading(false);
+    });
+    return () => { ignore = true; };
+  }, [jobId, period, requested, en, onAccessLost]);
 
-  const periodLabel = (date: string) => shortDate(date, locale, period);
-  const totals = report?.totals;
-  const maxBucket = Math.max(1, ...(report?.buckets.map((bucket) => bucket.interview_count) || [0]));
-  const metricCards = totals ? [
-    [en ? "Completed interviews" : "Interview hoàn tất", totals.interview_count],
-    [en ? "Passed" : "Pass", totals.pass_count],
-    [en ? "Failed" : "Failed", totals.failed_count],
-    [en ? "Mixed feedback" : "Feedback trái chiều", totals.mixed_count],
-    [en ? "Awaiting feedback" : "Chờ feedback", totals.awaiting_feedback_count],
-  ] as const : [];
+  const buckets = report?.period === period ? report.buckets : [];
+  const match = buckets.findIndex((bucket) => bucket.period_start === selectedStart);
+  const index = match < 0 ? buckets.length - 1 : match;
+  const selected = buckets[index];
+  const selectPeriod = (next: InterviewReportPeriod) => {
+    if (next === period) return;
+    setPeriod(next);
+    setSelectedStart("");
+    setReport(null);
+    setError("");
+    setLoading(true);
+  };
 
-  return <section className={styles.report} aria-label={view === "feedback" ? (en ? "Interview feedback" : "Feedback phỏng vấn") : (en ? "Interview analysis" : "Phân tích phỏng vấn")}>
+  return <section className={styles.report} aria-label={heading} aria-busy={loading}>
     <header className={styles.header}>
-      <div><h2>{view === "feedback" ? (en ? "Interview feedback" : "Feedback phỏng vấn") : (en ? "Interview analysis" : "Phân tích phỏng vấn")}</h2>
-        <p>{view === "feedback" ? (en ? "Review feedback submitted by interviewers for this Job." : "Xem feedback interviewer đã gửi cho Job này.") : (en ? "A compact weekly or monthly report based on completed interviews." : "Báo cáo gọn theo tuần hoặc tháng, dựa trên các interview đã hoàn tất.")}</p></div>
+      <div>
+        <h2>{heading}</h2>
+        {selected && <p>{feedback
+          ? (en ? `${selected.interview_count} completed · ${selected.awaiting_feedback_count} awaiting feedback`
+            : `${selected.interview_count} buổi hoàn tất · ${selected.awaiting_feedback_count} chờ feedback`)
+          : `${periodLabel(selected.period_start, period, locale, true)} · ${en ? "Vietnam time (GMT+7)" : "Giờ Việt Nam (GMT+7)"}`}</p>}
+      </div>
       <div className={styles.controls}>
-        <div className={styles.period} role="group" aria-label={en ? "Report period" : "Khoảng thời gian báo cáo"}>
-          <button type="button" aria-pressed={period === "WEEK"} onClick={() => setPeriod("WEEK")}>{en ? "Weekly" : "Theo tuần"}</button>
-          <button type="button" aria-pressed={period === "MONTH"} onClick={() => setPeriod("MONTH")}>{en ? "Monthly" : "Theo tháng"}</button>
+        <div className={styles.period} role="group" aria-label={en ? "Report period" : "Kỳ báo cáo"}>
+          <button type="button" aria-pressed={period === "WEEK"} onClick={() => selectPeriod("WEEK")}>{en ? "Weekly" : "Theo tuần"}</button>
+          <button type="button" aria-pressed={period === "MONTH"} onClick={() => selectPeriod("MONTH")}>{en ? "Monthly" : "Theo tháng"}</button>
         </div>
-        <button type="button" className={styles.refresh} disabled={loading} onClick={() => setRefreshKey((key) => key + 1)}>{loading ? (en ? "Loading…" : "Đang tải…") : (en ? "Refresh" : "Làm mới")}</button>
+        {selected && <div className={styles.navigation}>
+          {!feedback && <button type="button" className={styles.iconButton} disabled={index <= 0} aria-label={en ? "Previous period" : "Kỳ trước"} onClick={() => setSelectedStart(buckets[index - 1].period_start)}><ChevronLeft size={18}/></button>}
+          <label className={styles.dateSelect}>
+            <CalendarDays size={17} aria-hidden="true"/>
+            <select aria-label={en ? "Select period" : "Chọn khoảng thời gian"} value={selected.period_start} onChange={(event) => setSelectedStart(event.target.value)}>
+              {[...buckets].reverse().map((bucket) => <option key={bucket.period_start} value={bucket.period_start}>{periodLabel(bucket.period_start, period, locale, true)}</option>)}
+            </select>
+          </label>
+          {!feedback && <button type="button" className={styles.iconButton} disabled={index >= buckets.length - 1} aria-label={en ? "Next period" : "Kỳ sau"} onClick={() => setSelectedStart(buckets[index + 1].period_start)}><ChevronRight size={18}/></button>}
+        </div>}
       </div>
     </header>
-    {error && <p role="alert" className={styles.error}>{error}</p>}
-    {loading && <p role="status" className={styles.empty}>{en ? "Loading interview report…" : "Đang tải báo cáo phỏng vấn…"}</p>}
-    {!loading && report && view === "analysis" && <>
-      <div className={styles.metrics}>{metricCards.map(([label, value]) => <article key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
-      <section className={styles.chart} aria-label={en ? "Interview results over time" : "Kết quả phỏng vấn theo thời gian"}>
-        <h3>{en ? "Results by period" : "Kết quả theo kỳ"}</h3>
-        <div className={styles.legend}><span><i className={styles.pass}/>Pass</span><span><i className={styles.failed}/>{en ? "Failed" : "Failed"}</span><span><i className={styles.mixed}/>{en ? "Mixed" : "Trái chiều"}</span><span><i className={styles.pending}/>{en ? "Awaiting" : "Chờ feedback"}</span></div>
-        <div className={styles.bars}>
-          {report.buckets.map((bucket) => <div className={styles.barColumn} key={bucket.period_start} title={`${periodLabel(bucket.period_start)}: ${bucket.interview_count} ${en ? "interviews" : "interview"}`}>
-            <div className={styles.bar} style={{ height: `${Math.max(bucket.interview_count ? 8 : 2, bucket.interview_count / maxBucket * 112)}px` }}>
-              {bucket.interview_count > 0 && <>
-                {!!bucket.pass_count && <i className={styles.pass} style={{ flexGrow: bucket.pass_count }} />}
-                {!!bucket.failed_count && <i className={styles.failed} style={{ flexGrow: bucket.failed_count }} />}
-                {!!bucket.mixed_count && <i className={styles.mixed} style={{ flexGrow: bucket.mixed_count }} />}
-                {!!bucket.awaiting_feedback_count && <i className={styles.pending} style={{ flexGrow: bucket.awaiting_feedback_count }} />}
-              </>}
-            </div><span>{periodLabel(bucket.period_start)}</span><small>{bucket.interview_count}</small>
-          </div>)}
-        </div>
-      </section>
-      <p className={styles.note}>{en
-        ? "Each completed interview is counted once. Only positive recommendations = Pass; only negative = Failed; a mix = Mixed; no submitted feedback = Awaiting. Periods use the interview start date in Vietnam time."
-        : "Mỗi interview hoàn tất chỉ tính một lần. Chỉ có đề xuất tích cực = Pass; chỉ có đề xuất tiêu cực = Failed; có cả hai = Trái chiều; chưa có feedback = Đang chờ. Kỳ được tính theo ngày bắt đầu interview, giờ Việt Nam."}</p>
-    </>}
-    {!loading && report && view === "feedback" && <>
-      <div className={styles.feedbackSummary}><strong>{report.feedback.length}</strong><span>{en ? "submitted feedback entries" : "feedback đã gửi"}</span><span>{en ? "Completed interviews in selected range" : "Khoảng đã chọn chỉ gồm interview hoàn tất"}: {report.totals.interview_count}</span></div>
-      {report.feedback.length ? <div className={styles.tableScroll}><table><thead><tr><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Interview date" : "Ngày phỏng vấn"}</th><th>{en ? "Interviewer" : "Interviewer"}</th><th>{en ? "Score" : "Điểm"}</th><th>{en ? "Recommendation" : "Đề xuất"}</th><th>{en ? "Summary" : "Nhận xét"}</th></tr></thead>
-        <tbody>{report.feedback.map((row) => <tr key={row.id}><td><strong>{row.candidate_name}</strong><small>{row.job_title} · {row.interview_type}</small></td><td>{new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(row.starts_at))}</td><td>{row.interviewer_name}</td><td>{row.score}/5</td><td>{recommendationLabel(row.recommendation, en)}</td><td>{row.summary || row.strengths || row.concerns || "—"}</td></tr>)}</tbody>
-      </table></div> : <p className={styles.empty}>{en ? "No submitted feedback in this period yet." : "Chưa có feedback nào được gửi trong khoảng thời gian này."}</p>}
-    </>}
+    {error && <div className={styles.error} role="alert">
+      <span>{error}</span>
+      <button type="button" onClick={() => { setError(""); setLoading(true); setRequested(requested + 1); }}>{en ? "Retry" : "Thử lại"}</button>
+    </div>}
+    {loading && <p className={styles.empty} role="status">{en ? "Loading report…" : "Đang tải báo cáo…"}</p>}
+    {!loading && !error && report && selected && (feedback
+      ? <FeedbackView key={selected.period_start} report={report} selected={selected} locale={locale}/>
+      : <AnalysisView buckets={buckets} selected={selected} period={period} locale={locale}/>)}
   </section>;
 }

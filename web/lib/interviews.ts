@@ -178,6 +178,34 @@ export type InterviewFeedback = {
   summary: string | null;
   submitted_at: string;
 };
+export type InterviewReportPeriod = "WEEK" | "MONTH";
+export type InterviewOutcome = "PASSED" | "FAILED" | "MIXED" | "AWAITING";
+
+export type InterviewReportBucket = {
+  period_start: string;
+  new_cv_count: number | null;
+  screened_cv_count: number | null;
+  interview_count: number;
+  pass_count: number;
+  failed_count: number;
+  mixed_count: number;
+  awaiting_feedback_count: number;
+  offer_count: number | null;
+  feedback_count: number;
+  average_score: number | null;
+};
+
+export type InterviewReportAppointment = {
+  id: string;
+  candidate_name: string;
+  interview_type: string;
+  round_number: number | null;
+  starts_at: string;
+  period_start: string;
+  outcome: InterviewOutcome;
+  interviewers: { id: string; name: string }[];
+};
+
 export type JobInterviewFeedbackReport = {
   period: "WEEK" | "MONTH";
   period_start: string;
@@ -191,16 +219,8 @@ export type JobInterviewFeedbackReport = {
     feedback_count: number;
     average_score: number | null;
   };
-  buckets: Array<{
-    period_start: string;
-    interview_count: number;
-    pass_count: number;
-    failed_count: number;
-    mixed_count: number;
-    awaiting_feedback_count: number;
-    feedback_count: number;
-    average_score: number | null;
-  }>;
+  buckets: InterviewReportBucket[];
+  interviews: InterviewReportAppointment[];
   feedback: Array<InterviewFeedback & {
     candidate_name: string;
     job_title: string;
@@ -283,7 +303,7 @@ export async function listInterviewFeedback(interviewId: string) {
   return interviewCommand<InterviewFeedback[]>({ action: "feedback_list", interview_id: interviewId }, "feedback");
 }
 
-export async function getJobInterviewFeedbackReport(jobId: string, period: "WEEK" | "MONTH") {
+export async function getJobInterviewFeedbackReport(jobId: string, period: InterviewReportPeriod) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId) || !["WEEK", "MONTH"].includes(period)) {
     throw new Error("Bộ lọc báo cáo feedback không hợp lệ.");
   }
