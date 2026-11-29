@@ -249,7 +249,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     if (status === "ACCEPTED") return en ? "Accepted" : "Đã chấp nhận";
     if (status === "DECLINED") return en ? "Declined" : "Đã từ chối";
     if (status === "TENTATIVE") return en ? "Maybe" : "Có thể";
-    if (status === "NEEDS_ACTION" || status === "NEEDSACTION") return en ? "Awaiting response" : "Đang chờ phản hồi";
+    if (status === "NEEDS_ACTION" || status === "NEEDSACTION") return en ? "Waiting for candidate response" : "Đang chờ ứng viên phản hồi";
     return en ? "Not invited" : "Chưa gửi lời mời";
   }
   function openInvitationDraft() {
@@ -292,9 +292,10 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
       {renderedEmail && <section className={styles.preview} aria-label={en ? "Candidate email preview" : "Xem trước email ứng viên"}><h4>{en ? "Email preview" : "Xem trước email"}</h4><strong>{renderedEmail.subject}</strong><p>{renderedEmail.body}</p></section>}
       <div className={styles.calendarInvite}>
         <button type="button" className={styles.secondary} onClick={() => void sendCalendarInvitation()} disabled={!selectedInterview || !candidateEmail || candidateLoading || scheduleLoading || calendarInviteLoading}>
-          {calendarInviteLoading ? (en ? "Checking RSVP…" : "Đang kiểm tra RSVP…") : calendarInvite?.invited ? (en ? "Refresh candidate RSVP" : "Làm mới phản hồi ứng viên") : (en ? "Send Calendar invitation with RSVP" : "Gửi lời mời lịch có xác nhận")}
+          {calendarInviteLoading ? (en ? "Checking response…" : "Đang kiểm tra phản hồi…") : calendarInvite?.invited ? (en ? "Check candidate response" : "Kiểm tra phản hồi ứng viên") : (en ? "Send Calendar invitation with RSVP" : "Gửi lời mời lịch có xác nhận")}
         </button>
         <span>{en ? "Candidate response: " : "Phản hồi ứng viên: "}{calendarInviteLoading ? (en ? "Loading…" : "Đang tải…") : responseLabel(calendarInvite?.response_status)}</span>
+        {calendarInvite?.invited && <small>{en ? "This only checks the existing Google Calendar invitation; it does not send it again. The candidate must open Google’s separate Calendar invitation to choose Yes, No, or Maybe." : "Nút này chỉ kiểm tra lời mời Google Calendar đã gửi, không gửi lại. Ứng viên cần mở email lời mời Calendar riêng của Google để chọn Có, Không hoặc Có thể."}</small>}
         {calendarInvite?.calendar_organizer_email && <small>{en ? "Calendar organizer" : "Tài khoản tổ chức lịch"}: {calendarInvite.calendar_organizer_email}</small>}
         {calendarInviteError && <p className={styles.error} role="alert">{calendarInviteError}</p>}
       </div>
