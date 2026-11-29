@@ -220,9 +220,16 @@ export type CandidateCalendarInvitation = {
   response_status: "NOT_INVITED" | "NEEDS_ACTION" | "ACCEPTED" | "DECLINED" | "TENTATIVE" | string;
 };
 
-export async function sendCandidateCalendarInvite(interviewId: string) {
+export async function sendCandidateCalendarInvite(interviewId: string, subject: string, bodyText: string) {
   assertInterviewId(interviewId);
-  return interviewCommand<CandidateCalendarInvitation>({ action: "candidate_calendar_invite", interview_id: interviewId }, "candidate_calendar_invitation");
+  const cleanSubject = subject.trim();
+  const cleanBody = bodyText.trim();
+  if (!cleanSubject || cleanSubject.length > 240 || /[\\r\\n]/.test(cleanSubject) || !cleanBody || cleanBody.length > 12000) {
+    throw new Error("Nội dung thư mời không hợp lệ.");
+  }
+  return interviewCommand<CandidateCalendarInvitation>({
+    action: "candidate_calendar_invite", interview_id: interviewId, subject: cleanSubject, body_text: cleanBody,
+  }, "candidate_calendar_invitation");
 }
 
 export async function getCandidateCalendarInviteStatus(interviewId: string) {
