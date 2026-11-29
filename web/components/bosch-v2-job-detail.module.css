@@ -567,3 +567,111 @@
   .weekToolbar>span{grid-column:1/-1}
   .weekControls{margin-left:0}
 }
+
+.calendarPage.interviewWorkspace {
+  display: grid;
+  gap: 18px;
+  padding: 8px 0 20px;
+  border: 0;
+  background: transparent;
+}
+.calendarPageHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.calendarPageHeader h2 { margin: 0; font-size: clamp(22px, 2.1vw, 28px); }
+.calendarPageHeader span { color: #4a6079; }
+.calendarBookingLayout {
+  display: grid;
+  grid-template-columns: minmax(245px, .9fr) minmax(0, 2.2fr);
+  gap: 12px;
+  min-width: 0;
+}
+.calendarPage .bookingPanel, .calendarPage .weekAvailability, .interviewListPanel {
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #cbd8e7;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+}
+.calendarPage .bookingPanel { gap: 12px; }
+.calendarPage .bookingPanel h3,
+.calendarPage .weekToolbar h3,
+.interviewListPanel > h3 { margin: 0; font-size: 19px; color: #0d1f36; }
+.calendarPage .bookingPanel h3::before,
+.calendarPage .bookingParticipants legend::before { content: none; }
+.calendarPage .bookingGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.calendarPage .bookingFull { grid-column: 1 / -1; }
+.calendarPage .bookingField { gap: 5px; }
+.calendarPage .bookingField > span { color: #102238; font-size: 13px; }
+.calendarPage .bookingField :is(input, select) { min-height: 36px; }
+.calendarPage .bookingParticipants { min-width: 0; padding: 0; border: 0; background: transparent; }
+.calendarPage .bookingParticipants legend { padding: 0 0 4px; color: #102238; }
+.calendarPage .bookingParticipantPicker { display: grid; gap: 4px; padding: 0; max-height: 190px; overflow: auto; }
+.calendarPage .bookingParticipantPicker > .bookingMemberCard,
+.calendarPage .bookingParticipantPicker > .bookingMemberCard:has(input:checked) {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.calendarPage .bookingMemberCard > label:first-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 3px 7px;
+}
+.calendarPage .bookingMemberCard input { grid-row: auto; }
+.calendarPage .bookingMemberCard .bookingCalendarStatus { grid-column: 2 / -1; }
+.calendarPage .bookingParticipantIdentity { min-width: 0; }
+.calendarPage .bookingParticipantName { white-space: normal; overflow-wrap: anywhere; }
+.bookingSelection {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid #d5dfeb;
+}
+.bookingSelection span { color: #40566f; font-size: 12px; font-weight: 700; }
+.bookingSelection strong { color: #0d1f36; }
+.calendarPage .bookingActions { padding: 0; }
+.calendarPage .bookButton { width: 100%; }
+.calendarPage .bookingRecipientHint { margin: 0; font-size: 12px; }
+.calendarPage .weekToolbar { display: flex; align-items: flex-start; gap: 9px 12px; }
+.calendarPage .weekToolbar > div:first-child { flex: 1 1 180px; }
+.calendarPage .weekToolbar > span { color: #0d1f36; align-self: center; }
+.calendarPage .weekTimezone { margin-top: 3px !important; }
+.calendarPage .weekHeader, .calendarPage .weekRow, .calendarPage .weekEventLayer {
+  grid-template-columns: 54px repeat(7, minmax(70px, 1fr));
+  min-width: 544px;
+}
+.calendarPage .weekHeader { min-height: 50px; background: #f5f7fa; }
+.calendarPage .weekHeader [data-selected-day] { background: #dceeff; }
+.calendarPage .legendGoogle { background: #e2e7ed; border: 1px solid #bfc9d3; }
+.calendarPage .legendAts { background: #dceeff; border: 1px solid #8bb8e5; }
+.calendarPage .legendSelected { background: #fce4e7; border-width: 1px; }
+.calendarPage .weekMiniGoogleBusy, .calendarPage .weekEventGoogle { background: #e8ecf1; color: #33465b; border-color: #c4cdd7; }
+.calendarPage .weekEventAts { background: #e0efff; color: #0e4d86; border-color: #8bb8e5; }
+.calendarPage .weekEventSelected { background: #ffe8ea; color: #a90019; border-color: #df0024; }
+.calendarPage .weekSelected { background: #ffe8ea !important; color: #a90019 !important; box-shadow: none; }
+.interviewListPanel { display: grid; gap: 12px; }
+.interviewListPanel .subTabs { margin: 0; }
+.interviewListPanel .twoColumn { grid-template-columns: minmax(0, 1.6fr) minmax(230px, 1fr); align-items: start; }
+.interviewListPanel .detailPane { box-shadow: none; border-radius: 8px; }
+.interviewListPanel .detailPane h3 { margin: 0 0 8px; font-size: 17px; }
+.interviewDetailName { display: block; color: #0d1f36; }
+.calendarPage .interviewListPanel .nativeTable { min-width: 395px; }
+.calendarPage .interviewListPanel .nativeTable th { top: 0; color: #0d1f36; font-size: 12px; text-transform: none; letter-spacing: normal; }
+.calendarPage .interviewListPanel .nativeTable tbody tr:has(.linkButton[aria-pressed="true"]) { background: #e0efff; }
+
+@media (max-width: 1000px) {
+  .calendarBookingLayout, .interviewListPanel .twoColumn { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .calendarPage .bookingGrid { grid-template-columns: minmax(0, 1fr); }
+  .calendarPage .weekToolbar > span { flex-basis: 100%; }
+}

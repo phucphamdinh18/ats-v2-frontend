@@ -6,7 +6,7 @@ import { listApplications, type Application } from "@/lib/applications";
 import { candidateProfile } from "@/lib/candidates";
 import { getCandidateCalendarInviteStatus, listInterviewWorklist, sendCandidateCalendarInvite, type CandidateCalendarInvitation, type InterviewWorklistItem } from "@/lib/interviews";
 import { useLanguage } from "./language";
-import { Copy, MailPlus, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { CalendarDays, Copy, Ellipsis, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import styles from "./bosch-interview-templates.module.css";
 
 type Mode = "ONSITE" | "ONLINE";
@@ -52,7 +52,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
   const [candidateEmail, setCandidateEmail] = useState("");
   const [candidateLoading, setCandidateLoading] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const [managementTemplateId, setManagementTemplateId] = useState("");
+  const libraryRef = useRef<HTMLElement>(null);
   const [scheduledInterviews, setScheduledInterviews] = useState<InterviewWorklistItem[]>([]);
   const [selectedInterviewId, setSelectedInterviewId] = useState("");
   const [scheduleLoading, setScheduleLoading] = useState(false);
@@ -182,9 +182,15 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
       setSelectedTemplateId(rows.find((row) => row.is_active)?.id || "");
   }, [rows, selectedTemplateId]);
   useEffect(() => {
-    if (!rows.some((row) => row.id === managementTemplateId))
-      setManagementTemplateId(rows[0]?.id || "");
-  }, [rows, managementTemplateId]);
+    const closeMenusOutside = (event: PointerEvent) => {
+      const target = event.target;
+      libraryRef.current?.querySelectorAll("details[open]").forEach((menu) => {
+        if (target instanceof Node && !menu.contains(target)) menu.removeAttribute("open");
+      });
+    };
+    document.addEventListener("pointerdown", closeMenusOutside);
+    return () => document.removeEventListener("pointerdown", closeMenusOutside);
+  }, []);
   function startCreate(mode: Mode = "ONSITE") { setDraft({ ...emptyDraft, delivery_mode: mode }); setEditing(null); setFormOpen(true); setNotice(""); setError(""); }
   function startEdit(row: InvitationTemplate) { setDraft({ name: row.name, delivery_mode: row.delivery_mode, subject: row.subject, body_text: row.body_text, is_active: row.is_active }); setEditing(row.id); setFormOpen(true); setNotice(""); setError(""); }
   function closeForm() { setFormOpen(false); setEditing(null); setDraft(emptyDraft); }
@@ -234,7 +240,6 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     meeting_link: selectedInterview.meeting_url || (en ? "To be confirmed" : "Sẽ xác nhận"),
     interviewer_names: interviewerNames || (en ? "To be confirmed" : "Sẽ xác nhận"),
   } : { interview_date: "", interview_time: "", location: "", meeting_link: "", interviewer_names: "" };
-  const selectedManagementTemplate = rows.find((row) => row.id === managementTemplateId) || null;
   const renderedEmail = selectedTemplate && selectedInterview ? {
     subject: renderEmailText(selectedTemplate.subject, { ...scheduledValues, recruiter_name: "", candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
     body: renderEmailText(selectedTemplate.body_text, { ...scheduledValues, recruiter_name: "", candidate_name: selectedApplication?.candidate_name || "", job_title: jobTitle }),
@@ -274,53 +279,147 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     if (status === "NEEDS_ACTION" || status === "NEEDSACTION") return en ? "Waiting for candidate response" : "Đang chờ ứng viên phản hồi";
     return en ? "Not invited" : "Chưa gửi lời mời";
   }
-  return <section className={styles.root} aria-label={en ? "Candidate email invitations" : "Thư mời email cho ứng viên"}>
-    <header className={styles.header}><div><p className={styles.eyebrow}>{en ? "FLOW 2 · CANDIDATE EMAIL" : "LUỒNG 2 · EMAIL CHO ỨNG VIÊN"}</p><h2>{en ? "Candidate email invitations" : "Thư mời email cho ứng viên"}</h2><p>{en ? "Send one Google Calendar invitation with the selected template and Yes / No / Maybe response buttons." : "Gửi một lời mời Google Calendar duy nhất, gồm nội dung mẫu và nút Có / Không / Có thể."}</p></div><button type="button" className={styles.refresh} onClick={() => setRefresh((value) => value + 1)} disabled={loading}><RefreshCw size={16}/>{en ? "Refresh" : "Tải lại"}</button></header>
-    <aside className={styles.workflowNotice} aria-label={en ? "Candidate email workflow" : "Luồng email cho ứng viên"}><MailPlus size={18}/><p>{en ? "The selected template becomes the Calendar event title and description. Google sends one invitation email with Yes / No / Maybe buttons. Existing internal attendees may receive an event update." : "Mẫu đã chọn sẽ dùng làm tiêu đề và nội dung sự kiện Calendar. Google gửi một email lời mời có nút Có / Không / Có thể. Người tham gia nội bộ hiện tại có thể nhận thông báo cập nhật lịch."}</p></aside>
-    <section className={styles.composer} aria-label={en ? "Prepare candidate invitation" : "Soạn thư mời ứng viên"}>
-      <h3>{en ? "Prepare invitation email" : "Soạn email thư mời"}</h3>
-      <div className={styles.composerGrid}>
-        <label>{en ? "Candidate" : "Ứng viên"}<select value={applicationId} onChange={(event) => setApplicationId(event.target.value)}><option value="">{en ? "Choose a candidate" : "Chọn ứng viên"}</option>{applications.map((row) => <option key={row.application_id} value={row.application_id}>{row.candidate_name}</option>)}</select></label>
-        <label>{en ? "Email template" : "Mẫu email"}<select value={selectedTemplateId} onChange={(event) => setSelectedTemplateId(event.target.value)}><option value="">{en ? "Choose a template" : "Chọn mẫu thư"}</option>{rows.filter((row) => row.is_active).map((row) => <option key={row.id} value={row.id}>{row.name} · {row.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")}</option>)}</select></label>
-        {scheduledInterviews.length > 1 && <label>{en ? "Interview appointment" : "Lịch phỏng vấn"}<select value={selectedInterviewId} onChange={(event) => setSelectedInterviewId(event.target.value)}>{scheduledInterviews.map((row) => { const formatted = scheduleDateTime(row, locale); return <option key={row.id} value={row.id}>{formatted.date} · {formatted.time}</option>; })}</select></label>}
-      </div>
-      {scheduleLoading && <p className={styles.note} role="status">{en ? "Loading the booked interview details…" : "Đang lấy thông tin lịch đã đặt…"}</p>}
-      {scheduleError && <p className={styles.error} role="alert">{scheduleError}</p>}
-      {selectedApplication && !scheduleLoading && !scheduleError && !selectedInterview && <p className={styles.scheduleNotice} role="status">{en ? "No scheduled interview was found for this candidate on this Job. Book the internal calendar first; date, time, location and meeting link will then fill in automatically." : "Chưa tìm thấy lịch phỏng vấn của ứng viên này trong Job. Hãy đặt lịch nội bộ trước; ngày, giờ, địa điểm và link họp sẽ tự điền."}</p>}
-      {selectedInterview && formattedSchedule && <p className={styles.scheduleSummary}>{en ? "From internal calendar" : "Lấy từ lịch nội bộ"}: {formattedSchedule.date} · {formattedSchedule.time} · {selectedInterview.location || (en ? "Location to be confirmed" : "Chưa chốt địa điểm")}</p>}
-      {selectedApplication && <p className={styles.emailRecipient}>{en ? "To" : "Người nhận"}: {candidateLoading ? (en ? "Loading candidate email…" : "Đang tải email ứng viên…") : candidateEmail || (en ? "No candidate email on file" : "Ứng viên chưa có email trong hồ sơ")}</p>}
-      {calendarInvite?.calendar_organizer_email && <p className={styles.emailRecipient}>{en ? "Calendar organizer" : "Tài khoản tổ chức lịch"}: {calendarInvite.calendar_organizer_email}</p>}
-      {renderedEmail && <section className={styles.preview} aria-label={en ? "Candidate Calendar invitation preview" : "Xem trước lời mời Calendar cho ứng viên"}><h4>{en ? "Invitation preview" : "Xem trước lời mời"}</h4><strong>{renderedEmail.subject}</strong><p>{renderedEmail.body}</p></section>}
-      <div className={styles.calendarInvite}>
-        <button type="button" className={styles.primary} onClick={() => void sendCalendarInvitation()} disabled={!selectedInterview || !candidateEmail || candidateLoading || scheduleLoading || calendarInviteLoading || !selectedTemplate || !renderedEmail}>
-          {calendarInviteLoading ? (en ? "Sending / updating invitation…" : "Đang gửi / cập nhật lời mời…") : (en ? "Send or update invitation" : "Gửi hoặc cập nhật lời mời")}
-        </button>
-        {calendarInvite?.invited && <button type="button" className={styles.secondary} onClick={() => void refreshCandidateResponse()} disabled={calendarInviteLoading}>
-          {calendarInviteLoading ? (en ? "Checking…" : "Đang kiểm tra…") : (en ? "Check response now" : "Kiểm tra phản hồi ngay")}
-        </button>}
-        <span>{en ? "Candidate response: " : "Phản hồi ứng viên: "}{calendarInviteLoading ? (en ? "Loading…" : "Đang tải…") : responseLabel(calendarInvite?.response_status)}</span>
-        {calendarInvite?.invited && <small>{en ? "The candidate responds in Google Calendar. ATS checks the response automatically while this page is open; use this button to check immediately." : "Ứng viên chọn phản hồi trong Google Calendar. ATS tự kiểm tra khi trang này đang mở; dùng nút này nếu muốn kiểm tra ngay."}</small>}
-        {calendarInvite?.calendar_organizer_email && <small>{en ? "Calendar organizer" : "Tài khoản tổ chức lịch"}: {calendarInvite.calendar_organizer_email}</small>}
-        {calendarInviteError && <p className={styles.error} role="alert">{calendarInviteError}</p>}
-      </div>
+  const recipient = candidateLoading
+    ? (en ? "Loading candidate email…" : "Đang tải email ứng viên…")
+    : candidateEmail && selectedApplication
+      ? `${selectedApplication.candidate_name} <${candidateEmail}>`
+      : selectedApplication
+        ? (en ? "No candidate email on file" : "Ứng viên chưa có email trong hồ sơ")
+        : "—";
 
-    </section>
-    <div className={styles.actions}><button type="button" className={styles.primary} onClick={() => startCreate("ONSITE")}><Plus size={17}/>{en ? "Create template" : "Tạo mẫu thư"}</button><span>{en ? "Available across authorized Jobs" : "Dùng chung cho các Job bạn được cấp quyền"}</span></div>
-    {error && <p className={styles.error} role="alert">{error}</p>}{notice && <p className={styles.notice} role="status">{notice}</p>}
+  return <section className={styles.root} aria-label={en ? "Candidate invitation" : "Thư mời ứng viên"}>
+    <header className={styles.header}>
+      <div>
+        <h2>{en ? "Candidate invitation" : "Thư mời ứng viên"}</h2>
+        <p>{en ? "Send a Google Calendar invitation using the selected template." : "Gửi lời mời Google Calendar theo mẫu đã chọn."}</p>
+      </div>
+      <button type="button" className={styles.refresh} onClick={() => setRefresh((value) => value + 1)} disabled={loading}>
+        <RefreshCw size={16}/>{en ? "Refresh" : "Tải lại"}
+      </button>
+    </header>
+    <div className={styles.invitationLayout}>
+      <section className={styles.composer} aria-label={en ? "Prepare candidate invitation" : "Soạn thư mời ứng viên"}>
+        <h3>{en ? "Prepare invitation" : "Soạn thư mời"}</h3>
+        <div className={styles.composerGrid}>
+          <label>{en ? "Candidate" : "Ứng viên"}
+            <select value={applicationId} onChange={(event) => setApplicationId(event.target.value)}>
+              <option value="">{en ? "Choose a candidate" : "Chọn ứng viên"}</option>
+              {applications.map((row) => <option key={row.application_id} value={row.application_id}>{row.candidate_name}</option>)}
+            </select>
+          </label>
+          <label>{en ? "Email template" : "Mẫu email"}
+            <select value={selectedTemplateId} onChange={(event) => setSelectedTemplateId(event.target.value)}>
+              <option value="">{en ? "Choose a template" : "Chọn mẫu thư"}</option>
+              {rows.filter((row) => row.is_active).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </select>
+          </label>
+          {scheduledInterviews.length > 1 && <label>{en ? "Interview appointment" : "Lịch phỏng vấn"}
+            <select value={selectedInterviewId} onChange={(event) => setSelectedInterviewId(event.target.value)}>
+              {scheduledInterviews.map((row) => {
+                const formatted = scheduleDateTime(row, locale);
+                return <option key={row.id} value={row.id}>{formatted.date} · {formatted.time}</option>;
+              })}
+            </select>
+          </label>}
+        </div>
+        {scheduleLoading && <p className={styles.note} role="status">{en ? "Loading the booked interview details…" : "Đang lấy thông tin lịch đã đặt…"}</p>}
+        {scheduleError && <p className={styles.error} role="alert">{scheduleError}</p>}
+        {selectedApplication && !scheduleLoading && !scheduleError && !selectedInterview && <p className={styles.scheduleNotice} role="status">
+          {en ? "No scheduled interview was found for this candidate on this Job. Book the internal calendar first."
+            : "Chưa tìm thấy lịch phỏng vấn của ứng viên này trong Job. Hãy đặt lịch nội bộ trước."}
+        </p>}
+        {selectedInterview && formattedSchedule && <div className={styles.linkedInterview}>
+          <CalendarDays size={24} aria-hidden="true"/>
+          <div>
+            <strong>{en ? "Linked interview" : "Lịch phỏng vấn đã liên kết"}</strong>
+            <span>{formattedSchedule.date} · {formattedSchedule.time}</span>
+            {selectedInterview.location && <span>{selectedInterview.location}</span>}
+          </div>
+        </div>}
+        <div className={styles.calendarInvite}>
+          <div className={styles.responseRow}>
+            <strong>{en ? "Candidate response" : "Phản hồi ứng viên"}</strong>
+            <span className={styles.responseBadge} data-response={calendarInvite?.response_status?.toUpperCase()} role="status">
+              {calendarInviteLoading ? (en ? "Loading…" : "Đang tải…") : responseLabel(calendarInvite?.response_status)}
+            </span>
+          </div>
+          <div className={styles.inviteButtons}>
+            <button type="button" className={styles.primary} onClick={() => void sendCalendarInvitation()}
+              disabled={!selectedInterview || !candidateEmail || candidateLoading || scheduleLoading || calendarInviteLoading || !selectedTemplate || !renderedEmail}>
+              {calendarInviteLoading ? (en ? "Sending / updating invitation…" : "Đang gửi / cập nhật lời mời…") : (en ? "Send or update invitation" : "Gửi hoặc cập nhật lời mời")}
+            </button>
+            {calendarInvite?.invited && <button type="button" className={styles.secondary} onClick={() => void refreshCandidateResponse()} disabled={calendarInviteLoading}>
+              {calendarInviteLoading ? (en ? "Checking…" : "Đang kiểm tra…") : (en ? "Check response now" : "Kiểm tra phản hồi ngay")}
+            </button>}
+          </div>
+          {calendarInvite?.calendar_organizer_email && <p className={styles.note}>{en ? "Calendar organizer" : "Tài khoản tổ chức lịch"}: {calendarInvite.calendar_organizer_email}</p>}
+          {calendarInviteError && <p className={styles.error} role="alert">{calendarInviteError}</p>}
+        </div>
+      </section>
+      <section className={styles.invitationPreview} aria-label={en ? "Candidate Calendar invitation preview" : "Xem trước lời mời Calendar cho ứng viên"}>
+        <h3>{en ? "Invitation preview" : "Xem trước thư mời"}</h3>
+        <dl className={styles.previewFields}>
+          <div><dt>{en ? "To" : "Người nhận"}</dt><dd>{recipient}</dd></div>
+          <div><dt>{en ? "Subject" : "Tiêu đề"}</dt><dd>{renderedEmail?.subject || "—"}</dd></div>
+        </dl>
+        <div className={styles.previewMessage}>
+          {renderedEmail ? <p>{renderedEmail.body}</p> : <p className={styles.note}>
+            {en ? "Choose a candidate with a booked interview and select an active template." : "Chọn ứng viên đã có lịch phỏng vấn và một mẫu thư đang bật."}
+          </p>}
+        </div>
+        <footer className={styles.previewFooter}>
+          {en ? "Google Calendar provides Yes / No / Maybe RSVP options. Internal attendees may receive an event update."
+            : "Ứng viên có thể trả lời Có / Không / Có thể trên Google Calendar. Thành viên nội bộ có thể nhận thông báo cập nhật lịch."}
+        </footer>
+      </section>
+    </div>
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    {notice && <p className={styles.notice} role="status">{notice}</p>}
+    <section className={styles.templateLibrary} aria-labelledby="invitation-templates-heading" ref={libraryRef}>
+      <header className={styles.libraryHeader}>
+        <h3 id="invitation-templates-heading">{en ? "Invitation templates" : "Mẫu thư mời"}</h3>
+        <button type="button" className={styles.secondary} onClick={() => startCreate()}><Plus size={16}/>{en ? "Create template" : "Tạo mẫu thư"}</button>
+      </header>
     {formOpen && <form className={styles.editor} onSubmit={(event) => void save(event)}>
       <div className={styles.editorHeader}><div><h3>{editing ? (en ? "Edit template" : "Sửa mẫu thư") : (en ? "New invitation template" : "Mẫu thư mời mới")}</h3><p>{en ? "Use the placeholders below; the preview shows sample values." : "Chèn các biến bên dưới; phần xem trước hiển thị dữ liệu ví dụ."}</p></div><button type="button" className={styles.iconButton} aria-label={en ? "Close editor" : "Đóng biểu mẫu"} onClick={closeForm}><X size={18}/></button></div>
-      <div className={styles.formGrid}><label>{en ? "Template name" : "Tên mẫu"}<input maxLength={120} required value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} placeholder={en ? "On-site interview invitation" : "Thư mời phỏng vấn tại văn phòng"}/></label><label>{en ? "Interview format" : "Hình thức phỏng vấn"}<select value={draft.delivery_mode} onChange={(event) => setDraft((current) => ({ ...current, delivery_mode: event.target.value as Mode }))}><option value="ONSITE">{en ? "On-site / Office" : "Tại văn phòng"}</option><option value="ONLINE">Online</option></select></label><label className={styles.full}>{en ? "Email subject" : "Tiêu đề email"}<input maxLength={240} required value={draft.subject} onChange={(event) => setDraft((current) => ({ ...current, subject: event.target.value }))} placeholder={en ? "Interview invitation – {{job_title}}" : "Thư mời phỏng vấn – {{job_title}}"}/></label><label className={styles.full}>{en ? "Message" : "Nội dung thư"}<textarea maxLength={12000} rows={9} required value={draft.body_text} onChange={(event) => setDraft((current) => ({ ...current, body_text: event.target.value }))} placeholder={en ? "Dear {{candidate_name}}, ..." : "Chào {{candidate_name}}, ..."}/></label></div>
+      <div className={styles.formGrid}><label>{en ? "Template name" : "Tên mẫu"}<input autoFocus maxLength={120} required value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} placeholder={en ? "On-site interview invitation" : "Thư mời phỏng vấn tại văn phòng"}/></label><label>{en ? "Interview format" : "Hình thức phỏng vấn"}<select value={draft.delivery_mode} onChange={(event) => setDraft((current) => ({ ...current, delivery_mode: event.target.value as Mode }))}><option value="ONSITE">{en ? "On-site / Office" : "Tại văn phòng"}</option><option value="ONLINE">Online</option></select></label><label className={styles.full}>{en ? "Email subject" : "Tiêu đề email"}<input maxLength={240} required value={draft.subject} onChange={(event) => setDraft((current) => ({ ...current, subject: event.target.value }))} placeholder={en ? "Interview invitation – {{job_title}}" : "Thư mời phỏng vấn – {{job_title}}"}/></label><label className={styles.full}>{en ? "Message" : "Nội dung thư"}<textarea maxLength={12000} rows={9} required value={draft.body_text} onChange={(event) => setDraft((current) => ({ ...current, body_text: event.target.value }))} placeholder={en ? "Dear {{candidate_name}}, ..." : "Chào {{candidate_name}}, ..."}/></label></div>
       <div className={styles.tokenBox}><strong>{en ? "Available placeholders" : "Biến có thể dùng"}</strong><div>{tokens.map((token) => <button type="button" key={token} onClick={() => setDraft((current) => ({ ...current, body_text: `${current.body_text}${current.body_text && !current.body_text.endsWith(" ") ? " " : ""}{{${token}}}` }))}>{`{{${token}}}`}</button>)}</div></div>
       <section className={styles.preview} aria-label={en ? "Message preview" : "Xem trước thư"}><h4>{en ? "Preview with sample details" : "Xem trước với thông tin ví dụ"}</h4><strong>{previewSubject || (en ? "Email subject" : "Tiêu đề email")}</strong><p>{previewBody || (en ? "Your message will appear here." : "Nội dung thư sẽ hiển thị tại đây.")}</p></section>
       <label className={styles.checkbox}><input type="checkbox" checked={draft.is_active} onChange={(event) => setDraft((current) => ({ ...current, is_active: event.target.checked }))}/>{en ? "Active and available to recruiters" : "Đang bật để recruiter sử dụng"}</label>
       <div className={styles.footer}><button type="button" className={styles.secondary} onClick={closeForm}>{en ? "Cancel" : "Hủy"}</button><button type="submit" className={styles.primary} disabled={saving}><Save size={16}/>{saving ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save template" : "Lưu mẫu thư")}</button></div>
     </form>}
-    {loading ? <p className={styles.empty}>{en ? "Loading templates…" : "Đang tải mẫu thư…"}</p> : rows.length ? <div className={styles.templateLibrary}>
-      <label className={styles.templateSelect}>{en ? "Invitation templates" : "Danh sách mẫu thư"}<select aria-label={en ? "Invitation templates" : "Danh sách mẫu thư"} value={managementTemplateId} onChange={(event) => setManagementTemplateId(event.target.value)}>{rows.map((row) => <option key={row.id} value={row.id}>{row.name} · {row.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")} · {row.is_active ? (en ? "Active" : "Đang dùng") : (en ? "Inactive" : "Đã tắt")}</option>)}</select></label>
-      {selectedManagementTemplate && <article className={styles.card}><div className={styles.cardTop}><div className={styles.mailIcon}><MailPlus size={19}/></div><div className={styles.cardTitle}><h3>{selectedManagementTemplate.name}</h3><span className={`${styles.badge} ${selectedManagementTemplate.delivery_mode === "ONLINE" ? styles.online : ""}`}>{selectedManagementTemplate.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")}</span></div><span className={`${styles.status} ${selectedManagementTemplate.is_active ? styles.active : styles.inactive}`}>{selectedManagementTemplate.is_active ? (en ? "Active" : "Đang dùng") : (en ? "Inactive" : "Đã tắt")}</span></div><p className={styles.subject}><strong>{en ? "Subject" : "Tiêu đề"}:</strong> {selectedManagementTemplate.subject}</p><p className={styles.excerpt}>{selectedManagementTemplate.body_text}</p><div className={styles.cardActions}><button type="button" className={styles.secondary} onClick={() => void copyTemplate(selectedManagementTemplate)}><Copy size={15}/>{en ? "Copy email" : "Sao chép thư"}</button><button type="button" className={styles.secondary} onClick={() => startEdit(selectedManagementTemplate)}><Pencil size={15}/>{en ? "Edit" : "Sửa"}</button><button type="button" className={styles.danger} onClick={() => void remove(selectedManagementTemplate)}><Trash2 size={15}/>{en ? "Delete" : "Xóa"}</button></div></article>}
-    </div> : !formOpen && <div className={styles.emptyState}><div><MailPlus size={22}/></div><h3>{en ? "No invitation templates yet" : "Chưa có mẫu thư mời"}</h3><p>{en ? "Create one for office interviews and another for online interviews." : "Bạn có thể tạo riêng mẫu phỏng vấn tại văn phòng và mẫu phỏng vấn online."}</p><button type="button" className={styles.primary} onClick={() => startCreate("ONSITE")}><Plus size={16}/>{en ? "Create first template" : "Tạo mẫu đầu tiên"}</button></div>}
-
-    <p className={styles.note}>{en ? "Templates are shared and saved in the ATS Preview database." : "Mẫu được lưu dùng chung trong cơ sở dữ liệu ATS Preview."}</p>
+      {loading ? <p className={styles.empty} role="status">{en ? "Loading templates…" : "Đang tải mẫu thư…"}</p>
+        : rows.length ? <table className={styles.templateTable} aria-labelledby="invitation-templates-heading">
+          <thead><tr>
+            <th scope="col">{en ? "Template name" : "Tên mẫu"}</th>
+            <th scope="col">{en ? "Format" : "Hình thức"}</th>
+            <th scope="col">{en ? "Status" : "Trạng thái"}</th>
+            <th scope="col" aria-label={en ? "Actions" : "Thao tác"}/>
+          </tr></thead>
+          <tbody>{rows.map((row) => <tr key={row.id}>
+            <td>{row.name}</td>
+            <td>{row.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")}</td>
+            <td><span className={row.is_active ? styles.active : styles.inactive}>{row.is_active ? (en ? "Active" : "Đang dùng") : (en ? "Inactive" : "Đã tắt")}</span></td>
+            <td>
+              <details className={styles.templateActions} name="invitation-template-actions" onKeyDown={(event) => {
+                if (event.key !== "Escape" || !event.currentTarget.open) return;
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+                event.stopPropagation();
+              }}>
+                <summary aria-label={en ? `Actions for ${row.name}` : `Thao tác với ${row.name}`}><Ellipsis size={18}/></summary>
+                <div className={styles.templateMenu} onClick={(event) => {
+                  if (event.target instanceof Element && event.target.closest("button")) event.currentTarget.closest("details")?.removeAttribute("open");
+                }}>
+                  <button type="button" onClick={() => void copyTemplate(row)}><Copy size={15}/>{en ? "Copy email" : "Sao chép thư"}</button>
+                  <button type="button" onClick={() => startEdit(row)}><Pencil size={15}/>{en ? "Edit" : "Sửa"}</button>
+                  <button type="button" className={styles.danger} onClick={() => void remove(row)}><Trash2 size={15}/>{en ? "Delete" : "Xóa"}</button>
+                </div>
+              </details>
+            </td>
+          </tr>)}</tbody>
+        </table> : !formOpen && !error && <p className={styles.empty}>{en ? "No invitation templates yet." : "Chưa có mẫu thư mời."}</p>}
+    </section>
   </section>;
 }
 

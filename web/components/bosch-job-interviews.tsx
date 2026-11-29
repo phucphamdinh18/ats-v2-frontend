@@ -556,16 +556,17 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
       </div>;
     }));
   }
-  return <section className={`${styles.aux} ${styles.interviewWorkspace}`} aria-label={en ? "Job interviews" : "Phỏng vấn theo Job"}>
-    <div className={styles.sectionHead}><div><h2>{en ? "Interview scheduling" : "Lập lịch phỏng vấn"}</h2><p>{en ? "Choose a candidate and interviewers, then select an available calendar slot." : "Chọn ứng viên, người phỏng vấn rồi chọn khung giờ còn trống."}</p></div>
-    </div>
-
-    <aside className={styles.interviewFlowNotice} aria-label={en ? "Shared calendar workflow" : "Luồng đặt lịch nội bộ"}>
-      <strong>{en ? "FLOW 1 · SHARED CALENDAR" : "LUỒNG 1 · ĐẶT LỊCH CHUNG"}</strong>
-      <p>{en ? "This creates a calendar event for the candidate and the selected internal interviewers. It does not use or send the candidate email template." : "Luồng này tạo sự kiện lịch cho ứng viên và interviewer nội bộ bạn chọn. Luồng này không dùng và không gửi mẫu email ở tab Thư mời ứng viên."}</p>
-    </aside>
+  const selectedTime = bookingStart && bookingEnd
+    ? `${new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { weekday: "short", day: "numeric", month: "short", timeZone: bookingTimezone }).format(bookingStartMs)} · ${new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: bookingTimezone }).formatRange(bookingStartMs, bookingEndMs)}`
+    : null;
+  return <section className={`${styles.aux} ${styles.interviewWorkspace} ${styles.calendarPage}`} aria-label={en ? "Job interviews" : "Phỏng vấn theo Job"}>
+    <header className={styles.calendarPageHeader}>
+      <h2>{en ? "Interview scheduling" : "Lập lịch phỏng vấn"}</h2>
+      <span>{bookingTimezone === "Asia/Ho_Chi_Minh" ? (en ? "Vietnam time" : "Giờ Việt Nam") : bookingTimezone} · {timezoneLabel}</span>
+    </header>
+    <div className={styles.calendarBookingLayout}>
     <section className={styles.bookingPanel} aria-label={en ? "Book an interview" : "Đặt lịch phỏng vấn"}>
-      <div><h3>{en ? "Book an interview" : "Đặt lịch phỏng vấn"}</h3><p>{en ? "Choose a candidate and interviewers first. The week calendar shows their Google and ATS busy times so you can pick a free slot." : "Chọn ứng viên và người phỏng vấn trước. Lịch tuần sẽ hiện giờ bận từ Google và ATS để bạn chọn khung giờ trống."}</p></div>
+      <h3>{en ? "Book an interview" : "Đặt lịch phỏng vấn"}</h3>
       {applicationsError && <p role="alert" className={styles.error}>{applicationsError}</p>}
       {applicationsLoading ? <p role="status">{en ? "Loading eligible applications…" : "Đang tải hồ sơ đủ điều kiện…"}</p> : eligibleApplications.length === 0 ?
         <p className={styles.empty}>{en ? "No active application is at Screening or Interview stage for this Job." : "Job này chưa có hồ sơ đang hoạt động ở vòng Sơ loại hoặc Phỏng vấn."}</p> : <>
@@ -578,19 +579,18 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
                 <button type="button" className={styles.changeCandidate} onClick={() => { setBookingApplicationId(""); setBookingStart(""); setBookingEnd(""); setBookingError(""); }}>{en ? "Choose another" : "Chọn ứng viên khác"}</button>
               </div>
             </div>
-          </div> : <label className={styles.bookingField}><span>{en ? "Candidate" : "Ứng viên"}</span><select value={bookingApplicationId} onChange={(event) => { setBookingApplicationId(event.target.value); setBookingStart(""); setBookingEnd(""); setBookingError(""); }}>
+          </div> : <label className={`${styles.bookingField} ${styles.bookingFull}`}><span>{en ? "Candidate" : "Ứng viên"}</span><select value={bookingApplicationId} onChange={(event) => { setBookingApplicationId(event.target.value); setBookingStart(""); setBookingEnd(""); setBookingError(""); }}>
             <option value="">{en ? "Choose a candidate" : "Chọn ứng viên"}</option>
             {eligibleApplications.map((item) => <option key={item.application_id} value={item.application_id}>{item.candidate_name} · {item.stage === "SCREEN" ? (en ? "Screening" : "Sơ loại") : (en ? "Interview" : "Phỏng vấn")}</option>)}
           </select></label>}
-          <label className={styles.bookingField}><span>{en ? "Interview type" : "Loại phỏng vấn"}</span><select value={bookingType} onChange={(event) => setBookingType(event.target.value as typeof bookingType)}>
+          <label className={`${styles.bookingField} ${styles.bookingFull}`}><span>{en ? "Interview type" : "Loại phỏng vấn"}</span><select value={bookingType} onChange={(event) => setBookingType(event.target.value as typeof bookingType)}>
             <option value="PHONE_SCREEN">{en ? "Phone screen" : "Sơ loại qua điện thoại"}</option><option value="INTERVIEW">{en ? "Interview" : "Phỏng vấn"}</option><option value="FINAL">{en ? "Final interview" : "Phỏng vấn cuối"}</option>
           </select></label>
           <label className={styles.bookingField}><span>{en ? "Meeting mode" : "Hình thức phỏng vấn"}</span><select value={bookingMeetingMode} onChange={(event) => { setBookingMeetingMode(event.target.value as "ONSITE" | "ONLINE"); setBookingMeetingUrl(""); }}><option value="ONLINE">{en ? "Online — create Google Meet" : "Online — tự tạo Google Meet"}</option><option value="ONSITE">{en ? "On-site" : "Phỏng vấn trực tiếp"}</option></select></label>
           <label className={styles.bookingField}><span>{en ? "Location (optional)" : "Địa điểm (không bắt buộc)"}</span><input maxLength={240} value={bookingLocation} onChange={(event) => setBookingLocation(event.target.value)} /></label>
-          {bookingMeetingMode === "ONLINE" && <label className={styles.bookingField}><span>{en ? "Use another meeting link (optional)" : "Dùng link họp khác (không bắt buộc)"}</span><input type="url" maxLength={2048} placeholder={en ? "Leave blank to create a Google Meet link" : "Để trống để ATS tự tạo link Google Meet"} value={bookingMeetingUrl} onChange={(event) => setBookingMeetingUrl(event.target.value)} /></label>}
+          {bookingMeetingMode === "ONLINE" && <label className={`${styles.bookingField} ${styles.bookingFull}`}><span>{en ? "Use another meeting link (optional)" : "Dùng link họp khác (không bắt buộc)"}</span><input type="url" maxLength={2048} placeholder={en ? "Leave blank to create a Google Meet link" : "Để trống để ATS tự tạo link Google Meet"} value={bookingMeetingUrl} onChange={(event) => setBookingMeetingUrl(event.target.value)} /></label>}
         </div>
-        <fieldset className={styles.bookingParticipants}><legend>{en ? "Job member calendars and interview invitees" : "Lịch thành viên Job và người được mời phỏng vấn"}</legend>
-          <p className={styles.bookingParticipantHint}>{en ? "The person booking is selected as organizer. Select everyone else involved; each selected member’s calendar is checked and they receive the Google Calendar invitation." : "Người đặt lịch được chọn làm người tổ chức. Tích chọn những người khác tham gia; lịch của họ sẽ được kiểm tra và họ nhận lời mời Google Calendar."}</p>
+        <fieldset className={styles.bookingParticipants}><legend>{en ? "Team members" : "Thành viên tham gia"}</legend>
           {rosterLoading ? <p role="status">{en ? "Loading job team…" : "Đang tải nhóm Job…"}</p> : rosterError ? <p role="alert" className={styles.error}>{rosterError}</p> : roster.length === 0 ? <p className={styles.empty}>{en ? "No members are assigned to this Job." : "Job chưa có thành viên được phân công."}</p> : <div className={styles.bookingParticipantPicker} role="group" aria-label={en ? "Job member calendars and interview invitees" : "Lịch thành viên Job và người được mời phỏng vấn"}>{roster.map((person) => {
             const status = weekAvailabilityCurrent ? weekAvailability?.calendars.find((item) => item.participant_id === person.id)?.status || "UNAVAILABLE" : "UNAVAILABLE";
             const roleLabel = person.role === "HIRING_MANAGER" ? "Hiring Manager" : person.role === "TA_RECRUITER" ? "TA / Recruiter" : "Interviewer";
@@ -601,9 +601,27 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
             </div>;
           })}</div>}
         </fieldset>
+        {bookingError && <p role="alert" className={styles.error}>{bookingError}</p>}{bookingSuccess && <p role="status" className={styles.bookingSuccess}>{bookingSuccess}</p>}
+        {bookingWriteScopeRequired && <p role="alert" className={styles.error}>{en ? "The first selected interviewer must reconnect Google and grant permission to create events." : "Người phỏng vấn đầu tiên cần kết nối lại Google và cấp quyền tạo sự kiện."}</p>}
+        <div className={styles.bookingSelection} aria-live="polite">
+          <span>{en ? "Selected time" : "Giờ đã chọn"}</span>
+          <strong>{selectedTime || (en ? "Choose a slot in the weekly calendar" : "Chọn một khung giờ trên lịch tuần")}</strong>
+        </div>
+        <div className={styles.bookingActions}>
+          <button className={styles.bookButton} type="button" disabled={bookingBusy || !canCreateBooking} onClick={() => void submitBooking()}>{bookingBusy ? (en ? "Booking…" : "Đang đặt lịch…") : (en ? "Block calendar & invite participants" : "Block lịch & mời người tham dự")}</button>
+        </div>
+        <p className={styles.bookingRecipientHint}>{en
+          ? "Selected team members receive this Calendar invitation. Send the candidate’s invitation from Candidate invitation."
+          : "Lịch này được gửi cho thành viên đã chọn. Gửi lịch cho ứng viên trong tab Thư mời ứng viên."}</p>
+        {calendarSyncRetryId && <button className={styles.outline} type="button" disabled={calendarSyncBusy} onClick={() => void retryGoogleSync()}>{calendarSyncBusy ? (en ? "Retrying…" : "Đang đồng bộ lại…") : (en ? "Retry Google Calendar sync" : "Thử đồng bộ Google Calendar lại")}</button>}
+      </>}
+    </section>
         <section className={styles.weekAvailability} aria-label={en ? "Weekly participant availability" : "Lịch bận/rảnh trong tuần"}>
           <div className={styles.weekToolbar}>
-            <strong>{en ? "Choose a time" : "Chọn giờ phỏng vấn"}</strong>
+            <div>
+              <h3>{en ? "Weekly calendar" : "Lịch tuần"}</h3>
+              <p className={styles.weekTimezone}>{en ? "Drag across free 30-minute slots to select a time." : "Kéo qua các ô trống 30 phút để chọn giờ phỏng vấn."}</p>
+            </div>
             <div className={styles.weekControls}>
               <button type="button" className={styles.outline} onClick={() => shiftCalendarWeek(-1)} aria-label={en ? "Previous week" : "Tuần trước"}>‹</button>
               <button type="button" className={styles.outline} onClick={() => { setWeekAnchor(new Date()); setBookingStart(""); setBookingEnd(""); }}>{en ? "Today" : "Tuần này"}</button>
@@ -611,11 +629,10 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
             </div>
             <span>{new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { day: "numeric", month: "short" }).format(calendarWeekStart)} – {new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { dateStyle: "medium" }).format(addDays(calendarWeekEnd, -1))}</span>
           </div>
-          <p className={styles.weekTimezone}>{en ? "Displayed in" : "Giờ hiển thị theo"} {bookingTimezone}. {en ? "Google events show busy/free only. Drag across free 30-minute cells to choose both start and end." : "Sự kiện Google riêng tư chỉ hiện bận/rảnh. Kéo qua các ô trống 30 phút để chọn cả giờ bắt đầu và kết thúc."}</p>
           {weekAvailabilityError && <p role="alert" className={styles.error}>{weekAvailabilityError}</p>}
-          <div className={styles.weekLegend}><span><i className={styles.legendGoogle} />Google Busy</span><span><i className={styles.legendAts} />{en ? "ATS interview" : "Lịch phỏng vấn ATS"}</span><span><i className={styles.legendSelected} />{en ? "Selected" : "Đang chọn"}</span>{calendarParticipantIds.map((id) => <span key={id}><i style={{ backgroundColor: interviewerColor(id) }} />{rosterLabels.get(id) || id}</span>)}</div>
+          <div className={styles.weekLegend}><span><i className={styles.legendGoogle} />Google Busy</span><span><i className={styles.legendAts} />{en ? "ATS interview" : "Lịch phỏng vấn ATS"}</span><span><i className={styles.legendSelected} />{en ? "Selected slot" : "Khung giờ đã chọn"}</span>{calendarParticipantIds.map((id) => <span key={id}><i style={{ backgroundColor: interviewerColor(id) }} />{rosterLabels.get(id) || id}</span>)}</div>
           {bookingApplicationId && calendarParticipantIds.length > 0 ? <div className={styles.weekCalendar} data-week-calendar="true">
-            <div className={styles.weekHeader}><span title={bookingTimezone}>{timezoneLabel}</span>{calendarDays.map((day) => <strong key={dateKey(day)}><small>{new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { weekday: "short" }).format(day)}</small>{new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { day: "numeric", month: "numeric" }).format(day)}</strong>)}</div>
+            <div className={styles.weekHeader}><span title={bookingTimezone}>{timezoneLabel}</span>{calendarDays.map((day) => <strong key={dateKey(day)} data-selected-day={bookingStart && dateKey(new Date(bookingStart)) === dateKey(day) || undefined}><small>{new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { weekday: "short" }).format(day)}</small>{new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { day: "numeric", month: "short" }).format(day)}</strong>)}</div>
             <div className={styles.weekRows} data-calendar-rows="true" onPointerDown={onCalendarPointerDown} onPointerMove={onCalendarPointerMove} onPointerUp={onCalendarPointerUp} onPointerCancel={onCalendarPointerUp}>
               {calendarCells.map((index) => {
                 const minute = 7 * 60 + index * 30;
@@ -643,18 +660,11 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
               })}
               <div className={styles.weekEventLayer} aria-hidden="true">{calendarDays.map((day, dayIndex) => <div className={styles.weekDayEvents} key={dateKey(day)} style={{ gridColumn: dayIndex + 2 }}>{renderCalendarDayEvents(day, dayIndex)}</div>)}</div>
             </div>
-          </div> : <p className={styles.empty}>{en ? "Select one or more Job member calendars to load the week." : "Chọn ít nhất một lịch thành viên Job để xem lịch tuần."}</p>}
+          </div> : <p className={styles.empty}>{en ? "Select a candidate and team members to load the week." : "Chọn ứng viên và thành viên tham gia để xem lịch tuần."}</p>}
         </section>
-        <p className={styles.bookingNotice}>{en ? "Google Calendar creates the event on the first selected interviewer’s primary calendar. The backend checks the chosen time again before saving." : "Google Calendar sẽ tạo sự kiện trên lịch chính của người phỏng vấn đầu tiên. Backend kiểm tra lại khung giờ ngay trước khi lưu."}</p>
-        {bookingError && <p role="alert" className={styles.error}>{bookingError}</p>}{bookingSuccess && <p role="status" className={styles.bookingSuccess}>{bookingSuccess}</p>}
-        {bookingWriteScopeRequired && <p role="alert" className={styles.error}>{en ? "The first selected interviewer must reconnect Google and grant permission to create events." : "Người phỏng vấn đầu tiên cần kết nối lại Google và cấp quyền tạo sự kiện."}</p>}
-        <div className={styles.bookingActions}>
-          <button className={styles.bookButton} type="button" disabled={bookingBusy || !canCreateBooking} onClick={() => void submitBooking()}>{bookingBusy ? (en ? "Booking…" : "Đang đặt lịch…") : (en ? "Block calendar & invite participants" : "Block lịch & mời người tham dự")}</button>
-        </div>
-        {calendarSyncRetryId && <button className={styles.outline} type="button" disabled={calendarSyncBusy} onClick={() => void retryGoogleSync()}>{calendarSyncBusy ? (en ? "Retrying…" : "Đang đồng bộ lại…") : (en ? "Retry Google Calendar sync" : "Thử đồng bộ Google Calendar lại")}</button>}
-      </>}
-    </section>
-    {showWorklist && <>
+    </div>
+    {showWorklist && <section className={styles.interviewListPanel} aria-label={en ? "Interview list" : "Danh sách phỏng vấn"}>
+    <h3>{en ? "Interview list" : "Danh sách phỏng vấn"}</h3>
     <div className={styles.subTabs} role="group" aria-label={en ? "Interview status" : "Trạng thái phỏng vấn"}>
       {statuses.map((value) => <button key={value} type="button" aria-pressed={status === value} className={status === value ? styles.currentSubTab : ""}
         onClick={() => { setStatus(value); setOffset(0); }}>{statusText(value)}</button>)}
@@ -662,13 +672,16 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {busy ? <p role="status">{en ? "Loading schedule…" : "Đang tải lịch…"}</p> :
       <div className={styles.twoColumn}>
-        <div className={styles.tableScroll}><table className={styles.nativeTable}><thead><tr><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Start" : "Bắt đầu"}</th><th>{en ? "Round / Type" : "Loại lịch"}</th></tr></thead>
+        <div className={styles.tableScroll}><table className={styles.nativeTable}><thead><tr><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Start" : "Bắt đầu"}</th><th>{en ? "Interview type" : "Loại phỏng vấn"}</th></tr></thead>
           <tbody>{items.map((item) => <tr key={item.id}><td><button className={styles.linkButton} aria-pressed={selectedId === item.id} type="button" onClick={() => setSelectedId(item.id)}>{item.candidate_name}</button></td>
-            <td>{date(item.starts_at)}</td><td>{item.interview_type}</td></tr>)}</tbody></table>
+            <td>{date(item.starts_at)}</td><td>{item.interview_type === "PHONE_SCREEN" ? (en ? "Phone screen" : "Sơ loại qua điện thoại")
+              : item.interview_type === "FINAL" ? (en ? "Final interview" : "Phỏng vấn cuối")
+              : item.interview_type === "INTERVIEW" ? (en ? "Interview" : "Phỏng vấn") : item.interview_type}</td></tr>)}</tbody></table>
           {!items.length && !error && <p className={styles.empty}>{en ? "No matching appointments on this API page." : "Không có lịch thuộc Job này trong trang dữ liệu hiện tại."}</p>}
         </div>
         <aside className={styles.detailPane} aria-label={en ? "Schedule details" : "Chi tiết lịch"}>
-          <h3>{active?.candidate_name || (en ? "Interview Details" : "Thông tin lịch phỏng vấn")}</h3>
+          <h3>{en ? "Interview details" : "Chi tiết phỏng vấn"}</h3>
+          {active && <strong className={styles.interviewDetailName}>{active.candidate_name}</strong>}
           {active ? <dl className={styles.facts}>
             <dt>{en ? "Status" : "Trạng thái"}</dt><dd>{statusText(active.status)}</dd>
             <dt>{en ? "Start" : "Bắt đầu"}</dt><dd>{date(active.starts_at)}</dd>
@@ -715,6 +728,6 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
       <button className={styles.outline} type="button" disabled={busy || !hasNext} onClick={() => setOffset(offset + LIMIT)}>{en ? "Next" : "Tiếp"}</button>
     </div>
     <p className={styles.footnote}>{en ? "Showing interviews for this Job only. Access follows your Job permissions." : "Danh sách chỉ hiển thị lịch của Job này, theo quyền truy cập Job của bạn."}</p>
-    </>}
+    </section>}
   </section>;
 }

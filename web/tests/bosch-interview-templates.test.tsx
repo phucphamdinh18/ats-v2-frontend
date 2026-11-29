@@ -40,10 +40,12 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it("uses the booked interview and selected template in one candidate Calendar invitation", async () => {
   render(<BoschInterviewTemplates jobId="job-1" jobTitle="Engineer" initialApplication={null} onAccessLost={vi.fn()} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "Ứng viên" }), { target: { value: application.application_id } });
-  expect(await screen.findByText(/Lấy từ lịch nội bộ: 30 thg 11, 2026 · 10:00–11:00/)).toBeTruthy();
+  expect(await screen.findByText(/30 thg 11, 2026 · 10:00–11:00/)).toBeTruthy();
   await waitFor(() => expect(api.worklist).toHaveBeenCalledWith("SCHEDULED", 100, 0, application.application_id));
   fireEvent.change(screen.getByRole("combobox", { name: "Mẫu email" }), { target: { value: invitationTemplate.id } });
-  const preview = await screen.findByRole("region", { name: "Xem trước lời mời Calendar cho ứng viên" });
+  await screen.findByText("Interview for Engineer on 30 thg 11, 2026");
+  const preview = screen.getByRole("region", { name: "Xem trước lời mời Calendar cho ứng viên" });
+  expect(preview.textContent).toContain("Candidate A <candidate@example.test>");
   expect(preview.textContent).toContain("HCM Office");
   expect(preview.textContent).toContain("https://meet.google.com/abc-defg-hij");
   expect(preview.textContent).toContain("Interviewer A");
@@ -57,7 +59,7 @@ it("uses the booked interview and selected template in one candidate Calendar in
   await waitFor(() => expect(api.sendInvite).toHaveBeenCalledWith("interview-1",
     "Interview for Engineer on 30 thg 11, 2026",
     expect.stringContaining("Dear Candidate A")));
-  expect(await screen.findByText(/Phản hồi ứng viên: Đang chờ ứng viên phản hồi/)).toBeTruthy();
+  expect(await screen.findByText("Đang chờ ứng viên phản hồi")).toBeTruthy();
   expect(await screen.findByRole("button", { name: "Kiểm tra phản hồi ngay" })).toBeTruthy();
 });
 
