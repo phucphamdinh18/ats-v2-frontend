@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { listInterviewFeedback, listInterviewWorklist, type InterviewFeedback, type InterviewWorklistItem } from "@/lib/interviews";
 import { collectPages, HOME_TIME_ZONE, interviewKind } from "@/lib/home-data";
+import { getCopy, roleLabel } from "@/lib/i18n";
 import { ApiError } from "@/lib/supabase";
 import styles from "./bosch-v2-pipeline.module.css";
 
@@ -84,8 +85,19 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
   const date = Number.isFinite(starts.getTime()) ? new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
     dateStyle: "medium", timeStyle: completed ? undefined : "short", timeZone: HOME_TIME_ZONE,
   }).format(starts) : "—";
-  const authors = reviews.map((review) => review.interviewer_name || round.participants.find(({ id }) => id === review.interviewer_id)?.display_name)
-    .filter(Boolean).join(", ");
+  const reviewers = reviews.flatMap((review) => {
+    const person = round.participants.find(({ id }) => id === review.interviewer_id);
+    const name = review.interviewer_name || person?.display_name;
+    return name ? [{ name, role: person?.role }] : [];
+  });
+  const authors = reviewers.map(({ name }) => name).join(", ");
+  const singleRole = featured && reviewers.length === 1 ? reviewers[0].role : undefined;
+  const authorLine = authors
+    ? `${en ? "By" : "Người gửi"} ${authors}${singleRole ? ` · ${roleLabel(singleRole, getCopy(en ? "en" : "vi"))}` : ""}`
+    : "";
+  const awaitingLine = featured && completed && !hasFeedback
+    ? (en ? "No feedback submitted yet." : "Chưa có ai gửi feedback.")
+    : "";
   return <article className={featured ? styles.feedbackFeature : styles.feedbackRound}>
     <div className={styles.feedbackRoundInfo}>
       <strong>{label}{interviewKind(round.interview_type, en)}</strong>
@@ -94,7 +106,9 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
         {completed && <span className={styles.feedbackStatus} data-submitted={hasFeedback}>{hasFeedback
           ? (en ? "Feedback submitted" : "Đã có feedback") : (en ? "Awaiting feedback" : "Chờ feedback")}</span>}
       </div>
-      {authors && <span>{en ? "By" : "Người gửi"} {authors}</span>}
+      {(authorLine || awaitingLine) && <span className={styles.feedbackByline} title={authorLine || undefined}>
+        {authorLine || awaitingLine}
+      </span>}
     </div>
     {completed && (hasFeedback || canWrite) && <div className={styles.feedbackActions}>
       {hasFeedback && <button type="button" className={styles.actionSecondary} onClick={() => onOpen(round, true)}>

@@ -241,7 +241,8 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(await screen.findByRole("heading", { name: "AI đánh giá CV–JD" })).toBeTruthy();
     expect(await screen.findByText("Vòng 3 · Phỏng vấn")).toBeTruthy();
     if (feedbackCount) {
-      expect(await screen.findByText("Người gửi Linh")).toBeTruthy();
+      expect(await screen.findByText("Người gửi Linh · Người phỏng vấn")).toBeTruthy();
+      expect(screen.getByText("Đã có feedback")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Xem feedback" }));
       const dialog = within(screen.getByRole("dialog", { name: "Feedback phỏng vấn" }));
       expect(await dialog.findByText("Check RTOS")).toBeTruthy();
@@ -249,6 +250,8 @@ describe("Bosch list-only hiring pipeline", () => {
       fireEvent.click(dialog.getByRole("button", { name: "Đóng chi tiết" }));
       fireEvent.click(screen.getByRole("button", { name: "Thêm feedback của tôi" }));
     } else {
+      expect(screen.getByText("Chờ feedback")).toBeTruthy();
+      expect(screen.getByText("Chưa có ai gửi feedback.")).toBeTruthy();
       fireEvent.click(await screen.findByRole("button", { name: "Viết feedback" }));
     }
     const dialog = within(screen.getByRole("dialog", { name: "Gửi feedback phỏng vấn" }));
