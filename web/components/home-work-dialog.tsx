@@ -12,11 +12,19 @@ import {
 type TaskOwner = { user_id: string; display_name: string; role: string };
 import type { InterviewWorklistItem } from "@/lib/interviews";
 import styles from "./bosch-home-dashboard.module.css";
+export type DialogInterview = Pick<InterviewWorklistItem,
+  "id" | "candidate_name" | "interview_type" | "starts_at" | "status" | "is_participant" | "feedback_submitted"
+> & {
+  job_title?: string;
+  location?: string | null;
+  meeting_url?: string | null;
+  participants: { id: string; display_name: string; role?: string }[];
+};
 type Props = {
   taskId?: string;
-  interview?: InterviewWorklistItem;
+  interview?: DialogInterview;
   userId: string;
-  roles: string[];
+  roles?: string[];
   en: boolean;
   onClose: () => void;
   onChanged: () => void;
@@ -26,7 +34,7 @@ export default function HomeWorkDialog({
   taskId,
   interview,
   userId,
-  roles,
+  roles = [],
   en,
   onClose,
   onChanged,
@@ -313,7 +321,7 @@ export default function HomeWorkDialog({
         {interview && (
           <>
             <p>
-              {interview.job_title} ·{" "}
+              {interview.job_title && <>{interview.job_title} · </>}
               {interviewKind(interview.interview_type, en)}
             </p>
             <p>
@@ -325,11 +333,11 @@ export default function HomeWorkDialog({
               }).format(new Date(interview.starts_at))}{" "}
               · GMT+7
             </p>
-            <p>
+            {interview.location !== undefined && <p>
               <MapPin size={16} />
               {interview.location ||
                 (en ? "Location not specified" : "Chưa có địa điểm")}
-            </p>
+            </p>}
             {url && (
               <a
                 className={styles.outlineAction}
@@ -345,7 +353,7 @@ export default function HomeWorkDialog({
             <ul>
               {interview.participants?.map((p) => (
                 <li key={p.id}>
-                  {p.display_name} · {p.role}
+                  {p.display_name}{p.role && ` · ${p.role}`}
                 </li>
               ))}
             </ul>

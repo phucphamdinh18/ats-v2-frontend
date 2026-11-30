@@ -18,6 +18,7 @@ import { getCopy, roleLabel } from "@/lib/i18n";
 type InterviewView = "calendar" | "candidate-email" | "feedback";
 type Props = {
   job: Job;
+  viewerId?: string;
   onBack: () => void;
   onEdit?: (job: Job) => void;
   /** Kept optional for callers compiled against the legacy global interview route. */
@@ -49,7 +50,7 @@ function readableDate(value: string | null | undefined, locale: "vi" | "en") {
 }
 
 /** New composition only; no API/stage/role changes. */
-export default function BoschJobDetail({ job, onBack, onEdit, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, children }: Props) {
+export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, children }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const copy = getCopy(locale);
@@ -147,7 +148,7 @@ export default function BoschJobDetail({ job, onBack, onEdit, canViewOffers, can
           ? <BoschJobInterviews key={job.id} jobId={job.id} initialApplicationId={initialBookingApplicationId} showWorklist onAccessLost={onAccessLost || NOOP_ACCESS} onBooked={(application) => { setSelectedApplication(application); setInterviewView("candidate-email"); }}/>
           : interviewView === "candidate-email"
             ? <BoschInterviewTemplates key={job.id} jobId={job.id} initialApplication={selectedApplication} jobTitle={job.title} onAccessLost={onAccessLost || NOOP_ACCESS}/>
-            : <BoschJobInterviewReport key={job.id} jobId={job.id} view="feedback" onAccessLost={onAccessLost || NOOP_ACCESS}/>}
+            : <BoschJobInterviewReport key={job.id} jobId={job.id} jobTitle={job.title} viewerId={viewerId} view="feedback" onAccessLost={onAccessLost || NOOP_ACCESS}/>}
       </div>
     </section>}
     {tab === "offers" && canViewOffers && <section className={styles.embedded} aria-label="Job Offers">

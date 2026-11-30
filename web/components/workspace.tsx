@@ -856,6 +856,7 @@ export default function Workspace() {
                   /> : selectedJob ? <BoschJobDetail
                     key={selectedJob.id}
                     job={selectedJob}
+                    viewerId={access.userId}
                     onBack={() => setJobView("master")}
                     onEdit={adminAllowed ? job=>{setSelectedJob(job);setJobView("edit");} : undefined}
                     canAdmin={adminAllowed}

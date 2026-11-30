@@ -12,10 +12,17 @@ import {
   type JobInterviewFeedbackReport,
 } from "@/lib/interviews";
 import { useLanguage } from "./language";
+import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
 import styles from "./bosch-v2-interview-report.module.css";
 
 type Locale = "vi" | "en";
-type Props = { jobId: string; view: "feedback" | "analysis"; onAccessLost: () => void };
+type Props = {
+  jobId: string;
+  jobTitle?: string;
+  viewerId?: string;
+  view: "feedback" | "analysis";
+  onAccessLost: () => void;
+};
 type Feedback = JobInterviewFeedbackReport["feedback"][number];
 
 const outcomes = [
@@ -71,9 +78,10 @@ function OutcomeBadge({ outcome, locale }: { outcome: InterviewOutcome; locale: 
 }
 
 function FeedbackDetails({
-  interview, feedback, locale, onClose,
+  interview, feedback, locale, onClose, onWrite, refreshing,
 }: {
   interview: InterviewReportAppointment; feedback: Feedback[]; locale: Locale; onClose: () => void;
+  onWrite?: () => void; refreshing: boolean;
 }) {
   const en = locale === "en";
   return <aside className={styles.details} aria-label={en ? "Feedback details" : "Chi tiết feedback"}>
@@ -85,6 +93,9 @@ function FeedbackDetails({
       <div><h4>{interview.candidate_name}</h4><p>{roundLabel(interview, locale)}</p></div>
       <OutcomeBadge outcome={interview.outcome} locale={locale}/>
     </div>
+    {onWrite && <button type="button" className={styles.writeFeedback} onClick={onWrite} disabled={refreshing}>
+      {en ? "Write feedback" : "Viết feedback"}
+    </button>}
     {feedback.length === 0 && <p className={styles.empty}>{en ? "No feedback has been submitted for this interview." : "Chưa có feedback cho buổi phỏng vấn này."}</p>}
     {feedback.map((row) => <article className={styles.review} key={row.id}>
       <dl>
@@ -101,11 +112,21 @@ function FeedbackDetails({
   </aside>;
 }
 
-function FeedbackView({ report, selected, locale }: { report: JobInterviewFeedbackReport; selected: InterviewReportBucket; locale: Locale }) {
+function FeedbackView({ report, selected, locale, jobTitle, viewerId, refreshing, onSubmitted, onAccessLost }: {
+  report: JobInterviewFeedbackReport;
+  selected: InterviewReportBucket;
+  locale: Locale;
+  jobTitle?: string;
+  viewerId?: string;
+  refreshing: boolean;
+  onSubmitted: () => void;
+  onAccessLost: () => void;
+}) {
   const en = locale === "en";
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState<InterviewOutcome | "">("");
   const [selectedId, setSelectedId] = useState<string | null>();
+  const [dialogInterview, setDialogInterview] = useState<DialogInterview>();
   const feedbackByInterview = new Map<string, Feedback[]>();
   for (const feedback of report.feedback) {
     const rows = feedbackByInterview.get(feedback.interview_id) ?? [];
@@ -119,7 +140,24 @@ function FeedbackView({ report, selected, locale }: { report: JobInterviewFeedba
     return !needle || searchText([interview.candidate_name, ...interview.interviewers.map((person) => person.name), ...reviewers].join(" ")).includes(needle);
   });
   const active = selectedId === undefined ? visible[0] : visible.find((interview) => interview.id === selectedId);
+  const activeFeedback = active ? feedbackByInterview.get(active.id) ?? [] : [];
+  const canWrite = viewerId && active?.interviewers.some((person) => person.id === viewerId)
+    && !activeFeedback.some((row) => row.interviewer_id === viewerId);
   const date = new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
+
+  function openFeedback(interview: InterviewReportAppointment) {
+    setDialogInterview({
+      id: interview.id,
+      candidate_name: interview.candidate_name,
+      job_title: jobTitle,
+      interview_type: interview.interview_type,
+      starts_at: interview.starts_at,
+      status: "COMPLETED",
+      is_participant: true,
+      feedback_submitted: false,
+      participants: interview.interviewers.map(({ id, name }) => ({ id, display_name: name })),
+    });
+  }
 
   return <>
     <div className={styles.feedbackFilters}>
@@ -164,8 +202,11 @@ function FeedbackView({ report, selected, locale }: { report: JobInterviewFeedba
           </tbody>
         </table>
       </div>
-      {active && <FeedbackDetails interview={active} feedback={feedbackByInterview.get(active.id) ?? []} locale={locale} onClose={() => setSelectedId(null)}/>}
+      {active && <FeedbackDetails interview={active} feedback={activeFeedback} locale={locale}
+        onClose={() => setSelectedId(null)} onWrite={canWrite ? () => openFeedback(active) : undefined} refreshing={refreshing}/>}
     </div>
+    {dialogInterview && viewerId && <HomeWorkDialog interview={dialogInterview} userId={viewerId} en={en}
+      onClose={() => setDialogInterview(undefined)} onChanged={onSubmitted} onAccessLost={onAccessLost}/>}
   </>;
 }
 
@@ -229,7 +270,7 @@ function AnalysisView({ buckets, selected, period, locale }: {
   </>;
 }
 
-export default function BoschJobInterviewReport({ jobId, view, onAccessLost }: Props) {
+export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, view, onAccessLost }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const [period, setPeriod] = useState<InterviewReportPeriod>("WEEK");
@@ -238,6 +279,7 @@ export default function BoschJobInterviewReport({ jobId, view, onAccessLost }: P
   const [requested, setRequested] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [feedbackSaved, setFeedbackSaved] = useState(false);
   const feedback = view === "feedback";
   const heading = feedback ? (en ? "Interview feedback" : "Feedback phỏng vấn") : (en ? "Recruitment analysis" : "Phân tích tuyển dụng");
 
@@ -270,6 +312,12 @@ export default function BoschJobInterviewReport({ jobId, view, onAccessLost }: P
     setReport(null);
     setError("");
     setLoading(true);
+    setFeedbackSaved(false);
+  };
+  const refresh = () => {
+    setError("");
+    setLoading(true);
+    setRequested((current) => current + 1);
   };
 
   return <section className={styles.report} aria-label={heading} aria-busy={loading}>
@@ -300,11 +348,13 @@ export default function BoschJobInterviewReport({ jobId, view, onAccessLost }: P
     </header>
     {error && <div className={styles.error} role="alert">
       <span>{error}</span>
-      <button type="button" onClick={() => { setError(""); setLoading(true); setRequested(requested + 1); }}>{en ? "Retry" : "Thử lại"}</button>
+      <button type="button" onClick={refresh}>{en ? "Retry" : "Thử lại"}</button>
     </div>}
+    {feedbackSaved && <p className={styles.success} role="status">{en ? "Feedback submitted." : "Đã gửi feedback."}</p>}
     {loading && <p className={styles.empty} role="status">{en ? "Loading report…" : "Đang tải báo cáo…"}</p>}
-    {!loading && !error && report && selected && (feedback
-      ? <FeedbackView key={selected.period_start} report={report} selected={selected} locale={locale}/>
-      : <AnalysisView buckets={buckets} selected={selected} period={period} locale={locale}/>)}
+    {!error && report && selected && (feedback
+      ? <FeedbackView key={selected.period_start} report={report} selected={selected} locale={locale} jobTitle={jobTitle} viewerId={viewerId}
+        refreshing={loading} onSubmitted={() => { setFeedbackSaved(true); refresh(); }} onAccessLost={onAccessLost}/>
+      : !loading && <AnalysisView buckets={buckets} selected={selected} period={period} locale={locale}/>)}
   </section>;
 }
