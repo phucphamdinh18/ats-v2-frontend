@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import ApplicationPipeline from "../components/application-pipeline";
 import { ApiError } from "../lib/supabase";
 
-const api = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn(), detail: vi.fn(), screen: vi.fn(), interview: vi.fn(), back: vi.fn(), rounds: vi.fn(), worklist: vi.fn(), profile: vi.fn(), saveProfile: vi.fn(), notes: vi.fn(), addNote: vi.fn() }));
+const api = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn(), detail: vi.fn(), screen: vi.fn(), interview: vi.fn(), back: vi.fn(), rounds: vi.fn(), worklist: vi.fn(), feedback: vi.fn(), invoke: vi.fn(), profile: vi.fn(), saveProfile: vi.fn(), notes: vi.fn(), addNote: vi.fn() }));
 const confirmMock = vi.hoisted(() => vi.fn());
 const randomUuidMock = vi.hoisted(() => vi.fn());
 vi.mock("../lib/applications", () => ({
@@ -18,11 +18,12 @@ vi.mock("../lib/applications", () => ({
   interviewApplication: api.interview,
   moveApplicationBack: api.back,
 }));
-vi.mock("../lib/interviews", () => ({ listInterviewWorklist: api.worklist }));
+vi.mock("../lib/interviews", () => ({ listInterviewWorklist: api.worklist, listInterviewFeedback: api.feedback }));
 vi.mock("../lib/candidates", () => ({ candidateProfile: api.profile, updateCandidateProfile: api.saveProfile }));
 vi.mock("../lib/supabase", () => ({
   ApiError: class ApiError extends Error { constructor(message: string, public status?: number) { super(message); } },
   getClient: () => ({
+    functions: { invoke: api.invoke },
     from: () => {
       const result = { data: [{ sub_source: "TEST ONLY", source: "TEST ONLY", source_ownership: "TEST ONLY" }], error: null };
       const query = {
@@ -44,8 +45,8 @@ const application = (id: string, stage = "NEW") => ({
 const detail = (id: string, stage = "NEW") => ({
   application: application(id, stage), events: [], event_count: 0, limit: 50, offset: 0,
 });
-function renderPipeline(canManageApplications = true) {
-  return render(<ApplicationPipeline job={job} onSessionLost={vi.fn()} canManageApplications={canManageApplications} />);
+function renderPipeline(canManageApplications = true, viewerId?: string) {
+  return render(<ApplicationPipeline job={job} viewerId={viewerId} onSessionLost={vi.fn()} canManageApplications={canManageApplications} />);
 }
 async function selectCandidate(name = "Ada") {
   fireEvent.click(await screen.findByRole("button", { name }));
@@ -57,6 +58,8 @@ beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
   api.rounds.mockResolvedValue(new Map());
   api.worklist.mockResolvedValue([]);
+  api.feedback.mockResolvedValue([]);
+  api.invoke.mockResolvedValue({ data: { feedback: [] } });
   api.profile.mockImplementation(async (id: string) => ({ candidate: { id }, documents: [], applications: [] }));
   confirmMock.mockReset().mockReturnValue(true);
   randomUuidMock.mockReset().mockReturnValue(requestId);
@@ -116,43 +119,38 @@ describe("Bosch list-only hiring pipeline", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ghi chú" }));
     expect(await screen.findByText("Chưa có ghi chú.")).toBeTruthy();
     expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "SHARED");
-    fireEvent.click(screen.getByRole("button", { name: "Chỉ mình tôi" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Chỉ mình tôi" }));
     expect(await screen.findByText("Chưa có ghi chú.")).toBeTruthy();
     expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE");
   });
 
-  it("restores the Overview summary and reuses the candidate data in Profile", async () => {
+  it("keeps Overview for matching and shows candidate details and CV only in Profile", async () => {
     api.list.mockResolvedValue({ applications: [application("Ada")] });
     api.detail.mockResolvedValue(detail("Ada"));
     api.profile.mockResolvedValue({
-      candidate: { id: "candidate-Ada", email: "ada@example.test", current_title: "Test Engineer", current_company: "Test Company", total_experience_years: 0 },
+      candidate: { id: "candidate-Ada", email: "ada@example.test", location: "HCMC", current_title: "Test Engineer", current_company: "Test Company", total_experience_years: 0 },
       documents: [{ drive_file_id: "test_cv_file", drive_url: "https://drive.google.com/file/d/test_cv_file/view", original_name: "Test CV.pdf", created_at: "2026-11-24T10:00:00Z" }],
     });
     renderPipeline();
     await selectCandidate();
-    const summary = screen.getByRole("heading", { name: "Tóm tắt" });
     const overview = within(screen.getByLabelText("Chi tiết ứng viên"));
-    expect(overview.queryByRole("heading", { name: "Tiến độ phỏng vấn" })).toBeNull();
-    for (const label of ["Vòng tuyển dụng", "Trạng thái", "Nguồn"]) {
-      expect(overview.queryByText(label, { exact: true })).toBeNull();
-    }
-    expect(await screen.findByText("Test Engineer")).toBeTruthy();
-    expect(screen.getByText("Test Company")).toBeTruthy();
-    expect(screen.getByText("0 năm")).toBeTruthy();
-    expect(screen.getByText("Học vấn").closest("dt")?.nextElementSibling?.textContent).toBe("—");
-    expect(screen.queryByText("ada@example.test")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Lịch sử" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Tóm tắt" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Tiến độ phỏng vấn" }));
-    expect(await screen.findByRole("heading", { name: "Tiến độ phỏng vấn" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Tóm tắt" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Hồ sơ" }));
+    const tabs = within(overview.getByRole("navigation", { name: "Thông tin ứng viên" }));
+    expect(tabs.getAllByRole("button").map((button) => button.textContent)).toEqual(["Tổng quan", "Hồ sơ", "Feedback", "Ghi chú"]);
+    expect(await overview.findByRole("heading", { name: "AI đánh giá CV–JD" })).toBeTruthy();
+    expect(overview.getByText("Chưa có đánh giá.")).toBeTruthy();
+    expect(overview.queryByText("Test Engineer")).toBeNull();
+    expect(overview.queryByText("ada@example.test")).toBeNull();
+    expect(api.profile).not.toHaveBeenCalled();
+    fireEvent.click(tabs.getByRole("button", { name: "Feedback" }));
+    expect(await overview.findByRole("heading", { name: "Các vòng phỏng vấn" })).toBeTruthy();
+    fireEvent.click(tabs.getByRole("button", { name: "Hồ sơ" }));
     expect(await screen.findByText("ada@example.test")).toBeTruthy();
     expect(screen.getByText("Test Company")).toBeTruthy();
     expect(screen.getByText("0 năm")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Test CV.pdf" }).getAttribute("href")).toBe("https://drive.google.com/file/d/test_cv_file/view");
-    expect(screen.queryByRole("heading", { name: "Tiến độ phỏng vấn" })).toBeNull();
-    expect(api.profile).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("HCMC")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Xem CV: Test CV.pdf" }).getAttribute("href")).toBe("https://drive.google.com/file/d/test_cv_file/view");
+    expect(screen.queryByRole("heading", { name: "Các vòng phỏng vấn" })).toBeNull();
+    expect(api.profile).toHaveBeenCalledTimes(1);
   });
 
   it("adds a Job-scoped note and reuses the request ID after a network error", async () => {
@@ -166,10 +164,11 @@ describe("Bosch list-only hiring pipeline", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ghi chú" }));
     expect(await screen.findByText("Chưa có ghi chú.")).toBeTruthy();
     expect(api.notes).toHaveBeenCalledWith(job.id, "Ada", undefined, "SHARED");
+    fireEvent.click(screen.getByRole("button", { name: "Thêm ghi chú" }));
     fireEvent.change(screen.getByLabelText("Ghi chú mới"), { target: { value: "  Gọi lại vào thứ Sáu  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Thêm ghi chú" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ghi chú" }));
     await screen.findByText("Mạng lỗi");
-    fireEvent.click(screen.getByRole("button", { name: "Thêm ghi chú" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ghi chú" }));
     expect(await screen.findByText(newNote.body)).toBeTruthy();
     expect(screen.getByText(/TEST Recruiter/)).toBeTruthy();
     expect(api.addNote.mock.calls).toEqual([[job.id, "Ada", requestId, newNote.body, "SHARED"], [job.id, "Ada", requestId, newNote.body, "SHARED"]]);
@@ -185,10 +184,10 @@ describe("Bosch list-only hiring pipeline", () => {
       ["Min", { application_id: "Min", round_number: 1, interview_status: "COMPLETED" }],
     ]));
     api.worklist.mockImplementation(async (status, _limit, _offset, id) => status === "SCHEDULED" ? [
-      { id: `${id}-scheduled`, status: "SCHEDULED", starts_at: "2026-11-20T17:30:00Z", timezone: "Etc/GMT-7", interview_type: "FINAL" },
+      { id: `${id}-scheduled`, application_id: id, job_id: job.id, round_number: id === "Ada" ? 2 : 1, status: "SCHEDULED", starts_at: "2026-11-20T17:30:00Z", timezone: "Etc/GMT-7", interview_type: "FINAL" },
       { id: "cancelled", status: "CANCELLED", starts_at: "2026-11-20T09:00:00Z", participants: [{ display_name: "Cancelled only" }] },
     ] : id === "Ada" ? [
-      { id: "completed", status: "COMPLETED", starts_at: "2026-11-20T10:00:00Z", timezone: "Etc/GMT-7", interview_type: "INTERVIEW" },
+      { id: "completed", application_id: id, job_id: job.id, round_number: 1, participants: [], status: "COMPLETED", starts_at: "2026-11-20T10:00:00Z", timezone: "Etc/GMT-7", interview_type: "INTERVIEW" },
     ] : []);
     renderPipeline();
     await selectCandidate();
@@ -200,20 +199,76 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(within(roundCell("Lin")).getByText("Đã lên lịch")).toBeTruthy();
     expect(within(roundCell("Min")).getByText("Đã hoàn tất")).toBeTruthy();
     expect(roundCell("Sam").textContent?.trim()).toBe("—");
-    fireEvent.click(screen.getByRole("button", { name: "Tiến độ phỏng vấn" }));
-    const progress = screen.getByRole("region", { name: "Tiến độ phỏng vấn" });
-    expect(await within(progress).findByText("1/2 đã hoàn tất")).toBeTruthy();
-    const rounds = within(progress).getAllByRole("listitem");
+    fireEvent.click(screen.getByRole("button", { name: "Feedback" }));
+    const progress = screen.getByRole("region", { name: "Các vòng phỏng vấn" });
+    await within(progress).findByText("Vòng 2 · Phỏng vấn cuối");
+    const rounds = within(progress).getAllByRole("article");
     expect(rounds).toHaveLength(2);
-    expect(rounds[0].textContent).toContain("Đã hoàn tất · 20/11/2026");
-    expect(rounds[1].textContent).toContain("Đã lên lịch · 21/11/2026, 00:30");
+    expect(rounds[0].textContent).toContain("Đã lên lịch");
+    expect(rounds[1].textContent).toContain("Đã hoàn tất");
     expect(within(progress).queryByText("Cancelled only")).toBeNull();
     expect(api.worklist.mock.calls).toEqual([["SCHEDULED", 100, 0, "Ada"], ["COMPLETED", 100, 0, "Ada"]]);
 
     api.detail.mockResolvedValue(detail("Lin", "INTERVIEW"));
     await selectCandidate("Lin");
-    fireEvent.click(screen.getByRole("button", { name: "Tiến độ phỏng vấn" }));
-    expect(await screen.findByText("0/1 đã hoàn tất")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Feedback" }));
+    expect(await screen.findByText("Vòng 1 · Phỏng vấn cuối")).toBeTruthy();
+  });
+
+  it.each([0, 1])("opens the real Round 3 from Overview with %i submitted reviews", async (feedbackCount) => {
+    const round = {
+      id: "completed-3", application_id: "Ada", job_id: job.id, round_number: 3,
+      starts_at: "2026-11-29T12:00:00Z", interview_type: "INTERVIEW", status: "COMPLETED",
+      job_title: job.title, candidate_name: "Ada", is_participant: true, feedback_submitted: false,
+      feedback_count: feedbackCount, participants: [{ id: "reviewer", display_name: "Linh", role: "INTERVIEWER" }],
+    };
+    const reviews = feedbackCount ? [{
+      id: "review-1", interview_id: round.id, interviewer_id: "reviewer", interviewer_name: "Linh",
+      score: 3, recommendation: "YES", summary: "Check RTOS",
+    }] : [];
+    api.list.mockResolvedValue({ applications: [application("Ada", "INTERVIEW")] });
+    api.detail.mockResolvedValue(detail("Ada", "INTERVIEW"));
+    api.worklist.mockImplementation(async (status) => status === "COMPLETED" ? [round] : []);
+    api.feedback.mockResolvedValue(reviews);
+    api.invoke.mockResolvedValue({ data: { feedback: reviews } });
+    renderPipeline(false, "hm");
+    await selectCandidate();
+    expect(await screen.findByRole("heading", { name: "AI đánh giá CV–JD" })).toBeTruthy();
+    expect(await screen.findByText("Vòng 3 · Phỏng vấn")).toBeTruthy();
+    if (feedbackCount) {
+      expect(await screen.findByText("Người gửi Linh")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Xem feedback" }));
+      const dialog = within(screen.getByRole("dialog", { name: "Feedback phỏng vấn" }));
+      expect(await dialog.findByText("Check RTOS")).toBeTruthy();
+      expect(dialog.queryByRole("button", { name: "Gửi feedback" })).toBeNull();
+      fireEvent.click(dialog.getByRole("button", { name: "Đóng chi tiết" }));
+      fireEvent.click(screen.getByRole("button", { name: "Thêm feedback của tôi" }));
+    } else {
+      fireEvent.click(await screen.findByRole("button", { name: "Viết feedback" }));
+    }
+    const dialog = within(screen.getByRole("dialog", { name: "Gửi feedback phỏng vấn" }));
+    expect(dialog.getByText(/Vòng 3 · Phỏng vấn/)).toBeTruthy();
+    await waitFor(() => expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Gửi feedback" }).disabled).toBe(false));
+    expect(api.invoke.mock.calls.every(([, arg]) => arg.body.interview_id === round.id)).toBe(true);
+  });
+
+  it("stores a Phone Screen brief in shared application notes and keeps private notes separate", async () => {
+    const note = { id: requestId, body: "Phone Screen\n\nVerify RTOS", visibility: "SHARED", author_name: "Linh", created_at: "2026-11-24T10:00:00Z" };
+    api.list.mockResolvedValue({ applications: [application("Ada")] });
+    api.detail.mockResolvedValue(detail("Ada"));
+    api.notes.mockResolvedValue({ notes: [] });
+    api.addNote.mockResolvedValue(note);
+    renderPipeline();
+    await selectCandidate();
+    fireEvent.click(screen.getByRole("button", { name: "Ghi chú" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm tóm tắt sơ vấn" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Tóm tắt sơ vấn" }), { target: { value: "Verify RTOS" } });
+    fireEvent.click(screen.getByRole("button", { name: "Chia sẻ tóm tắt sơ vấn" }));
+    expect(await screen.findByText("Verify RTOS")).toBeTruthy();
+    expect(api.addNote).toHaveBeenCalledWith(job.id, "Ada", requestId, note.body, "SHARED");
+    fireEvent.click(screen.getByRole("radio", { name: "Chỉ mình tôi" }));
+    expect(screen.queryByText("Verify RTOS")).toBeNull();
+    await waitFor(() => expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE"));
   });
 
   it("prefills and saves the selected candidate while reloading the application list", async () => {
@@ -225,6 +280,7 @@ describe("Bosch list-only hiring pipeline", () => {
     api.saveProfile.mockResolvedValue({ candidate_id: "candidate-Ada", full_name: "Ada Nguyen" });
     renderPipeline();
     await selectCandidate();
+    fireEvent.click(await screen.findByLabelText("Thao tác ứng viên"));
     fireEvent.click(screen.getByRole("button", { name: "Sửa ứng viên" }));
     const input = await screen.findByDisplayValue("Ada");
     fireEvent.change(input, { target: { value: "Ada Nguyen" } });
@@ -358,6 +414,7 @@ describe("Bosch list-only hiring pipeline", () => {
     await selectCandidate();
     expect(screen.queryByRole("heading", { name: "Lịch sử" })).toBeNull();
     expect(screen.queryByText(/TEST ONLY Recruiter/)).toBeNull();
+    fireEvent.click(await screen.findByLabelText("Thao tác ứng viên"));
     fireEvent.click(screen.getByRole("button", { name: "Hoạt động" }));
     expect(screen.getByRole("heading", { name: "Lịch sử" })).toBeTruthy();
     expect(screen.getByLabelText("Chi tiết ứng viên").textContent).toContain("TEST ONLY Recruiter");

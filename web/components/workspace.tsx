@@ -866,7 +866,7 @@ export default function Workspace() {
                     membershipLoadFailed={access.membershipLoadFailed}
                     onAccessLost={invalidate}
                   >
-                    <ApplicationPipeline key={selectedJob.id} job={selectedJob} onSessionLost={invalidate} canViewOffers={canViewSelectedJobOffers} canManageApplications={canManageApplicationStages(access.roles, access.memberships, selectedJob.id)} />
+                    <ApplicationPipeline key={selectedJob.id} job={selectedJob} viewerId={access.userId} onSessionLost={invalidate} canViewOffers={canViewSelectedJobOffers} canManageApplications={canManageApplicationStages(access.roles, access.memberships, selectedJob.id)} />
                   </BoschJobDetail> : <div className="empty"><h3>Chưa có Job được cấp quyền</h3><p>Job sẽ xuất hiện tại đây khi được chia sẻ cho tài khoản của bạn.</p></div>}
                 </>
               )}

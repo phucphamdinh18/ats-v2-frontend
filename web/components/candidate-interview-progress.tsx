@@ -1,76 +1,109 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Clock3 } from "lucide-react";
-import { listInterviewWorklist, type InterviewWorklistItem } from "@/lib/interviews";
-import { useLanguage } from "./language";
+import { listInterviewFeedback, listInterviewWorklist, type InterviewFeedback, type InterviewWorklistItem } from "@/lib/interviews";
+import { collectPages, HOME_TIME_ZONE, interviewKind } from "@/lib/home-data";
+import { ApiError } from "@/lib/supabase";
+import styles from "./bosch-v2-pipeline.module.css";
 
-const PAGE_SIZE = 100;
-const DISPLAY_STATUSES = ["SCHEDULED", "COMPLETED"] as const;
-const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
+type Round = InterviewWorklistItem;
+const statuses = ["SCHEDULED", "COMPLETED"] as const;
 
-function interviewDate(row: InterviewWorklistItem, locale: "vi" | "en") {
-  const date = new Date(row.starts_at);
-  if (!Number.isFinite(date.getTime())) return "—";
-  const language = locale === "en" ? "en-GB" : "vi-VN";
-  function format(timeZone: string) {
-    const day = new Intl.DateTimeFormat(language, { day: "2-digit", month: locale === "en" ? "short" : "2-digit", year: "numeric", timeZone }).format(date);
-    if (row.status === "COMPLETED") return day;
-    const time = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(date);
-    return `${day}, ${time}`;
-  }
-  try { return format(row.timezone || DEFAULT_TIMEZONE); }
-  catch { return format(DEFAULT_TIMEZONE); }
-}
-
-export default function CandidateInterviewProgress({ applicationId }: { applicationId: string }) {
-  const { locale } = useLanguage();
-  const en = locale === "en";
-  const [appointments, setAppointments] = useState<InterviewWorklistItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+export function useCandidateInterviewRounds({ applicationId, jobId, includeHistory, revision, onSessionLost }: {
+  applicationId: string;
+  jobId: string;
+  includeHistory: boolean;
+  revision: number;
+  onSessionLost: () => void;
+}) {
+  const [rounds, setRounds] = useState<Round[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [feedback, setFeedback] = useState<Record<string, InterviewFeedback[]>>({});
+  const latest = rounds?.find((round) => round.status === "COMPLETED");
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(false);
-    setAppointments([]);
-    async function loadStatus(status: typeof DISPLAY_STATUSES[number]) {
-      const rows: InterviewWorklistItem[] = [];
-      for (let offset = 0; active; offset += PAGE_SIZE) {
-        const page = await listInterviewWorklist(status, PAGE_SIZE, offset, applicationId);
-        rows.push(...page.filter((row) => row.status === status));
-        if (page.length < PAGE_SIZE) break;
-      }
-      return rows;
-    }
-    void Promise.all(DISPLAY_STATUSES.map(loadStatus)).then((groups) => {
+    setFailed(false);
+    setRounds(null);
+    setFeedback({});
+    if (!applicationId) return;
+    void Promise.all(statuses.map((status) =>
+      collectPages((limit, offset) => listInterviewWorklist(status, limit, offset, applicationId), () => active),
+    )).then((groups) => {
       if (!active) return;
-      // Prefer the completed record if an interview transitions between the two reads.
-      const unique = new Map(groups.flat().map((row) => [row.id, row]));
-      setAppointments([...unique.values()].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at) || a.id.localeCompare(b.id)));
-    }).catch(() => { if (active) setError(true); }).finally(() => { if (active) setLoading(false); });
+      const scoped = groups.flat().filter((row) => row.application_id === applicationId && row.job_id === jobId);
+      const chronology = [...new Map(scoped.map((row) => [row.id, row])).values()]
+        .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at) || a.id.localeCompare(b.id));
+      setRounds(chronology.map((row, index) => ({
+        ...row,
+        // Job managers see the whole application. Partial worklists need the backend round number.
+        round_number: row.round_number ?? (row.can_decide ? index + 1 : null),
+      })).reverse());
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setFailed(true);
+      if (error instanceof ApiError && error.status === 401) onSessionLost();
+    });
     return () => { active = false; };
-  }, [applicationId]);
+  }, [applicationId, jobId, revision, onSessionLost]);
 
-  const copy = en ? {
-    title: "Interview progress", count: (completed: number, total: number) => `${completed} of ${total} completed`, loading: "Loading interview rounds…", unavailable: "Could not load interview rounds.", empty: "No interviews scheduled or completed yet.", round: "Round", phone: "Phone screen", final: "Final interview", interview: "Interview", scheduled: "Scheduled", completed: "Completed",
-  } : {
-    title: "Tiến độ phỏng vấn", count: (completed: number, total: number) => `${completed}/${total} đã hoàn tất`, loading: "Đang tải các vòng phỏng vấn…", unavailable: "Chưa tải được các vòng phỏng vấn.", empty: "Chưa có buổi phỏng vấn được lên lịch hoặc hoàn tất.", round: "Vòng", phone: "Sàng lọc qua điện thoại", final: "Phỏng vấn cuối", interview: "Phỏng vấn", scheduled: "Đã lên lịch", completed: "Đã hoàn tất",
-  };
-  const completedCount = appointments.filter((row) => row.status === "COMPLETED").length;
-  return <section className="bosch-interview-progress" aria-label={copy.title}>
-    <div className="bosch-progress-head"><h3>{copy.title}</h3>{!loading && !error && appointments.length > 0 && <span>{copy.count(completedCount, appointments.length)}</span>}</div>
-    {loading ? <p className="bosch-muted-help">{copy.loading}</p> : error ? <p className="bosch-muted-help">{copy.unavailable}</p> : appointments.length === 0 ? <p className="bosch-muted-help">{copy.empty}</p> :
-      <ol className="bosch-round-timeline">{appointments.map((row, index) => {
-        const completed = row.status === "COMPLETED";
-        return <li key={row.id}>
-          {completed ? <CheckCircle2 size={20} className="completed" aria-hidden="true"/> : <Clock3 size={20} className="scheduled" aria-hidden="true"/>}
-          <div><strong>{copy.round} {index + 1} — {row.interview_type === "PHONE_SCREEN" ? copy.phone : row.interview_type === "FINAL" ? copy.final : copy.interview}</strong>
-            <span>{completed ? copy.completed : copy.scheduled} · <time dateTime={row.starts_at}>{interviewDate(row, locale)}</time></span>
-            {row.participants?.length ? <small>{row.participants.map((p) => p.display_name).join(", ")}</small> : null}
-          </div>
-        </li>;
-      })}</ol>}
-  </section>;
+  useEffect(() => {
+    if (!rounds) return;
+    let active = true;
+    const visible = includeHistory ? rounds : latest ? [latest] : [];
+    const pending = visible.filter((round) => round.status === "COMPLETED" && round.feedback_count > 0);
+    for (const round of pending) {
+      void listInterviewFeedback(round.id).then((reviews) => {
+        if (!active) return;
+        setFeedback((current) => ({ ...current, [round.id]: reviews.filter((review) => review.interview_id === round.id) }));
+      }).catch((error: unknown) => {
+        if (active && error instanceof ApiError && error.status === 401) onSessionLost();
+      });
+    }
+    return () => { active = false; };
+  }, [includeHistory, latest, rounds, onSessionLost]);
+
+  const inScope = !rounds?.length || (rounds[0].application_id === applicationId && rounds[0].job_id === jobId);
+  return { rounds: inScope ? rounds : null, latest: inScope ? latest : undefined, failed, feedback: inScope ? feedback : {} };
+}
+
+export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOpen, featured = false }: {
+  round: Round;
+  reviews?: InterviewFeedback[];
+  viewerId?: string;
+  en: boolean;
+  onOpen: (round: Round, readOnly: boolean) => void;
+  featured?: boolean;
+}) {
+  const completed = round.status === "COMPLETED";
+  const hasFeedback = round.feedback_count > 0 || reviews.length > 0 || round.feedback_submitted;
+  const canWrite = completed && !!viewerId && round.is_participant && !round.feedback_submitted
+    && !reviews.some(({ interviewer_id }) => interviewer_id === viewerId);
+  const label = round.round_number ? `${en ? "Round" : "Vòng"} ${round.round_number} · ` : "";
+  const starts = new Date(round.starts_at);
+  const date = Number.isFinite(starts.getTime()) ? new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
+    dateStyle: "medium", timeStyle: completed ? undefined : "short", timeZone: HOME_TIME_ZONE,
+  }).format(starts) : "—";
+  const authors = reviews.map((review) => review.interviewer_name || round.participants.find(({ id }) => id === review.interviewer_id)?.display_name)
+    .filter(Boolean).join(", ");
+  return <article className={featured ? styles.feedbackFeature : styles.feedbackRound}>
+    <div className={styles.feedbackRoundInfo}>
+      <strong>{label}{interviewKind(round.interview_type, en)}</strong>
+      <span><time dateTime={round.starts_at}>{date}</time> · {completed ? (en ? "Completed" : "Đã hoàn tất") : (en ? "Scheduled" : "Đã lên lịch")}</span>
+      {completed && <>
+        <span className={styles.feedbackStatus} data-submitted={hasFeedback}>{hasFeedback
+          ? (en ? "Feedback submitted" : "Đã có feedback") : (en ? "Awaiting feedback" : "Chờ feedback")}</span>
+        {authors && <span>{en ? "By" : "Người gửi"} {authors}</span>}
+        {featured && !hasFeedback && <span>{en ? "No feedback submitted yet." : "Chưa có ai gửi feedback."}</span>}
+      </>}
+    </div>
+    {completed && (hasFeedback || canWrite) && <div className={styles.feedbackActions}>
+      {hasFeedback && <button type="button" className={styles.actionSecondary} onClick={() => onOpen(round, true)}>
+        {en ? "View feedback" : "Xem feedback"}
+      </button>}
+      {canWrite && <button type="button" className={hasFeedback ? styles.feedbackLink : styles.actionPrimary} onClick={() => onOpen(round, false)}>
+        {hasFeedback ? (en ? "Add my feedback" : "Thêm feedback của tôi") : (en ? "Write feedback" : "Viết feedback")}
+      </button>}
+    </div>}
+  </article>;
 }

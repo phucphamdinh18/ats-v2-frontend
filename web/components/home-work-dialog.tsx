@@ -22,6 +22,7 @@ export type DialogInterview = Pick<InterviewWorklistItem,
   "id" | "candidate_name" | "interview_type" | "starts_at" | "status" | "is_participant" | "feedback_submitted"
 > & {
   job_title?: string;
+  round_number?: number | null;
   location?: string | null;
   meeting_url?: string | null;
   participants: FeedbackReviewer[];
@@ -337,6 +338,7 @@ export default function HomeWorkDialog({
                 {interview.job_title && <span><BriefcaseBusiness size={17} aria-hidden="true"/>{interview.job_title}</span>}
                 <span>
                   <CalendarClock size={17} aria-hidden="true"/>
+                  {interview.round_number ? `${en ? "Round" : "Vòng"} ${interview.round_number} · ` : ""}
                   {interviewKind(interview.interview_type, en)} ·{" "}
                   <time dateTime={interview.starts_at}>{new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
                     timeZone: HOME_TIME_ZONE,

@@ -9,6 +9,7 @@ export type InterviewWorklistItem = {
   job_code: string | null;
   candidate_name: string;
   interview_type: "PHONE_SCREEN" | "INTERVIEW" | "FINAL" | string;
+  round_number?: number | null;
   status: InterviewStatus;
   starts_at: string;
   ends_at: string;
@@ -171,6 +172,7 @@ export type InterviewFeedback = {
   id: string;
   interview_id: string;
   interviewer_id: string;
+  interviewer_name?: string;
   score: number;
   recommendation: "STRONG_YES" | "YES" | "NO" | "STRONG_NO";
   strengths: string | null;

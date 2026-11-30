@@ -245,3 +245,43 @@
 .table input[type=checkbox]{accent-color:#0756bd}
 .profileTabs .active{color:#0756bd;border-bottom-color:#0756bd}
 .table thead th{background:#f1f3f5}
+
+.snapshot{min-height:min(620px,75dvh)}
+.snapshot .profileHead>div:first-child{min-width:0}
+.snapshot .profileTabs button{white-space:nowrap;overflow-wrap:normal;font-size:clamp(13px,1.1vw,16px)}
+.snapshotMenu{position:relative}
+.snapshotMenu summary{display:grid;place-items:center;width:32px;height:32px;list-style:none;cursor:pointer;border:1px solid #cbd6e2;border-radius:5px;background:#fff;font-weight:700}
+.snapshotMenu summary::-webkit-details-marker{display:none}
+.snapshotMenu>div{position:absolute;right:0;top:calc(100% + 5px);z-index:2;min-width:155px;padding:4px;border:1px solid #cbd6e2;border-radius:5px;background:white;box-shadow:0 6px 16px #18283a1f}
+.snapshotMenu button{display:block;width:100%;padding:8px;border:0;background:none;text-align:left;color:#17334c;white-space:nowrap}
+.snapshotMenu button:hover{background:#edf4ff}
+.feedbackFeature,.feedbackRound{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
+.feedbackFeature{margin:6px 0 12px;padding:12px 14px;border:1px solid #d3deeb;border-radius:8px;background:#f7f9fc}
+.feedbackRound{padding:12px 0;border-bottom:1px solid #e1e8f1}
+.feedbackRoundInfo{display:grid;justify-items:start;min-width:0;gap:4px;overflow-wrap:anywhere}
+.feedbackRoundInfo>span{font-size:14px;color:#465975}
+.feedbackRoundInfo .feedbackStatus{border-radius:16px;background:#fff0d4;color:#7b4a0b;padding:3px 9px;font-size:13px;font-weight:700}
+.feedbackRoundInfo .feedbackStatus[data-submitted="true"]{background:#daf2df;color:#155d29}
+.feedbackActions{display:grid;justify-items:end;gap:6px;margin-left:auto}
+.feedbackActions button{margin:0}
+.feedbackActions .actionSecondary{border-color:#7da8d8;color:#0756bd}
+.feedbackLink{padding:3px 0;border:0;background:none;color:#0756bd;cursor:pointer}
+.feedbackLink:hover{text-decoration:underline}
+p>.feedbackLink{margin-left:8px}
+.snapshot .professionalFacts{padding:0}
+.snapshot .profileDocuments{list-style:none;padding:0}
+.snapshot .profileDocuments li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-bottom:1px solid #e1e8f1}
+.snapshot .profileDocuments li>span{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.snapshot .profileDocuments svg{flex:none}
+.snapshot .profileDocuments a{display:inline-flex;align-items:center;gap:6px;margin:0;text-decoration:none}
+.noteHeader{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.noteVisibility{display:flex;gap:8px 14px;flex-wrap:wrap;margin:8px 0 12px}
+.noteVisibility label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.noteVisibility input{accent-color:#0756bd}
+.noteDivider{border:0;border-top:1px solid #e1e8f1;margin:18px 0}
+@media(max-width:1200px){
+  .snapshot{min-height:0;max-height:none}
+  .snapshot .sideInner{max-height:none;overflow:visible;padding-bottom:16px}
+  .snapshot .detailSticky{position:relative}
+  .snapshot .stageActions{position:relative;inset:auto;margin-inline:16px}
+}

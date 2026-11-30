@@ -19,7 +19,8 @@ import {
 import { ApiError } from "@/lib/supabase";
 import { listOfferBoard, type OfferBoardItem } from "@/lib/offers";
 import ManualCandidateForm from "./manual-candidate-form";
-import CandidateInterviewProgress from "./candidate-interview-progress";
+import { CandidateFeedbackRound, useCandidateInterviewRounds } from "./candidate-interview-progress";
+import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
 import CandidateEditForm from "./candidate-edit-form";
 import PipelineCandidateProfile from "./pipeline-candidate-profile";
 import PipelineCandidateNotes from "./pipeline-candidate-notes";
@@ -30,16 +31,17 @@ const PAGE_SIZE = 25;
 const PIPELINE_STAGES = ["NEW", "SCREEN", "INTERVIEW", "HIRED", "REJECTED"] as const;
 const NEXT_STAGE: Record<string, "SCREEN" | "INTERVIEW" | undefined> = { NEW: "SCREEN", SCREEN: "INTERVIEW" };
 const PREVIOUS_STAGE: Record<string, "NEW" | "SCREEN" | undefined> = { SCREEN: "NEW", INTERVIEW: "SCREEN" };
+const candidateTabs = ["overview", "profile", "feedback", "notes", "activity"] as const;
 type TransitionStage = "NEW" | "SCREEN" | "INTERVIEW";
 type State = "loading" | "ready" | "empty" | "forbidden" | "error";
-type CandidateTab = "overview" | "profile" | "interview" | "notes" | "activity";
+type CandidateTab = (typeof candidateTabs)[number];
 type PipelineFilter = ApplicationStage | "OFFER";
 
 function message(error: unknown, en = false) {
   return error instanceof Error ? error.message : en ? "Could not load the data. Please try again." : "Chưa tải được dữ liệu. Bạn thử lại nhé.";
 }
 
-export default function ApplicationPipeline({ job, onSessionLost, canViewOffers = false, canManageApplications = false, onSelectionChange }: { job: Job; onSessionLost: () => void; canViewOffers?: boolean; canManageApplications?: boolean; onSelectionChange?: (application: Application | null) => void }) {
+export default function ApplicationPipeline({ job, viewerId, onSessionLost, canViewOffers = false, canManageApplications = false, onSelectionChange }: { job: Job; viewerId?: string; onSessionLost: () => void; canViewOffers?: boolean; canManageApplications?: boolean; onSelectionChange?: (application: Application | null) => void }) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const copy = en ? {
@@ -66,7 +68,7 @@ export default function ApplicationPipeline({ job, onSessionLost, canViewOffers 
   const [detailError, setDetailError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [candidateTab, setCandidateTab] = useState<CandidateTab>("overview");
-  const restoreCandidateView = useRef(readViewState<{ applicationId: string | null; tab: CandidateTab }>(`ats-v2:pipeline-view:${job.id}`, { applicationId: null, tab: "overview" }));
+  const restoreCandidateView = useRef(readViewState<{ applicationId: string | null; tab: CandidateTab | "interview" }>(`ats-v2:pipeline-view:${job.id}`, { applicationId: null, tab: "overview" }));
   const candidateViewRestored = useRef(false);
   const [editingCandidate, setEditingCandidate] = useState(false);
   const [savedCandidate, setSavedCandidate] = useState(false);
@@ -79,6 +81,17 @@ export default function ApplicationPipeline({ job, onSessionLost, canViewOffers 
   const detailTicket = useRef(0);
   const selectedId = useRef<string | null>(null);
   const detailScroll = useRef<HTMLDivElement>(null);
+  const [feedbackDialog, setFeedbackDialog] = useState<{ round: DialogInterview & { application_id: string }; readOnly: boolean }>();
+  const [feedbackRevision, setFeedbackRevision] = useState(0);
+  const candidateInterviews = useCandidateInterviewRounds({
+    applicationId: detail?.application.application_id ?? "",
+    jobId: job.id,
+    includeHistory: candidateTab === "feedback",
+    revision: feedbackRevision,
+    onSessionLost,
+  });
+  const openRoundFeedback = (round: DialogInterview & { application_id: string }, readOnly: boolean) =>
+    setFeedbackDialog({ round, readOnly });
 
   const load = useCallback(async (nextOffset = offset, nextQuery = query, nextStage = stageFilter) => {
     const ticket = ++listTicket.current;
@@ -149,6 +162,7 @@ export default function ApplicationPipeline({ job, onSessionLost, canViewOffers 
     setSelected(null);
     onSelectionChange?.(null);
     setDetail(null);
+    setFeedbackDialog(undefined);
     setEditingCandidate(false);
     setSavedCandidate(false);
     setDetailError("");
@@ -176,13 +190,14 @@ export default function ApplicationPipeline({ job, onSessionLost, canViewOffers 
   }, [items, offerItems, canViewOffers, query]);
   const visibleStages = stageFilter ? stages.filter(([stage]) => stage === stageFilter) : stages;
 
-  const openDetail = useCallback(async (application: Application, restoredTab?: CandidateTab) => {
+  const openDetail = useCallback(async (application: Application, restoredTab?: CandidateTab | "interview") => {
     const ticket = ++detailTicket.current;
     setSelected(application);
     onSelectionChange?.(application);
     selectedId.current = application.application_id;
     setDetail(null);
-    setCandidateTab(restoredTab || "overview");
+    setFeedbackDialog(undefined);
+    setCandidateTab(restoredTab === "interview" ? "feedback" : restoredTab && candidateTabs.includes(restoredTab) ? restoredTab : "overview");
     if (detailScroll.current) detailScroll.current.scrollTop = 0;
     setEditingCandidate(false);
     setSavedCandidate(false);
@@ -395,18 +410,30 @@ export default function ApplicationPipeline({ job, onSessionLost, canViewOffers 
     </div>
     </div>
     {!selected && <aside className={`${styles.side} ${styles.placeholder}`} aria-label={copy.overview}><div className={styles.sideInner}><h2>{copy.overview}</h2><p>{copy.selectCandidate}</p></div></aside>}
-    {selected && <aside className={styles.side} aria-label="Chi tiết ứng viên">
+    {selected && <aside className={`${styles.side} ${styles.snapshot}`} aria-label={en ? "Candidate snapshot" : "Chi tiết ứng viên"}>
       <div className={styles.sideInner} ref={detailScroll}>
       <div className={styles.detailSticky}>
       <div className={styles.profileHead}>
-        <div><h2>{selected.candidate_name}</h2><p>{job.title}</p></div>
+        <div><h2>{selected.candidate_name}</h2><p>{job.title} · {copy.stageLabel(selected.stage)}</p></div>
         <div className={styles.profileActions}>
-          {canManageApplications && detail && !editingCandidate && <button type="button" className={styles.actionSecondary} onClick={() => { openCandidateTab("profile"); setEditingCandidate(true); setSavedCandidate(false); }}>{en ? "Edit Candidate" : "Sửa ứng viên"}</button>}
+          {detail && <details className={styles.snapshotMenu}>
+            <summary aria-label={en ? "Candidate actions" : "Thao tác ứng viên"}>⋯</summary>
+            <div>
+              {canManageApplications && !editingCandidate && <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openCandidateTab("profile"); setEditingCandidate(true); setSavedCandidate(false); }}>{en ? "Edit Candidate" : "Sửa ứng viên"}</button>}
+              <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openCandidateTab("activity"); }}>{copy.activityTab}</button>
+            </div>
+          </details>}
           <button type="button" className={styles.close} aria-label={copy.close} onClick={() => { detailTicket.current += 1; selectedId.current = null; setSelected(null); onSelectionChange?.(null); }}>×</button>
         </div>
       </div>
+      {detail && candidateInterviews.latest && <CandidateFeedbackRound featured round={candidateInterviews.latest}
+        reviews={candidateInterviews.feedback[candidateInterviews.latest.id]} viewerId={viewerId} en={en} onOpen={openRoundFeedback}/>}
+      {detail && candidateInterviews.failed && candidateTab !== "feedback" && <p className={styles.profileMuted}>
+        {en ? "Could not load interview feedback." : "Chưa tải được feedback phỏng vấn."}
+        <button type="button" className={styles.feedbackLink} onClick={() => setFeedbackRevision((value) => value + 1)}>{copy.retry}</button>
+      </p>}
       <nav className={styles.profileTabs} aria-label={copy.tabs}>
-        {([ ["overview", copy.overviewTab], ["profile", copy.profile], ["interview", copy.interviewProgressTab], ["notes", copy.notes], ["activity", copy.activityTab] ] as const).map(([tab, label]) =>
+        {([ ["overview", copy.overviewTab], ["profile", copy.profile], ["feedback", "Feedback"], ["notes", copy.notes] ] as const).map(([tab, label]) =>
           <button key={tab} type="button" className={candidateTab === tab ? styles.active : undefined}
             aria-current={candidateTab === tab ? "page" : undefined} onClick={() => openCandidateTab(tab)}>{label}</button>)}
       </nav>
@@ -414,21 +441,33 @@ export default function ApplicationPipeline({ job, onSessionLost, canViewOffers 
       {detailLoading && <p role="status">{en ? "Loading details…" : "Đang tải chi tiết…"}</p>}
       {detailError && <div className={`${styles.notice} ${styles.error}`} role="alert">{detailError}<button className={styles.retry} onClick={() => void openDetail(selected)}>{copy.retry}</button></div>}
       {savedCandidate && <p role="status">{en ? "Candidate profile saved." : "Đã lưu hồ sơ ứng viên."}</p>}
-      {detail && candidateTab === "interview" && <div className={styles.profileCard}>
-        <CandidateInterviewProgress applicationId={detail.application.application_id} />
-      </div>}
-      {detail && (candidateTab === "overview" || candidateTab === "profile") && (
-        candidateTab === "profile" && canManageApplications && editingCandidate ? <CandidateEditForm
+      {detail && candidateTab === "feedback" && <section className={styles.profileCard} aria-label={en ? "Interview rounds" : "Các vòng phỏng vấn"}>
+        <h3>{en ? "Interview rounds" : "Các vòng phỏng vấn"}</h3>
+        {candidateInterviews.failed ? <p>{en ? "Could not load interview rounds." : "Chưa tải được các vòng phỏng vấn."}
+          <button type="button" className={styles.feedbackLink} onClick={() => setFeedbackRevision((value) => value + 1)}>{copy.retry}</button>
+        </p> : !candidateInterviews.rounds ? <p role="status">{en ? "Loading interview rounds…" : "Đang tải các vòng phỏng vấn…"}</p>
+          : !candidateInterviews.rounds.length ? <p>{en ? "No interviews scheduled or completed yet." : "Chưa có buổi phỏng vấn được lên lịch hoặc hoàn tất."}</p>
+            : candidateInterviews.rounds.map((round) => <CandidateFeedbackRound key={round.id} round={round} en={en} viewerId={viewerId}
+              reviews={candidateInterviews.feedback[round.id]} onOpen={openRoundFeedback}/>)}
+      </section>}
+      {detail && candidateTab === "profile" && (
+        canManageApplications && editingCandidate ? <CandidateEditForm
           key={detail.application.application_id} candidateId={detail.application.candidate_id} applicationId={detail.application.application_id}
           jobId={job.id} en={en} onSessionLost={onSessionLost} onClose={() => setEditingCandidate(false)}
           onSave={(name) => candidateSaved(detail.application, name)} />
-          : <PipelineCandidateProfile key={detail.application.candidate_id} view={candidateTab}
+          : <PipelineCandidateProfile key={detail.application.candidate_id}
             candidateId={canManageApplications ? detail.application.candidate_id : undefined} en={en} onSessionLost={onSessionLost} />
       )}
-      {detail && candidateTab === "overview" && detail.matching_context != null && <details><summary>{copy.matchingContext}</summary><pre>{JSON.stringify(detail.matching_context, null, 2)}</pre></details>}
+      {detail && candidateTab === "overview" && <section className={styles.profileCard}>
+        <h3>{en ? "AI CV–JD match" : "AI đánh giá CV–JD"}</h3>
+        <p>{en ? "No assessment yet." : "Chưa có đánh giá."}</p>
+      </section>}
       {detail && candidateTab === "notes" && <PipelineCandidateNotes key={detail.application.application_id} jobId={job.id} applicationId={detail.application.application_id} en={en} onSessionLost={onSessionLost} canWriteShared={canManageApplications} />}
       {detail && candidateTab === "activity" && <section className={styles.profileCard}>
         <h3>{copy.history}</h3>
+        {detail.matching_context != null && <details><summary>{en ? "Matching review history" : "Lịch sử duyệt đối chiếu"}</summary>
+          <pre>{JSON.stringify(detail.matching_context, null, 2)}</pre>
+        </details>}
         {detail.events.length ? <ol className={styles.timeline}>{detail.events.map((event) => <li key={event.event_id}>
           <strong>{event.event_type}</strong>
           <span>{event.from_stage ? copy.stageLabel(event.from_stage) : "—"} → {event.to_stage ? copy.stageLabel(event.to_stage) : "—"}</span>
@@ -442,5 +481,9 @@ export default function ApplicationPipeline({ job, onSessionLost, canViewOffers 
         {nextStage && <button className={styles.actionPrimary} aria-label={transitionRequestTarget === nextStage ? `${copy.retryMove} ${copy.stageLabel(nextStage)}` : copy.next(copy.stageLabel(nextStage))} disabled={!eligible || transitionBusy} title={disabledReason || copy.next(copy.stageLabel(nextStage))} onClick={() => selected && void moveApplication(selected, nextStage as TransitionStage)}>{transitionBusy ? copy.processing : transitionRequestTarget === nextStage ? `${copy.retryMove} ${copy.stageLabel(nextStage)}` : copy.next(copy.stageLabel(nextStage))}</button>}
       </div>}
     </aside>}
+    {feedbackDialog && feedbackDialog.round.application_id === detail?.application.application_id && viewerId &&
+      <HomeWorkDialog key={feedbackDialog.round.id} interview={feedbackDialog.round}
+        readOnly={feedbackDialog.readOnly} userId={viewerId} en={en} onAccessLost={onSessionLost}
+        onClose={() => setFeedbackDialog(undefined)} onChanged={() => setFeedbackRevision((value) => value + 1)}/>}
   </section>;
 }

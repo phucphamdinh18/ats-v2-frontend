@@ -181,8 +181,11 @@ export default function BoschHomeDashboard({
       : today;
   const ownFeedback = interviews.filter(
     (i) =>
-      i.status === "COMPLETED" && i.is_participant && !i.feedback_submitted,
+      i.status === "COMPLETED" && i.is_participant && !i.feedback_submitted && i.feedback_count === 0,
   );
+  const submittedFeedback = interviews.filter((i) =>
+    i.status === "COMPLETED" && i.feedback_count > 0 && (i.is_participant || i.can_manage || i.can_decide),
+  ).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at));
   const allTasks = useMemo(
     () =>
       buildHomeTasks({
@@ -843,6 +846,23 @@ export default function BoschHomeDashboard({
               <CalendarClock size={17} />
               {tr("Xem lịch theo Job", "View Job interviews")}
             </button>
+            {submittedFeedback.length > 0 && <details className={styles.submittedFeedback}>
+              <summary>{tr("Feedback đã gửi", "Submitted feedback")} ({submittedFeedback.length})</summary>
+              <ul aria-label={tr("Các buổi đã có feedback", "Interviews with feedback")}>
+                {submittedFeedback.map((i) => <li key={i.id}>
+                  <div><strong>{i.candidate_name}</strong><small>{i.job_title} · {i.round_number
+                    ? tr(`Vòng ${i.round_number}`, `Round ${i.round_number}`) + " · " : ""}{due(i.starts_at)}</small></div>
+                  <div>
+                    <button className={styles.outlineAction} type="button" onClick={() => setChosen({ interview: i, readOnly: true })}>
+                      {tr("Xem feedback", "View feedback")}
+                    </button>
+                    {i.is_participant && !i.feedback_submitted && <button className={styles.textAction} type="button" onClick={() => setChosen({ interview: i })}>
+                      {tr("Thêm feedback của tôi", "Add my feedback")}
+                    </button>}
+                  </div>
+                </li>)}
+              </ul>
+            </details>}
           </section>
         )}
       </div>

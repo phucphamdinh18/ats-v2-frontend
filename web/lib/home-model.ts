@@ -115,8 +115,8 @@ export function buildHomeTasks(input: {
     }
   if (p !== "APPROVER")
     for (const i of interviews) {
-      if (i.status !== "COMPLETED") continue;
-      if (i.is_participant && !i.feedback_submitted)
+      if (i.status !== "COMPLETED" || i.feedback_count > 0 || i.feedback_submitted) continue;
+      if (i.is_participant)
         result.push({
           id: `feedback-${i.id}`,
           group: "feedback",
