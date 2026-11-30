@@ -8,17 +8,11 @@ import TextAlign from "@tiptap/extension-text-align";
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Italic, Link2, List, ListOrdered, Star, Table2 } from "lucide-react";
 import type { InterviewFeedback } from "@/lib/interviews";
 import { encodeFeedbackSummary, FEEDBACK_SUMMARY_LIMIT, feedbackLink } from "./feedback-summary";
+import { feedbackRatings, feedbackRecommendations } from "./interview-feedback-labels";
 import styles from "./interview-feedback.module.css";
 
 type Recommendation = InterviewFeedback["recommendation"];
 type Menu = "align" | "table" | null;
-const ratings = [1, 2, 3, 4, 5];
-const recommendations: { value: Recommendation; en: string; vi: string }[] = [
-  { value: "STRONG_YES", en: "Strong yes", vi: "Rất phù hợp" },
-  { value: "YES", en: "Yes", vi: "Phù hợp" },
-  { value: "NO", en: "No", vi: "Không phù hợp" },
-  { value: "STRONG_NO", en: "Strong no", vi: "Rất không phù hợp" },
-];
 const alignmentOptions = [
   { value: "left", en: "Align left", vi: "Căn trái", icon: AlignLeft },
   { value: "center", en: "Center", vi: "Căn giữa", icon: AlignCenter },
@@ -185,7 +179,7 @@ export default function InterviewFeedbackFields({
       <fieldset className={styles.rating} disabled={disabled}>
         <legend className={styles.fieldLabel}>{en ? "Score" : "Điểm"}</legend>
         <div className={styles.ratingValues}>
-          <div className={styles.stars}>{ratings.map((value) => <label className={styles.star} key={value} data-filled={value <= score}>
+          <div className={styles.stars}>{feedbackRatings.map((value) => <label className={styles.star} key={value} data-filled={value <= score}>
             <input type="radio" name={starGroup} checked={score === value} value={value}
               aria-label={en ? `${value}/5 stars` : `${value}/5 sao`} onChange={() => onScore(value)}/>
             <Star size={29} strokeWidth={1.4} aria-hidden="true"/>
@@ -196,7 +190,7 @@ export default function InterviewFeedbackFields({
       <label className={styles.recommendation}>{en ? "Recommendation" : "Đề xuất"}
         <select value={recommendation} disabled={disabled}
           onChange={(event) => onRecommendation(event.target.value as Recommendation)}>
-          {recommendations.map((item) => <option key={item.value} value={item.value}>{en ? item.en : item.vi}</option>)}
+          {Object.entries(feedbackRecommendations).map(([value, label]) => <option key={value} value={value}>{label[en ? "en" : "vi"]}</option>)}
         </select>
       </label>
     </div>

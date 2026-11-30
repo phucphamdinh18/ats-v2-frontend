@@ -123,18 +123,22 @@
 .card, .details { min-width: 0; border: 1px solid var(--report-border); border-radius: 8px; background: #fff; padding: 16px 18px; }
 .card h3, .details h3 { margin: 0; font-size: clamp(17px, 1.65vw, 22px); line-height: 1.25; }
 .detailHeader .iconButton { width: 30px; height: 30px; border-color: transparent; }
-.writeFeedback {
+.feedbackActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.writeFeedback, .viewFeedback {
   padding: 8px 12px;
-  margin-top: 12px;
-  border: 1px solid #e20015;
+  border: 1px solid;
   border-radius: 5px;
-  background: #e20015;
-  color: #fff;
   font-weight: 700;
 }
+.writeFeedback {
+  border-color: #e20015;
+  background: #e20015;
+  color: #fff;
+}
+.viewFeedback { border-color: #9bb7d1; background: #fff; color: var(--report-blue); }
+.viewFeedback:hover:not(:disabled) { background: #eaf3fb; }
 .writeFeedback:hover:not(:disabled) { background: #bf0012; }
-.writeFeedback:disabled { opacity: .55; cursor: default; }
-.writeFeedback:focus-visible { outline: 2px solid #0756a7; outline-offset: 2px; }
+.feedbackActions button:disabled { opacity: .55; cursor: default; }
 .success { margin: 0 0 12px; padding: 9px 12px; border-radius: 5px; background: #edf8ef; color: #216535; }
 .detailCandidate { margin-top: 18px; align-items: baseline; flex-wrap: wrap; }
 .detailCandidate h4 { margin: 0; overflow-wrap: anywhere; font-size: 19px; }

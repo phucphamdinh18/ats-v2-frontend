@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/react";
 import BoschJobInterviewReport from "../components/bosch-job-interview-report";
 import FeedbackSummary, { encodeFeedbackSummary } from "../components/feedback-summary";
+import HomeWorkDialog, { type DialogInterview } from "../components/home-work-dialog";
 import type { InterviewReportBucket, JobInterviewFeedbackReport } from "../lib/interviews";
 
 const { fetchReport, invoke } = vi.hoisted(() => ({ fetchReport: vi.fn(), invoke: vi.fn() }));
@@ -142,6 +143,71 @@ it.each(["ta-1", "unassigned"])("keeps review read-only for viewer %s on the sel
   const panel = within(await screen.findByRole("complementary", { name: "Chi tiết feedback" }));
   expect(panel.getByText("Good debugging skills.")).toBeTruthy();
   expect(panel.queryByRole("button", { name: "Viết feedback" })).toBeNull();
+});
+
+it("opens the Job feedback dialog in read-only mode even when the viewer can write separately", async () => {
+  fetchReport.mockResolvedValue(report);
+  render(<BoschJobInterviewReport jobId="job-1" jobTitle="Embedded Engineer" viewerId="ta-2" view="feedback" onAccessLost={vi.fn()}/>);
+  const table = await screen.findByRole("table");
+  fireEvent.click(within(table).getByRole("button", { name: /Phạm Gia Hân/ }));
+  const panel = within(screen.getByRole("complementary", { name: "Chi tiết feedback" }));
+  expect(panel.getByRole("button", { name: "Viết feedback" })).toBeTruthy();
+  const view = panel.getByRole("button", { name: "Xem feedback" });
+  view.focus();
+  fireEvent.click(view);
+  const dialog = within(screen.getByRole("dialog", { name: "Feedback phỏng vấn" }));
+  expect(dialog.getByRole("heading", { name: "Phạm Gia Hân" })).toBeTruthy();
+  expect(dialog.getByText("Chưa có feedback cho buổi phỏng vấn này.")).toBeTruthy();
+  expect(dialog.queryByRole("radio")).toBeNull();
+  expect(dialog.queryByRole("button", { name: "Gửi feedback" })).toBeNull();
+  expect(invoke).not.toHaveBeenCalled();
+  fireEvent.keyDown(dialog.getByRole("button", { name: "Đóng chi tiết" }), { key: "Escape" });
+  expect(document.activeElement).toBe(view);
+});
+
+it("shows each submitted review with its reviewer, independent recommendation and original summary formatting", async () => {
+  const appointment: DialogInterview = {
+    id: report.interviews[0].id, candidate_name: "Nguyễn Minh Đức", job_title: "Embedded Engineer",
+    starts_at: "2026-11-27T03:00:00Z", interview_type: "INTERVIEW", status: "COMPLETED",
+    is_participant: true, feedback_submitted: false,
+    participants: [
+      { id: "ta-1", display_name: "Linh Trần", role: "INTERVIEWER" },
+      { id: "ta-2", display_name: "An Nguyễn", role: "COORDINATOR" },
+    ],
+  };
+  invoke.mockResolvedValue({ data: { feedback: [
+    {
+      ...report.feedback[0], interviewer_name: undefined, score: 3, recommendation: "YES",
+      summary: encodeFeedbackSummary("Summary", '<p style="text-align:center"><strong>Detailed notes</strong></p><ul><li>Debugging</li></ul><table><tbody><tr><th>Area</th><td>Technical</td></tr></tbody></table><p><a href="https://example.com/notes">Notes</a></p>'),
+    },
+    {
+      ...report.feedback[0], id: "feedback-2", interviewer_id: "ta-2", interviewer_name: undefined, score: 5,
+      recommendation: "NO", summary: "Legacy notes\nSecond line",
+    },
+  ] } });
+  render(<HomeWorkDialog interview={appointment} readOnly userId="ta-3" en
+    onClose={vi.fn()} onChanged={vi.fn()} onAccessLost={vi.fn()}/>);
+  const dialog = within(screen.getByRole("dialog", { name: "Interview feedback" }));
+  expect(dialog.getByRole("heading", { name: appointment.candidate_name })).toBeTruthy();
+  expect(dialog.getByText(appointment.job_title!)).toBeTruthy();
+  expect(dialog.getByText(/10:00 · GMT\+7/)).toBeTruthy();
+  expect(dialog.getByText("An Nguyễn · Coordinator")).toBeTruthy();
+  const [first, second] = await dialog.findAllByRole("article");
+  expect(within(first).getByRole("heading", { name: "Linh Trần" })).toBeTruthy();
+  expect(within(first).getByText("3/5")).toBeTruthy();
+  expect(first.querySelectorAll('svg[data-filled="true"]')).toHaveLength(3);
+  expect(within(first).getByText("Yes")).toBeTruthy();
+  expect(within(first).getByText("Detailed notes").closest("p")?.style.textAlign).toBe("center");
+  expect(within(first).getByRole("listitem").textContent).toBe("Debugging");
+  expect(within(first).getByRole("table")).toBeTruthy();
+  expect(within(first).getByRole("link", { name: "Notes" }).getAttribute("href")).toBe("https://example.com/notes");
+  expect(within(second).getByRole("heading", { name: "An Nguyễn" })).toBeTruthy();
+  expect(within(second).getByText("5/5")).toBeTruthy();
+  expect(within(second).getByText("No")).toBeTruthy();
+  expect(within(second).getByText(/Legacy notes/).textContent).toBe("Legacy notes\nSecond line");
+  expect(dialog.queryByRole("textbox")).toBeNull();
+  expect(dialog.queryByRole("button", { name: "Submit feedback" })).toBeNull();
+  expect(invoke.mock.calls.map(([, request]) => request.body.action)).toEqual(["feedback_list"]);
 });
 
 it("uses candidate counts in the funnel, outcomes and comparison rather than round totals", async () => {

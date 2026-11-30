@@ -14,6 +14,7 @@ import {
 import { useLanguage } from "./language";
 import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
 import FeedbackSummary from "./feedback-summary";
+import { feedbackRecommendations } from "./interview-feedback-labels";
 import styles from "./bosch-v2-interview-report.module.css";
 
 type Locale = "vi" | "en";
@@ -39,13 +40,6 @@ const funnel = [
   { metric: "interview_count", en: "Candidates interviewed", vi: "Ứng viên đã phỏng vấn" },
   { metric: "offer_count", en: "With offer proposals", vi: "Có đề xuất offer" },
 ] as const;
-
-const recommendation = {
-  STRONG_YES: { en: "Strong yes", vi: "Rất phù hợp" },
-  YES: { en: "Yes", vi: "Phù hợp" },
-  NO: { en: "No", vi: "Không phù hợp" },
-  STRONG_NO: { en: "Strong no", vi: "Rất không phù hợp" },
-};
 
 function periodLabel(start: string, period: InterviewReportPeriod, locale: Locale, long: boolean) {
   const startDate = new Date(start + "T00:00:00Z");
@@ -79,10 +73,10 @@ function OutcomeBadge({ outcome, locale }: { outcome: InterviewOutcome; locale: 
 }
 
 function FeedbackDetails({
-  interview, feedback, locale, onClose, onWrite, refreshing,
+  interview, feedback, locale, onClose, onView, onWrite, refreshing,
 }: {
   interview: InterviewReportAppointment; feedback: Feedback[]; locale: Locale; onClose: () => void;
-  onWrite?: () => void; refreshing: boolean;
+  onView: () => void; onWrite?: () => void; refreshing: boolean;
 }) {
   const en = locale === "en";
   return <aside className={styles.details} aria-label={en ? "Feedback details" : "Chi tiết feedback"}>
@@ -94,15 +88,20 @@ function FeedbackDetails({
       <div><h4>{interview.candidate_name}</h4><p>{roundLabel(interview, locale)}</p></div>
       <OutcomeBadge outcome={interview.outcome} locale={locale}/>
     </div>
-    {onWrite && <button type="button" className={styles.writeFeedback} onClick={onWrite} disabled={refreshing}>
-      {en ? "Write feedback" : "Viết feedback"}
-    </button>}
+    <div className={styles.feedbackActions}>
+      <button type="button" className={styles.viewFeedback} onClick={onView} disabled={refreshing}>
+        {en ? "View feedback" : "Xem feedback"}
+      </button>
+      {onWrite && <button type="button" className={styles.writeFeedback} onClick={onWrite} disabled={refreshing}>
+        {en ? "Write feedback" : "Viết feedback"}
+      </button>}
+    </div>
     {feedback.length === 0 && <p className={styles.empty}>{en ? "No feedback has been submitted for this interview." : "Chưa có feedback cho buổi phỏng vấn này."}</p>}
     {feedback.map((row) => <article className={styles.review} key={row.id}>
       <dl>
         <div><dt>{en ? "Reviewer" : "Người đánh giá"}</dt><dd>{row.interviewer_name}</dd></div>
         <div><dt>{en ? "Score" : "Điểm"}</dt><dd>{row.score}/5</dd></div>
-        <div><dt>{en ? "Recommendation" : "Đề xuất"}</dt><dd>{recommendation[row.recommendation][locale]}</dd></div>
+        <div><dt>{en ? "Recommendation" : "Đề xuất"}</dt><dd>{feedbackRecommendations[row.recommendation][locale]}</dd></div>
       </dl>
       {row.summary && <div className={styles.reviewText}>
         <h5>{en ? "Summary" : "Nhận xét"}</h5><FeedbackSummary value={row.summary}/>
@@ -129,7 +128,7 @@ function FeedbackView({ report, selected, locale, jobTitle, viewerId, refreshing
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState<InterviewOutcome | "">("");
   const [selectedId, setSelectedId] = useState<string | null>();
-  const [dialogInterview, setDialogInterview] = useState<DialogInterview>();
+  const [dialogSelection, setDialogSelection] = useState<{ interview: DialogInterview; reviews?: Feedback[] }>();
   const feedbackByInterview = new Map<string, Feedback[]>();
   for (const feedback of report.feedback) {
     const rows = feedbackByInterview.get(feedback.interview_id) ?? [];
@@ -148,17 +147,20 @@ function FeedbackView({ report, selected, locale, jobTitle, viewerId, refreshing
     && !activeFeedback.some((row) => row.interviewer_id === viewerId);
   const date = new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 
-  function openFeedback(interview: InterviewReportAppointment) {
-    setDialogInterview({
-      id: interview.id,
-      candidate_name: interview.candidate_name,
-      job_title: jobTitle,
-      interview_type: interview.interview_type,
-      starts_at: interview.starts_at,
-      status: "COMPLETED",
-      is_participant: true,
-      feedback_submitted: false,
-      participants: interview.interviewers.map(({ id, name }) => ({ id, display_name: name })),
+  function openFeedback(interview: InterviewReportAppointment, reviews?: Feedback[]) {
+    setDialogSelection({
+      interview: {
+        id: interview.id,
+        candidate_name: interview.candidate_name,
+        job_title: jobTitle ?? reviews?.[0]?.job_title,
+        interview_type: interview.interview_type,
+        starts_at: interview.starts_at,
+        status: "COMPLETED",
+        is_participant: interview.interviewers.some(({ id }) => id === viewerId),
+        feedback_submitted: false,
+        participants: interview.interviewers.map(({ id, name }) => ({ id, display_name: name })),
+      },
+      reviews,
     });
   }
 
@@ -206,10 +208,12 @@ function FeedbackView({ report, selected, locale, jobTitle, viewerId, refreshing
         </table>
       </div>
       {active && <FeedbackDetails interview={active} feedback={activeFeedback} locale={locale}
-        onClose={() => setSelectedId(null)} onWrite={canWrite ? () => openFeedback(active) : undefined} refreshing={refreshing}/>}
+        onClose={() => setSelectedId(null)} onView={() => openFeedback(active, activeFeedback)}
+        onWrite={canWrite ? () => openFeedback(active) : undefined} refreshing={refreshing}/>}
     </div>
-    {dialogInterview && viewerId && <HomeWorkDialog interview={dialogInterview} userId={viewerId} en={en}
-      onClose={() => setDialogInterview(undefined)} onChanged={onSubmitted} onAccessLost={onAccessLost}/>}
+    {dialogSelection && <HomeWorkDialog interview={dialogSelection.interview} userId={viewerId ?? ""} en={en}
+      readOnly={dialogSelection.reviews !== undefined} reportedFeedback={dialogSelection.reviews}
+      onClose={() => setDialogSelection(undefined)} onChanged={onSubmitted} onAccessLost={onAccessLost}/>}
   </>;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { X, UserRound, CalendarClock, Video, MapPin } from "lucide-react";
+import { createPortal } from "react-dom";
+import { X, UserRound, CalendarClock, BriefcaseBusiness, Video, MapPin } from "lucide-react";
 import { ApiError, getClient } from "@/lib/supabase";
 import {
   taskCall,
@@ -12,7 +13,9 @@ import {
 type TaskOwner = { user_id: string; display_name: string; role: string };
 import type { InterviewFeedback, InterviewWorklistItem } from "@/lib/interviews";
 import InterviewFeedbackFields from "./interview-feedback-fields";
-import FeedbackSummary, { FEEDBACK_SUMMARY_LIMIT } from "./feedback-summary";
+import { FEEDBACK_SUMMARY_LIMIT } from "./feedback-summary";
+import { interviewTeamRole } from "./interview-feedback-labels";
+import InterviewFeedbackReviews, { type FeedbackReviewer, type SubmittedInterviewFeedback } from "./interview-feedback-reviews";
 import styles from "./bosch-home-dashboard.module.css";
 import feedbackStyles from "./interview-feedback.module.css";
 export type DialogInterview = Pick<InterviewWorklistItem,
@@ -21,11 +24,13 @@ export type DialogInterview = Pick<InterviewWorklistItem,
   job_title?: string;
   location?: string | null;
   meeting_url?: string | null;
-  participants: { id: string; display_name: string; role?: string }[];
+  participants: FeedbackReviewer[];
 };
 type Props = {
   taskId?: string;
   interview?: DialogInterview;
+  readOnly?: boolean;
+  reportedFeedback?: SubmittedInterviewFeedback[];
   userId: string;
   roles?: string[];
   en: boolean;
@@ -36,6 +41,8 @@ type Props = {
 export default function HomeWorkDialog({
   taskId,
   interview,
+  readOnly = false,
+  reportedFeedback,
   userId,
   roles = [],
   en,
@@ -47,16 +54,9 @@ export default function HomeWorkDialog({
     [members, setMembers] = useState<TaskOwner[]>([]),
     [owner, setOwner] = useState("");
   const [error, setError] = useState(""),
-    [loading, setLoading] = useState(false),
+    [loading, setLoading] = useState(!reportedFeedback),
     [saving, setSaving] = useState(false),
-    [feedback, setFeedback] = useState<
-      {
-        interviewer_id: string;
-        score: number;
-        recommendation: string;
-        summary: string | null;
-      }[]
-    >([]);
+    [feedback, setFeedback] = useState<SubmittedInterviewFeedback[]>([]);
   const [score, setScore] = useState(3),
     [recommendation, setRecommendation] = useState<InterviewFeedback["recommendation"]>("YES"),
     [summary, setSummary] = useState("");
@@ -75,6 +75,7 @@ export default function HomeWorkDialog({
     };
   }, []);
   useEffect(() => {
+    if (reportedFeedback) return;
     let mounted = true;
     setLoading(true);
     setError("");
@@ -122,7 +123,7 @@ export default function HomeWorkDialog({
     return () => {
       mounted = false;
     };
-  }, [taskId, interview, en, onAccessLost]);
+  }, [taskId, interview, reportedFeedback, en, onAccessLost]);
   async function mutate(body: Record<string, unknown>, task: boolean) {
     if (saving) return;
     const command = pending.current || {
@@ -167,11 +168,14 @@ export default function HomeWorkDialog({
     (roles.includes("ADMIN") ||
       detail.task.created_by === userId ||
       roles.includes("TA_RECRUITER"));
+  const reviews = reportedFeedback ?? feedback;
   const mine =
+    !readOnly &&
     interview?.is_participant &&
     !interview.feedback_submitted &&
-    !feedback.some((row) => row.interviewer_id === userId) &&
+    !reviews.some((row) => row.interviewer_id === userId) &&
     interview.status === "COMPLETED";
+  const showReview = interview && (readOnly || interview.status === "COMPLETED");
   const url = safeMeetingUrl(interview?.meeting_url || null);
   function trap(e: React.KeyboardEvent) {
     if (e.key === "Escape" && !saving) onClose();
@@ -190,25 +194,26 @@ export default function HomeWorkDialog({
       first.focus();
     }
   }
-  return (
+  const modal = (
     <div className={styles.backdrop}>
       <div
         ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="home-work-heading"
-        className={mine ? `${styles.dialog} ${feedbackStyles.dialog}` : styles.dialog}
+        className={interview ? `${styles.dialog} ${feedbackStyles.dialog} ${!mine && showReview ? feedbackStyles.readDialog : ""}` : styles.dialog}
         onKeyDown={trap}
       >
         <header className={styles.dialogHead}>
-          <h2 id="home-work-heading" className={mine ? feedbackStyles.title : undefined}>
+          <h2 id="home-work-heading" className={interview ? feedbackStyles.title : undefined}>
             {mine
               ? en ? "Submit interview feedback" : "Gửi feedback phỏng vấn"
               : taskId
               ? en
                 ? "Assigned task"
                 : "Công việc được giao"
-              : interview?.candidate_name}
+              : showReview ? en ? "Interview feedback" : "Feedback phỏng vấn"
+              : en ? "Interview details" : "Chi tiết phỏng vấn"}
           </h2>
           <button
             ref={closeButton}
@@ -326,24 +331,34 @@ export default function HomeWorkDialog({
         )}
         {interview && (
           <>
-            {mine && <h3 className={feedbackStyles.candidate}>{interview.candidate_name}</h3>}
-            {interview.job_title && <p>{interview.job_title}</p>}
-            <p>
-              <CalendarClock size={16} />
-              {interviewKind(interview.interview_type, en)} ·{" "}
-              {new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
-                timeZone: HOME_TIME_ZONE,
-                dateStyle: "medium",
-                timeStyle: "short",
-              }).format(new Date(interview.starts_at))}{" "}
-              · GMT+7
-            </p>
-            {interview.location !== undefined && <p>
-              <MapPin size={16} />
-              {interview.location ||
-                (en ? "Location not specified" : "Chưa có địa điểm")}
-            </p>}
-            {url && (
+            <div className={feedbackStyles.interviewContext}>
+              <h3 className={feedbackStyles.candidate}>{interview.candidate_name}</h3>
+              <div className={feedbackStyles.interviewMeta}>
+                {interview.job_title && <span><BriefcaseBusiness size={17} aria-hidden="true"/>{interview.job_title}</span>}
+                <span>
+                  <CalendarClock size={17} aria-hidden="true"/>
+                  {interviewKind(interview.interview_type, en)} ·{" "}
+                  <time dateTime={interview.starts_at}>{new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
+                    timeZone: HOME_TIME_ZONE,
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }).format(new Date(interview.starts_at))} · GMT+7</time>
+                </span>
+              </div>
+              {interview.location !== undefined && <div className={feedbackStyles.interviewMeta}>
+                <span><MapPin size={17} aria-hidden="true"/>
+                  {interview.location || (en ? "Location not specified" : "Chưa có địa điểm")}
+                </span>
+              </div>}
+              {interview.participants.length > 0 && <div className={feedbackStyles.interviewTeam}>
+                <strong>{en ? "Interview team" : "Nhóm phỏng vấn"}</strong>
+                <ul>{interview.participants.map((person) => {
+                  const role = interviewTeamRole(person.role, en);
+                  return <li key={person.id}>{person.display_name}{role && ` · ${role}`}</li>;
+                })}</ul>
+              </div>}
+            </div>
+            {url && !readOnly && (
               <a
                 className={styles.outlineAction}
                 href={url}
@@ -354,24 +369,8 @@ export default function HomeWorkDialog({
                 {en ? "Join meeting" : "Mở cuộc họp"}
               </a>
             )}
-            {interview.participants.length > 0 && <p className={feedbackStyles.team}>
-              <strong>{en ? "Interview team" : "Nhóm phỏng vấn"}</strong>
-              <span>{interview.participants.map((person) => person.role ? `${person.display_name} (${person.role})` : person.display_name).join(", ")}</span>
-            </p>}
-            {!!feedback.length && (
-              <>
-                <h3>Feedback</h3>
-                {feedback.map((f, i) => (
-                  <div key={`${f.interviewer_id}-${i}`}>
-                    <p>{interview.participants.find(
-                      (p) => p.id === f.interviewer_id,
-                    )?.display_name || "—"}{" "}
-                    · {f.score}/5 · {f.recommendation}</p>
-                    {f.summary && <FeedbackSummary value={f.summary}/>}
-                  </div>
-                ))}
-              </>
-            )}
+            {!loading && !error && (reviews.length > 0 || (showReview && !mine)) &&
+              <InterviewFeedbackReviews reviews={reviews} participants={interview.participants} en={en}/>}
             {mine && (
               <form
                 className={feedbackStyles.form}
@@ -404,13 +403,6 @@ export default function HomeWorkDialog({
                 </div>
               </form>
             )}
-            {!mine && (
-              <p>
-                {en
-                  ? "Feedback can be submitted by an assigned participant after the interview is marked complete."
-                  : "Người tham gia được phân công có thể gửi feedback khi buổi phỏng vấn được đánh dấu hoàn tất."}
-              </p>
-            )}
           </>
         )}
         {pending.current && !saving && (
@@ -425,4 +417,5 @@ export default function HomeWorkDialog({
       </div>
     </div>
   );
+  return interview && typeof document !== "undefined" ? createPortal(modal, document.body) : modal;
 }

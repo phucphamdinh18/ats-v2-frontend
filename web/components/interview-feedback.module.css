@@ -4,7 +4,38 @@ div.dialog {
 }
 .dialog .title { margin: 0; font-size: clamp(21px, 2.8vw, 28px); }
 .dialog .candidate { margin: 0 0 8px; font-size: clamp(18px, 2.3vw, 24px); }
-.dialog .team { flex-wrap: wrap; align-items: baseline; }
+div.readDialog { width: min(100%, 840px); padding: clamp(20px, 3vw, 32px); }
+.readDialog .candidate { font-size: clamp(21px, 2.6vw, 28px); }
+.interviewContext { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.interviewMeta, .interviewTeam, .interviewTeam ul { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.interviewMeta { color: #465975; }
+.interviewMeta > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.interviewMeta svg { flex: none; }
+.interviewTeam ul { gap: 6px 0; padding: 0; margin: 0; list-style: none; color: #465975; }
+.interviewTeam li + li { padding-left: 12px; margin-left: 12px; border-left: 1px solid #cbd7e5; }
+.reviews { display: grid; gap: 14px; margin-top: 22px; padding-top: 20px; border-top: 1px solid #cbd7e5; }
+.dialog .reviews > h3 { margin: 0; font-size: clamp(19px, 2.35vw, 24px); }
+.reviewCard { display: grid; min-width: 0; gap: 16px; padding: clamp(12px, 2.1vw, 20px); border: 1px solid #cad5e3; border-radius: 7px; }
+.reviewHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.12fr); }
+.reviewer { display: flex; align-items: center; min-width: 0; gap: 12px; padding-right: 12px; overflow-wrap: anywhere; }
+.reviewer h4 { margin: 0; font-size: 16px; line-height: 1.35; }
+.reviewer h4 + span { color: #465975; font-size: 14px; }
+.reviewerInitials { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 7px; background: #d9effc; color: #123759; font-weight: 700; }
+.reviewRatings { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); margin: 0; }
+.reviewRatings > div { min-width: 0; padding-left: clamp(10px, 2.5vw, 24px); border-left: 1px solid #cbd7e5; }
+.reviewRatings dt { margin: 0 0 6px; color: #465975; font-size: 14px; overflow-wrap: anywhere; }
+.reviewRatings dd { margin: 0; }
+.reviewRatings .readRating { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; }
+.readRating svg { color: #71859e; }
+.readRating svg[data-filled="true"] { fill: #f59e0b; color: #b96500; }
+.reviewBadge { display: inline-block; padding: 4px 9px; border-radius: 6px; background: #e9edf1; color: #33475e; font-weight: 650; overflow-wrap: anywhere; }
+.reviewBadge:is([data-recommendation="YES"], [data-recommendation="STRONG_YES"]) { background: #def2e3; color: #136126; }
+.reviewBadge:is([data-recommendation="NO"], [data-recommendation="STRONG_NO"]) { background: #f9dfe4; color: #912031; }
+.reviewBody { display: grid; min-width: 0; gap: 16px; border-top: 1px solid #d2dce9; padding-top: 14px; }
+.reviewBody h5 { margin: 0 0 8px; font-size: 15px; }
+.dialog .noReviews { margin: 0; color: #52677f; }
+.reviewBody a:focus-visible { outline: 2px solid #176aaf; outline-offset: 2px; }
+.reviewBody .content :is(td, th) { font-size: inherit; }
 .dialog .form { border-top: 1px solid #d0dae8; padding-top: 16px; margin: 18px 0 0; }
 .fields { display: grid; min-width: 0; gap: 16px; }
 .evaluation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
@@ -99,7 +130,7 @@ div.dialog {
 .editorFrame .content :global(.tiptap) { min-height: 175px; padding: 12px; outline: none; }
 .editorFrame .content :global(.tiptap[contenteditable="false"]) { background: #f5f7fa; }
 .content p, .dialog .content p { display: block; margin: 0 0 .6em; }
-.content p:last-child { margin-bottom: 0; }
+.content p:last-child, .dialog .content p:last-child { margin-bottom: 0; }
 .content :is(ul, ol) { padding-inline-start: 1.5em; margin: .55em 0; }
 .content a { color: #0756a7; text-decoration: underline; }
 .content table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; margin: .55em 0; }
@@ -115,4 +146,15 @@ div.dialog {
   .toolbar { padding-inline: 4px; }
   .toolGroup { padding-inline: 4px; }
   .content :is(td, th) { padding: 4px; }
+}
+
+@media (max-width: 600px) {
+  .reviewHeader { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .reviewer { padding-right: 0; }
+  .reviewRatings > div:first-child { padding-left: 0; border-left: 0; }
+  .reviewRatings { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .readRating .stars { gap: 2px; }
+  .readRating svg { width: 16px; height: 16px; }
+  .interviewTeam ul { flex-basis: 100%; flex-direction: column; }
+  .interviewTeam li + li { margin-left: 0; padding-left: 0; border-left: 0; }
 }

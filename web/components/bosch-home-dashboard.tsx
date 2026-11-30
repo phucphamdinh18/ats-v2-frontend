@@ -107,6 +107,7 @@ export default function BoschHomeDashboard({
   const [chosen, setChosen] = useState<{
     taskId?: string;
     interview?: InterviewWorklistItem;
+    readOnly?: boolean;
   } | null>(null);
   const ticket = useRef(0),
     inflight = useRef(false);
@@ -227,7 +228,7 @@ export default function BoschHomeDashboard({
     else if (t.action === "task") setChosen({ taskId: t.target });
     else {
       const i = interviews.find((i) => i.id === t.target);
-      if (i) setChosen({ interview: i });
+      if (i) setChosen({ interview: i, readOnly: t.group === "followup" });
     }
   }
   const todayLabel = new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
@@ -557,7 +558,7 @@ export default function BoschHomeDashboard({
                         {t.action === "offer"
                           ? tr("Xem đề xuất", "View proposal")
                           : t.action === "interview"
-                            ? tr("Xem feedback", "View feedback")
+                            ? t.group === "feedback" ? tr("Viết feedback", "Write feedback") : tr("Xem feedback", "View feedback")
                             : t.action === "task"
                               ? tr("Xem công việc", "View task")
                               : tr("Mở Job", "Open job")}
