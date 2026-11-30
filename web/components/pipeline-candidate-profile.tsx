@@ -47,23 +47,28 @@ export default function PipelineCandidateProfile({ candidateId, en, onSessionLos
     { icon: BriefcaseBusiness, label: en ? "Current role" : "Vị trí hiện tại", value: candidate?.current_title || candidate?.primary_role },
     { icon: Building2, label: en ? "Current company" : "Công ty hiện tại", value: candidate?.current_company },
   ];
-  const facts = [
-      { icon: Mail, label: "Email", value: candidate?.email },
-      { icon: Phone, label: en ? "Phone" : "Số điện thoại", value: candidate?.phone },
-      { icon: MapPin, label: en ? "Location" : "Địa điểm", value: candidate?.location },
-      ...work,
-    ];
+  const contact = [
+    { icon: Mail, label: "Email", value: candidate?.email },
+    { icon: Phone, label: en ? "Phone" : "Số điện thoại", value: candidate?.phone },
+    { icon: MapPin, label: en ? "Location" : "Địa điểm", value: candidate?.location },
+  ];
+  const sections = [
+    { label: en ? "Contact" : "Liên hệ", facts: contact },
+    { label: en ? "Work" : "Công việc", facts: [work[1], work[2], work[0]] },
+  ];
 
   if (info) return info;
   const documents = profile?.documents ?? [];
   return <>
     <section className={styles.profileCard}>
       <h3>{en ? "Candidate information" : "Thông tin ứng viên"}</h3>
-      <dl className={styles.professionalFacts}>
-        {facts.map(({ icon: Icon, label, value }) => <div key={label} className={styles.fact}>
-          <dt><Icon aria-hidden="true" size={17}/><span>{label}</span></dt><dd>{value || "—"}</dd>
-        </div>)}
-      </dl>
+      <div className={styles.profileColumns}>
+        {sections.map(({ label, facts }) => <dl key={label} className={styles.professionalFacts} aria-label={label}>
+          {facts.map(({ icon: Icon, label, value }) => <div key={label} className={styles.fact}>
+            <dt><Icon aria-hidden="true" size={17}/><span>{label}</span></dt><dd>{value || "—"}</dd>
+          </div>)}
+        </dl>)}
+      </div>
     </section>
     <section className={styles.profileCard}>
       <h3>{en ? "CV / Documents" : "CV / Tài liệu"}</h3>

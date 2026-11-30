@@ -21,7 +21,7 @@ div.readDialog { width: min(100%, 1040px); padding: clamp(20px, 3vw, 32px); }
 .reviewer h4 { margin: 0; font-size: 16px; line-height: 1.35; }
 .reviewer h4 + span { color: #465975; font-size: 14px; }
 .reviewerInitials { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 7px; background: #d9effc; color: #123759; font-weight: 700; }
-.reviewRatings { display: grid; grid-template-columns: repeat(2, minmax(max-content, 1fr)); margin: 0; padding: 0; }
+.reviewRatings { display: grid; grid-template-columns: repeat(2, max-content); gap: 16px; margin: 0; padding: 0; }
 .reviewRatings > div {
   display: flex;
   flex-direction: column;

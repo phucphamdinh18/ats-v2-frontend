@@ -5,12 +5,12 @@
 .root button{cursor:pointer}
 .root button:focus-visible,.root input:focus-visible,.root select:focus-visible{outline:2px solid #3c7eca;outline-offset:2px}
 .root h1,.root h2,.root h3,.root p{margin:0}
-.heading{margin-bottom:18px;display:flex;flex-direction:column;gap:7px}
+.heading{margin-bottom:16px}
 .crumb{display:flex;align-items:center;gap:9px;font-size:var(--ats-font-body);color:#647489}
 .crumb strong{color:#192638}
-.heading h1{font-size:27px;letter-spacing:-.6px;font-weight:800;line-height:1.2}
-.subtitle{font-size:var(--ats-font-body);color:#657286}
-.tabs{display:flex;border-bottom:1px solid #dce1e7;margin:0 0 18px;gap:25px}
+.tabs{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #dce1e7}
+.tabs:has(.jobMenu){min-height:49px}
+.tabs .tabActive{display:flex;align-items:center;align-self:stretch}
 .tabActive{font-size:var(--ats-font-body);font-weight:800;color:var(--red);padding:10px 2px 12px;border-bottom:3px solid var(--red)}
 .workspace{display:grid;grid-template-columns:minmax(0,1fr) var(--ats-detail-track);gap:17px;align-items:stretch;min-width:0;min-height:640px}
 .stack{display:flex;flex-direction:column;gap:16px;min-width:0}
@@ -101,7 +101,6 @@
   .search input{width:100%;min-width:0}
 }
 @media(max-width:520px){
-  .heading h1{font-size:23px}
   .summary{padding:10px}
   .metric strong{font-size:21px}
   .panelHead{padding:12px}
@@ -120,7 +119,6 @@
 .snapshotHead h2{font-weight:800}
 @media(max-width:1370px){.table{min-width:900px}}
 
-.headingRow{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .root .addJob{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#e20015;color:#fff;border:1px solid #e20015;border-radius:4px;padding:10px 18px;font-size:var(--ats-font-body);font-weight:700;min-height:42px}
 .root .addJob:hover{background:#bd0012;border-color:#bd0012}
 

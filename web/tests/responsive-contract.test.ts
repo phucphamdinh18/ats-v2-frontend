@@ -67,7 +67,7 @@ test("Pipeline aligns the Candidate rail with Job header and keeps descriptive c
   assert.ok(pipeline.includes(".mainColumn{display:contents}"), "Allow Candidate card and detail panel to share a grid row");
   assert.ok(pipeline.includes(".listSection{grid-column:1;grid-row:var(--job-pipeline-list-row,2);"), "Candidate list follows the header-grid placement");
   assert.ok(pipeline.includes(".side{grid-column:2;grid-row:var(--job-pipeline-side-row,1 / 3);position:relative"), "Right detail can span the Job header and Candidate list");
-  assert.ok(pipeline.includes(".sideInner{position:absolute;inset:0;overflow-y:auto"), "Long History stays scrollable inside the panel");
+  assert.ok(/\.snapshotBody\{[^}]*overflow:auto/.test(pipeline), "Long History stays scrollable inside the panel");
   assert.ok(pipeline.includes(".pagination{display:grid;grid-template-columns:1fr auto 1fr"), "Current page is centered independent of button widths");
   assert.ok(pipeline.includes(".table tbody tr{height:56px}"), "Rows target consistent height");
   assert.ok(pipeline.includes("@media(max-width:1200px)"), "Narrow viewports stack the detail rail");
@@ -75,7 +75,8 @@ test("Pipeline aligns the Candidate rail with Job header and keeps descriptive c
   assert.ok(detail.includes(".pipelineLayout>.content{display:contents}"), "Children share the Job grid without moving React state");
   assert.ok(pipeline.includes(".table thead th{height:48px;padding:10px 8px;text-align:center"), "Default headers remain centered");
   assert.ok(pipeline.includes(".table td{height:56px;padding:8px;text-align:center"), "Default cells remain centered vertically and horizontally");
-  assert.ok(applicationPipeline.includes("className={styles.detailSticky}"), "Candidate header and tabs remain visible while scrolling");
+  assert.ok(applicationPipeline.includes("className={styles.snapshotHeader}"), "Candidate header stays outside the scrolling body");
+  assert.ok(pipeline.includes(".snapshotBody>.profileTabs{position:sticky;top:0"), "Tabs remain visible while scrolling");
 });
 
 

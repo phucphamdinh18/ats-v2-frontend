@@ -62,7 +62,7 @@ export default function BoschJobsMaster({
   useEffect(() => { writeViewState("ats-v2:jobs-priority-filter", priority); }, [priority]);
 
   const labels = en ? {
-    title: "Job Openings", subtitle: "Manage requisitions, hiring priorities and job-level performance.",
+    title: "Job Openings",
     overview: "Job Overview", summary: "Job Summary", total: "Total Jobs", open: "Open", draft: "Draft", onHold: "On Hold", closed: "Closed",
     search: "Search Job ID / position", allStatuses: "All Statuses", allPriorities: "All Priorities",
     job: "Job Opening", unit: "Department", req: "Req Type / Date", level: "Level / Priority",
@@ -74,7 +74,7 @@ export default function BoschJobsMaster({
     topSource: "Top source", target: "Configured target", openDetail: "Open Job Detail",
     notAvailable: "Not available", source: "Source", levelLabel: "Level", candidate: "Candidates",
   } : {
-    title: "Vị trí tuyển dụng", subtitle: "Quản lý yêu cầu tuyển, mức ưu tiên và tiến độ theo từng Job.",
+    title: "Vị trí tuyển dụng",
     overview: "Tổng quan Job", summary: "Tổng quan Job", total: "Tổng số Job", open: "Đang tuyển", draft: "Bản nháp", onHold: "Tạm dừng", closed: "Đã đóng",
     search: "Tìm mã hoặc tên Job", allStatuses: "Tất cả trạng thái", allPriorities: "Tất cả ưu tiên",
     job: "Vị trí tuyển dụng", unit: "Đơn vị", req: "Loại Req / Ngày", level: "Level / Ưu tiên",
@@ -117,11 +117,12 @@ export default function BoschJobsMaster({
 
   return <section className={styles.root} aria-label={labels.title}>
     <header className={styles.heading}>
-      <div className={styles.crumb}><strong>Jobs</strong><ChevronRight size={14}/><span>{labels.title}</span></div>
-      <div className={styles.headingRow}><h1>{labels.title}</h1><JobActionsMenu job={selected} onCreate={onCreate} onEdit={onEdit} en={en}/></div>
-      <p className={styles.subtitle}>{labels.subtitle}</p>
+      <div className={styles.crumb}><strong>Jobs</strong></div>
+      <div className={styles.tabs}>
+        <span className={styles.tabActive}>{labels.overview}</span>
+        <JobActionsMenu job={selected} onCreate={onCreate} onEdit={onEdit} en={en}/>
+      </div>
     </header>
-    <div className={styles.tabs}><span className={styles.tabActive}>{labels.overview}</span></div>
     <div className={styles.workspace}>
       <div className={styles.stack}>
         <section className={styles.panel} aria-label={labels.summary}>

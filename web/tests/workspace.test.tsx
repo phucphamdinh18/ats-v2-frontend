@@ -263,13 +263,15 @@ it("quick start opens actual open-job filtering, without creating any records", 
 });
 
 
-it("renders a single Bosch Jobs heading without hidden legacy tabs or duplicate headers", async () => {
+it("keeps the Jobs table heading and removes the repeated page heading and subtitle", async () => {
   scope(true, ["HIRING_MANAGER"], [
     { id: "job-bosch", title: "Bosch QA Job", status: "OPEN", job_code: "BOSCH-QA" },
   ]);
   render(<Workspace />);
   await screen.findByRole("button", { name: "Mở pipeline Bosch QA Job" });
-  expect(screen.getByRole("heading", { name: "Vị trí tuyển dụng", level: 1 })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: /Vị trí tuyển dụng \(1\)/, level: 2 })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Vị trí tuyển dụng", level: 1 })).toBeNull();
+  expect(screen.queryByText("Quản lý yêu cầu tuyển, mức ưu tiên và tiến độ theo từng Job.")).toBeNull();
   expect(screen.queryByRole("tab", { name: /1\.1 Bảng Master/ })).toBeNull();
   expect(screen.queryByRole("tab", { name: /1\.2 Hiring Pipeline/ })).toBeNull();
   expect(screen.queryByText("ATS Workspace", { selector: "h1" })).toBeNull();

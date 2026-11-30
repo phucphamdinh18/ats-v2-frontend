@@ -89,13 +89,12 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
   return <article className={featured ? styles.feedbackFeature : styles.feedbackRound}>
     <div className={styles.feedbackRoundInfo}>
       <strong>{label}{interviewKind(round.interview_type, en)}</strong>
-      <span><time dateTime={round.starts_at}>{date}</time> · {completed ? (en ? "Completed" : "Đã hoàn tất") : (en ? "Scheduled" : "Đã lên lịch")}</span>
-      {completed && <>
-        <span className={styles.feedbackStatus} data-submitted={hasFeedback}>{hasFeedback
-          ? (en ? "Feedback submitted" : "Đã có feedback") : (en ? "Awaiting feedback" : "Chờ feedback")}</span>
-        {authors && <span>{en ? "By" : "Người gửi"} {authors}</span>}
-        {featured && !hasFeedback && <span>{en ? "No feedback submitted yet." : "Chưa có ai gửi feedback."}</span>}
-      </>}
+      <div className={styles.feedbackMetadata}>
+        <span><time dateTime={round.starts_at}>{date}</time> · {completed ? (en ? "Completed" : "Đã hoàn tất") : (en ? "Scheduled" : "Đã lên lịch")}</span>
+        {completed && <span className={styles.feedbackStatus} data-submitted={hasFeedback}>{hasFeedback
+          ? (en ? "Feedback submitted" : "Đã có feedback") : (en ? "Awaiting feedback" : "Chờ feedback")}</span>}
+      </div>
+      {authors && <span>{en ? "By" : "Người gửi"} {authors}</span>}
     </div>
     {completed && (hasFeedback || canWrite) && <div className={styles.feedbackActions}>
       {hasFeedback && <button type="button" className={styles.actionSecondary} onClick={() => onOpen(round, true)}>

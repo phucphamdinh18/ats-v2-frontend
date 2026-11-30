@@ -151,19 +151,13 @@
 .pagination button{height:34px;min-height:34px;margin:0;padding:0 14px;font-size:var(--ats-font-body);white-space:nowrap}
 .pagination button:disabled{opacity:1;color:#9ca3af;border-color:#e5e7eb;cursor:not-allowed}
 .side{grid-column:2;grid-row:var(--job-pipeline-side-row,1 / 3);position:relative;top:auto;align-self:stretch;min-width:0;min-height:0;max-height:none;overflow:hidden;padding:0;border:0;border-left:1px solid #e5e7eb;border-radius:0;background:#fff}
-.sideInner{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:0 0 92px 20px;overscroll-behavior:contain;scrollbar-width:thin}
-.detailSticky{position:sticky;top:0;background:#fff;z-index:2;padding-top:1px}
-.detailSticky .profileHead{padding-top:0}
-.detailSticky .profileTabs{background:#fff}
-.stageActions{position:absolute;z-index:4;left:20px;right:0;bottom:0;display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;padding:12px 16px 14px 0;border-top:1px solid #dbe2ea;background:rgba(255,255,255,.98);box-shadow:0 -6px 16px rgba(15,23,42,.06)}
-.stageActions .actionSecondary,.stageActions .actionPrimary{margin:0;min-height:40px;white-space:nowrap}
+.sideInner{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:12px 0 16px 20px;overscroll-behavior:contain;scrollbar-width:thin}
 @media(max-width:1200px){
   .root{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
   .summary{grid-column:1;grid-row:1}
   .listSection{grid-column:1;grid-row:2}
   .side{grid-column:1;grid-row:3;position:relative;top:auto;height:auto;max-height:520px;min-height:240px;overflow:hidden}
-  .sideInner{position:relative;inset:auto;max-height:520px;overflow-y:auto;overflow-x:hidden;padding:16px 16px 124px}
-  .stageActions{left:16px;right:16px;padding:12px 0 14px;background:rgba(255,255,255,.98)}
+  .sideInner{position:relative;inset:auto;max-height:520px;overflow-y:auto;overflow-x:hidden;padding:16px}
   .summaryHeader{flex-wrap:wrap}
 }
 @media(max-width:580px){
@@ -246,29 +240,55 @@
 .profileTabs .active{color:#0756bd;border-bottom-color:#0756bd}
 .table thead th{background:#f1f3f5}
 
-.snapshot{min-height:min(620px,75dvh)}
+.snapshot{
+  --snapshot-max-height:max(350px,calc(100dvh - 96px));
+  display:flex;flex-direction:column;align-self:start;
+  height:min(600px,72dvh);min-height:min(350px,65dvh);max-height:var(--snapshot-max-height);
+  padding:0 12px 10px 16px;resize:vertical;overflow:hidden;
+}
+.snapshot[data-expanded="true"]{height:var(--snapshot-max-height)}
+.snapshotHeader{position:relative;z-index:3;padding:8px 5px 10px 0;background:#fff}
+.snapshotHeader .profileHead{margin-bottom:6px}
+.snapshotHeader .close{display:grid;place-items:center}
+.snapshotHeader .close[aria-pressed="true"]{border-color:#7da8d8;color:#0756bd;background:#edf4ff}
+.snapshotMeta{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;color:#465975}
+.snapshotBody{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:5px;container-type:inline-size}
+.snapshotBody>.profileTabs{position:sticky;top:0;z-index:2;background:#fff}
 .snapshot .profileHead>div:first-child{min-width:0}
 .snapshot .profileTabs button{white-space:nowrap;overflow-wrap:normal;font-size:clamp(13px,1.1vw,16px)}
 .snapshotMenu{position:relative}
 .snapshotMenu summary{display:grid;place-items:center;width:32px;height:32px;list-style:none;cursor:pointer;border:1px solid #cbd6e2;border-radius:5px;background:#fff;font-weight:700}
-.snapshotMenu summary::-webkit-details-marker{display:none}
-.snapshotMenu>div{position:absolute;right:0;top:calc(100% + 5px);z-index:2;min-width:155px;padding:4px;border:1px solid #cbd6e2;border-radius:5px;background:white;box-shadow:0 6px 16px #18283a1f}
-.snapshotMenu button{display:block;width:100%;padding:8px;border:0;background:none;text-align:left;color:#17334c;white-space:nowrap}
-.snapshotMenu button:hover{background:#edf4ff}
-.feedbackFeature,.feedbackRound{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
-.feedbackFeature{margin:6px 0 12px;padding:12px 14px;border:1px solid #d3deeb;border-radius:8px;background:#f7f9fc}
-.feedbackRound{padding:12px 0;border-bottom:1px solid #e1e8f1}
-.feedbackRoundInfo{display:grid;justify-items:start;min-width:0;gap:4px;overflow-wrap:anywhere}
-.feedbackRoundInfo>span{font-size:14px;color:#465975}
+.moveStage summary{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 9px;list-style:none;cursor:pointer;border:1px solid #8baed7;border-radius:5px;background:#edf4ff;color:#0756bd;font-weight:700;white-space:nowrap}
+.snapshotMenu summary::-webkit-details-marker,.moveStage summary::-webkit-details-marker{display:none}
+.snapshotMenu>div,.moveStage>div{position:absolute;top:calc(100% + 5px);z-index:2;min-width:155px;padding:4px;border:1px solid #cbd6e2;border-radius:5px;background:white;box-shadow:0 6px 16px #18283a1f}
+.snapshotMenu>div{right:0}
+.moveStage>div{left:0;min-width:195px}
+.snapshotMenu button,.moveStage button{display:block;width:100%;padding:8px;border:0;background:none;text-align:left;color:#17334c;white-space:nowrap}
+.snapshotMenu button:hover,.moveStage button:hover:not(:disabled){background:#edf4ff}
+.moveStage button:disabled{color:#647489;cursor:default}
+.feedbackFeature,.feedbackRound{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px 14px}
+.feedbackFeature{margin:3px 0 10px;padding:10px 12px;border:1px solid #d3deeb;border-radius:8px;background:#f7f9fc}
+.feedbackRound{padding:10px 0;border-bottom:1px solid #e1e8f1}
+.feedbackRoundInfo{display:grid;justify-items:start;min-width:0;max-width:100%;gap:4px;overflow-wrap:anywhere}
+.feedbackRoundInfo>span,.feedbackMetadata{font-size:14px;color:#465975}
+.feedbackMetadata{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
 .feedbackRoundInfo .feedbackStatus{border-radius:16px;background:#fff0d4;color:#7b4a0b;padding:3px 9px;font-size:13px;font-weight:700}
 .feedbackRoundInfo .feedbackStatus[data-submitted="true"]{background:#daf2df;color:#155d29}
-.feedbackActions{display:grid;justify-items:end;gap:6px;margin-left:auto}
+.feedbackActions{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px}
 .feedbackActions button{margin:0}
 .feedbackActions .actionSecondary{border-color:#7da8d8;color:#0756bd}
 .feedbackLink{padding:3px 0;border:0;background:none;color:#0756bd;cursor:pointer}
 .feedbackLink:hover{text-decoration:underline}
 p>.feedbackLink{margin-left:8px}
-.snapshot .professionalFacts{padding:0}
+.profileColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.snapshot .profileColumns .professionalFacts{
+  grid-template-columns:minmax(0,1fr);gap:0;margin:0;padding:0 12px;border:1px solid #e1e8f1;border-radius:6px;
+}
+.snapshot .profileColumns .fact{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;padding:9px 0;margin:0;
+}
+.profileColumns .fact+.fact{border-top:1px solid #e1e8f1}
+.profileColumns dd{padding-inline-start:27px}
 .snapshot .profileDocuments{list-style:none;padding:0}
 .snapshot .profileDocuments li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-bottom:1px solid #e1e8f1}
 .snapshot .profileDocuments li>span{display:inline-flex;align-items:center;gap:8px;min-width:0}
@@ -279,9 +299,10 @@ p>.feedbackLink{margin-left:8px}
 .noteVisibility label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
 .noteVisibility input{accent-color:#0756bd}
 .noteDivider{border:0;border-top:1px solid #e1e8f1;margin:18px 0}
-@media(max-width:1200px){
-  .snapshot{min-height:0;max-height:none}
-  .snapshot .sideInner{max-height:none;overflow:visible;padding-bottom:16px}
-  .snapshot .detailSticky{position:relative}
-  .snapshot .stageActions{position:relative;inset:auto;margin-inline:16px}
+@container(max-width:380px){.profileColumns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){
+  .snapshot{resize:none}
+  .snapshot[data-expanded="true"]{height:auto;max-height:none}
+  .snapshot[data-expanded="true"] .snapshotBody{overflow:visible}
+  .snapshot .profileTabs button{padding-inline:2px;font-size:clamp(12px,3.2vw,14px)}
 }

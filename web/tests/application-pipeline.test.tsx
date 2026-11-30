@@ -53,6 +53,11 @@ async function selectCandidate(name = "Ada") {
   await screen.findByLabelText("Chi tiết ứng viên");
 }
 
+function chooseStage(label: string) {
+  fireEvent.click(screen.getByLabelText("Chuyển vòng"));
+  fireEvent.click(screen.getByRole("button", { name: label }));
+}
+
 beforeEach(() => {
   window.sessionStorage.clear();
   Object.values(api).forEach((fn) => fn.mockReset());
@@ -111,7 +116,7 @@ describe("Bosch list-only hiring pipeline", () => {
     renderPipeline(false);
     await selectCandidate();
     expect(screen.getByRole("status").textContent).toContain("Chế độ chỉ xem");
-    expect(screen.queryByRole("button", { name: /Chuyển (về|sang)/ })).toBeNull();
+    expect(screen.queryByLabelText("Chuyển vòng")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sửa ứng viên" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Hồ sơ" }));
     expect(screen.getByText(/quyền xem thông tin liên hệ và CV/)).toBeTruthy();
@@ -298,7 +303,7 @@ describe("Bosch list-only hiring pipeline", () => {
     api.screen.mockResolvedValue({ application: { application_id: "Ada", changed: true } });
     renderPipeline();
     await selectCandidate();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang Sơ loại" }));
+    chooseStage("Chuyển sang Sơ loại");
     await waitFor(() => expect(api.screen).toHaveBeenCalledWith("Ada", requestId));
     expect(confirmMock).toHaveBeenCalledWith("Chuyển Ada sang Sơ loại?");
   });
@@ -309,7 +314,7 @@ describe("Bosch list-only hiring pipeline", () => {
     api.back.mockResolvedValue({ application: { application_id: "Ada", changed: true } });
     renderPipeline();
     await selectCandidate();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển về Mới ứng tuyển" }));
+    chooseStage("Chuyển về Mới ứng tuyển");
     await waitFor(() => expect(api.back).toHaveBeenCalledWith("Ada", "NEW", requestId));
     expect(confirmMock).toHaveBeenCalledWith("Chuyển Ada về Mới ứng tuyển?");
   });
@@ -320,7 +325,7 @@ describe("Bosch list-only hiring pipeline", () => {
     api.interview.mockResolvedValue({ application: { application_id: "Ada", changed: true } });
     renderPipeline();
     await selectCandidate();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang Phỏng vấn" }));
+    chooseStage("Chuyển sang Phỏng vấn");
     await waitFor(() => expect(api.interview).toHaveBeenCalledWith("Ada", requestId));
     expect(confirmMock).toHaveBeenCalledWith("Chuyển Ada sang Phỏng vấn?");
   });
@@ -331,7 +336,7 @@ describe("Bosch list-only hiring pipeline", () => {
     api.back.mockResolvedValue({ application: { application_id: "Ada", changed: true } });
     renderPipeline();
     await selectCandidate();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển về Sơ loại" }));
+    chooseStage("Chuyển về Sơ loại");
     await waitFor(() => expect(api.back).toHaveBeenCalledWith("Ada", "SCREEN", requestId));
     expect(confirmMock).toHaveBeenCalledWith("Chuyển Ada về Sơ loại?");
   });
@@ -342,7 +347,7 @@ describe("Bosch list-only hiring pipeline", () => {
     confirmMock.mockReturnValue(false);
     renderPipeline();
     await selectCandidate();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang Sơ loại" }));
+    chooseStage("Chuyển sang Sơ loại");
     expect(api.screen).not.toHaveBeenCalled();
   });
 
@@ -352,7 +357,7 @@ describe("Bosch list-only hiring pipeline", () => {
     api.screen.mockRejectedValue(new ApiError("Denied", 403));
     renderPipeline();
     await selectCandidate();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang Sơ loại" }));
+    chooseStage("Chuyển sang Sơ loại");
     expect((await screen.findByRole("alert")).textContent).toContain("Không có quyền");
     expect(screen.queryByRole("button", { name: "Ada" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Thử lại chuyển SCREEN" })).toBeNull();
@@ -364,7 +369,7 @@ describe("Bosch list-only hiring pipeline", () => {
     api.screen.mockRejectedValueOnce(new Error("Mạng lỗi")).mockResolvedValue({ application: application("Ada") });
     renderPipeline();
     await selectCandidate();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang Sơ loại" }));
+    chooseStage("Chuyển sang Sơ loại");
     await screen.findByText("Mạng lỗi");
     fireEvent.click(screen.getByRole("button", { name: "Gửi lại yêu cầu: Sơ loại" }));
     await waitFor(() => expect(api.screen).toHaveBeenCalledTimes(2));

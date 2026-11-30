@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronDown, Maximize2, Minimize2 } from "lucide-react";
 import { readViewState, writeViewState } from "@/lib/view-state";
 import type { Job } from "@/lib/policy";
 import {
@@ -68,6 +69,9 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const [detailError, setDetailError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [candidateTab, setCandidateTab] = useState<CandidateTab>("overview");
+  const [snapshotExpanded, setSnapshotExpanded] = useState(false);
+  const snapshotRef = useRef<HTMLElement>(null);
+  const snapshotBodyId = useId();
   const restoreCandidateView = useRef(readViewState<{ applicationId: string | null; tab: CandidateTab | "interview" }>(`ats-v2:pipeline-view:${job.id}`, { applicationId: null, tab: "overview" }));
   const candidateViewRestored = useRef(false);
   const [editingCandidate, setEditingCandidate] = useState(false);
@@ -334,6 +338,11 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     if (detailScroll.current) detailScroll.current.scrollTop = 0;
   }
 
+  function toggleSnapshotHeight() {
+    snapshotRef.current?.style.removeProperty("height");
+    setSnapshotExpanded((expanded) => !expanded);
+  }
+
   const filteredTotal = stageFilter === "OFFER" ? offerItems.length
     : stageFilter === "NEW" ? job.metrics?.new_count
     : stageFilter === "SCREEN" ? job.metrics?.screening_count
@@ -410,12 +419,18 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     </div>
     </div>
     {!selected && <aside className={`${styles.side} ${styles.placeholder}`} aria-label={copy.overview}><div className={styles.sideInner}><h2>{copy.overview}</h2><p>{copy.selectCandidate}</p></div></aside>}
-    {selected && <aside className={`${styles.side} ${styles.snapshot}`} aria-label={en ? "Candidate snapshot" : "Chi tiết ứng viên"}>
-      <div className={styles.sideInner} ref={detailScroll}>
-      <div className={styles.detailSticky}>
+    {selected && <aside ref={snapshotRef} className={`${styles.side} ${styles.snapshot}`}
+      data-expanded={snapshotExpanded} aria-label={en ? "Candidate snapshot" : "Chi tiết ứng viên"}>
+      <div className={styles.snapshotHeader}>
       <div className={styles.profileHead}>
-        <div><h2>{selected.candidate_name}</h2><p>{job.title} · {copy.stageLabel(selected.stage)}</p></div>
+        <div><h2>{selected.candidate_name}</h2></div>
         <div className={styles.profileActions}>
+          <button type="button" className={styles.close} aria-controls={snapshotBodyId}
+            aria-label={en ? "Expand snapshot" : "Mở rộng Snapshot"} aria-pressed={snapshotExpanded}
+            title={snapshotExpanded ? (en ? "Restore snapshot height" : "Thu gọn Snapshot") : (en ? "Expand snapshot height" : "Mở rộng Snapshot")}
+            onClick={toggleSnapshotHeight}>
+            {snapshotExpanded ? <Minimize2 size={15} aria-hidden="true"/> : <Maximize2 size={15} aria-hidden="true"/>}
+          </button>
           {detail && <details className={styles.snapshotMenu}>
             <summary aria-label={en ? "Candidate actions" : "Thao tác ứng viên"}>⋯</summary>
             <div>
@@ -426,6 +441,40 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           <button type="button" className={styles.close} aria-label={copy.close} onClick={() => { detailTicket.current += 1; selectedId.current = null; setSelected(null); onSelectionChange?.(null); }}>×</button>
         </div>
       </div>
+      <div className={styles.snapshotMeta}>
+        <span>{job.title} · {copy.stageLabel(selected.stage)}</span>
+        {canManageApplications && !editingCandidate && (previousStage || nextStage) && <details
+          key={selected.application_id + selected.stage} className={styles.moveStage}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && event.currentTarget.open) {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }
+          }}>
+          <summary aria-label={en ? "Move stage" : "Chuyển vòng"}>
+            {transitionBusy ? copy.processing : en ? "Move stage" : "Chuyển vòng"} <ChevronDown size={15} aria-hidden="true"/>
+          </summary>
+          <div role="group" aria-label={copy.moveActions}>
+            {([previousStage, nextStage] as const).map((stage, index) => {
+              if (!stage) return null;
+              const label = transitionRequestTarget === stage
+                ? `${copy.retryMove} ${copy.stageLabel(stage)}`
+                : (index === 0 ? copy.previous : copy.next)(copy.stageLabel(stage));
+              return <button key={stage} type="button" disabled={!eligible || transitionBusy} title={disabledReason || label}
+                onClick={(event) => {
+                  const menu = event.currentTarget.closest("details");
+                  if (menu) {
+                    menu.open = false;
+                    menu.querySelector("summary")?.focus();
+                  }
+                  void moveApplication(selected, stage);
+                }}>{label}</button>;
+            })}
+          </div>
+        </details>}
+      </div>
+      </div>
+      <div className={styles.snapshotBody} id={snapshotBodyId} ref={detailScroll}>
       {detail && candidateInterviews.latest && <CandidateFeedbackRound featured round={candidateInterviews.latest}
         reviews={candidateInterviews.feedback[candidateInterviews.latest.id]} viewerId={viewerId} en={en} onOpen={openRoundFeedback}/>}
       {detail && candidateInterviews.failed && candidateTab !== "feedback" && <p className={styles.profileMuted}>
@@ -437,7 +486,6 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           <button key={tab} type="button" className={candidateTab === tab ? styles.active : undefined}
             aria-current={candidateTab === tab ? "page" : undefined} onClick={() => openCandidateTab(tab)}>{label}</button>)}
       </nav>
-      </div>
       {detailLoading && <p role="status">{en ? "Loading details…" : "Đang tải chi tiết…"}</p>}
       {detailError && <div className={`${styles.notice} ${styles.error}`} role="alert">{detailError}<button className={styles.retry} onClick={() => void openDetail(selected)}>{copy.retry}</button></div>}
       {savedCandidate && <p role="status">{en ? "Candidate profile saved." : "Đã lưu hồ sơ ứng viên."}</p>}
@@ -476,10 +524,6 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       </section>}
       {candidateTab === "overview" && disabledReason && <p className={styles.disabledExplanation}>{disabledReason}</p>}
       </div>
-      {canManageApplications && !editingCandidate && (previousStage || nextStage) && <div className={styles.stageActions} role="group" aria-label={copy.moveActions}>
-        {previousStage && <button className={styles.actionSecondary} aria-label={transitionRequestTarget === previousStage ? `${copy.retryMove} ${copy.stageLabel(previousStage)}` : copy.previous(copy.stageLabel(previousStage))} disabled={!eligible || transitionBusy} title={disabledReason || copy.previous(copy.stageLabel(previousStage))} onClick={() => selected && void moveApplication(selected, previousStage)}>{transitionBusy ? copy.processing : transitionRequestTarget === previousStage ? `${copy.retryMove} ${copy.stageLabel(previousStage)}` : copy.previous(copy.stageLabel(previousStage))}</button>}
-        {nextStage && <button className={styles.actionPrimary} aria-label={transitionRequestTarget === nextStage ? `${copy.retryMove} ${copy.stageLabel(nextStage)}` : copy.next(copy.stageLabel(nextStage))} disabled={!eligible || transitionBusy} title={disabledReason || copy.next(copy.stageLabel(nextStage))} onClick={() => selected && void moveApplication(selected, nextStage as TransitionStage)}>{transitionBusy ? copy.processing : transitionRequestTarget === nextStage ? `${copy.retryMove} ${copy.stageLabel(nextStage)}` : copy.next(copy.stageLabel(nextStage))}</button>}
-      </div>}
     </aside>}
     {feedbackDialog && feedbackDialog.round.application_id === detail?.application.application_id && viewerId &&
       <HomeWorkDialog key={feedbackDialog.round.id} interview={feedbackDialog.round}
