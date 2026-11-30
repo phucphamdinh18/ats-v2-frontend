@@ -82,6 +82,7 @@ async function prepareFreeSlot(props: { onBooked?: (application: { application_i
 it("checks selected participants and creates an ATS interview with invitations", async () => {
   const onBooked = vi.fn();
   await prepareFreeSlot({ onBooked });
+  expect(screen.queryByLabelText("Địa điểm (không bắt buộc)")).toBeNull();
   const calendar = document.querySelector<HTMLElement>("[data-calendar-rows]")?.parentElement;
   const freeSlot = screen.getAllByRole("button", { name: /10:00$/ }).find((button) => !(button as HTMLButtonElement).disabled);
   expect(freeSlot).toBeTruthy();
@@ -94,6 +95,7 @@ it("checks selected participants and creates an ATS interview with invitations",
   expect(api.availability).toHaveBeenCalledTimes(3);
   expect(Date.parse(api.availability.mock.calls[0][3]) - Date.parse(api.availability.mock.calls[0][2])).toBe(7 * 24 * 60 * 60 * 1000);
   expect(api.create.mock.calls[0][0]).toMatchObject({ application_id: application.application_id, participant_ids: [roster[0].id], interview_type: "INTERVIEW" });
+  expect(api.create.mock.calls[0][0]).not.toHaveProperty("location");
   expect(screen.getByText(/Đã đặt lịch cho Candidate A/)).toBeTruthy();
   expect(screen.getByText(/Google Calendar đã tạo sự kiện/)).toBeTruthy();
   expect(onBooked).toHaveBeenCalledWith(application);

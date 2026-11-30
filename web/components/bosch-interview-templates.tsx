@@ -6,7 +6,7 @@ import { listApplications, type Application } from "@/lib/applications";
 import { candidateProfile } from "@/lib/candidates";
 import { getCandidateCalendarInviteStatus, listInterviewWorklist, sendCandidateCalendarInvite, type CandidateCalendarInvitation, type InterviewWorklistItem } from "@/lib/interviews";
 import { useLanguage } from "./language";
-import { CalendarDays, Copy, Ellipsis, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { CalendarDays, Copy, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import styles from "./bosch-interview-templates.module.css";
 
 type Mode = "ONSITE" | "ONLINE";
@@ -17,7 +17,7 @@ const sampleValues: Record<string, string> = {
   candidate_name: "Nguyen Van A", job_title: "Software Engineer", interview_date: "30 Nov 2026", interview_time: "10:00–11:00 (GMT+7)",
   location: "Bosch office, Ho Chi Minh City", meeting_link: "https://meet.google.com/example", interviewer_names: "Phuc Pham", recruiter_name: "",
 };
-const tokens = Object.keys(sampleValues).filter((token) => token !== "recruiter_name");
+const tokens = ["candidate_name", "job_title", "interview_date", "interview_time", "meeting_link", "interviewer_names"];
 function renderPreview(value: string) { return value.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (match, key: string) => sampleValues[key] ?? match); }
 
 function scheduleDateTime(interview: InterviewWorklistItem, locale: "vi" | "en") {
@@ -52,7 +52,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
   const [candidateEmail, setCandidateEmail] = useState("");
   const [candidateLoading, setCandidateLoading] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const libraryRef = useRef<HTMLElement>(null);
+  const [managedTemplateId, setManagedTemplateId] = useState("");
   const [scheduledInterviews, setScheduledInterviews] = useState<InterviewWorklistItem[]>([]);
   const [selectedInterviewId, setSelectedInterviewId] = useState("");
   const [scheduleLoading, setScheduleLoading] = useState(false);
@@ -66,7 +66,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
   const selectedInterview = scheduledInterviews.find((row) => row.id === selectedInterviewId) || scheduledInterviews[0] || null;
 
   const load = useCallback(async () => {
-    setLoading(true); setError(""); setNotice("");
+    setLoading(true); setError("");
     try {
       const { data, error: queryError } = await getClient().from("interview_invitation_templates").select("id,name,delivery_mode,subject,body_text,is_active,created_by,updated_at").order("updated_at", { ascending: false });
       if (queryError) throw queryError;
@@ -181,17 +181,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     if (!selectedTemplateId || !rows.some((row) => row.id === selectedTemplateId && row.is_active))
       setSelectedTemplateId(rows.find((row) => row.is_active)?.id || "");
   }, [rows, selectedTemplateId]);
-  useEffect(() => {
-    const closeMenusOutside = (event: PointerEvent) => {
-      const target = event.target;
-      libraryRef.current?.querySelectorAll("details[open]").forEach((menu) => {
-        if (target instanceof Node && !menu.contains(target)) menu.removeAttribute("open");
-      });
-    };
-    document.addEventListener("pointerdown", closeMenusOutside);
-    return () => document.removeEventListener("pointerdown", closeMenusOutside);
-  }, []);
-  function startCreate(mode: Mode = "ONSITE") { setDraft({ ...emptyDraft, delivery_mode: mode }); setEditing(null); setFormOpen(true); setNotice(""); setError(""); }
+  function startCreate() { setDraft(emptyDraft); setEditing(null); setFormOpen(true); setNotice(""); setError(""); }
   function startEdit(row: InvitationTemplate) { setDraft({ name: row.name, delivery_mode: row.delivery_mode, subject: row.subject, body_text: row.body_text, is_active: row.is_active }); setEditing(row.id); setFormOpen(true); setNotice(""); setError(""); }
   function closeForm() { setFormOpen(false); setEditing(null); setDraft(emptyDraft); }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -221,6 +211,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     const { error: deleteError } = await getClient().from("interview_invitation_templates").delete().eq("id", row.id);
     if (deleteError) { setError(en ? "Could not delete this template. Check that you own it or have Admin access." : "Không xóa được mẫu này. Kiểm tra bạn là người tạo mẫu hoặc có quyền Admin."); return; }
     setRows((current) => current.filter((item) => item.id !== row.id));
+    setManagedTemplateId((current) => current === row.id ? "" : current);
     setNotice(en ? "Template deleted." : "Đã xóa mẫu thư mời.");
   }
   async function copyTemplate(row: InvitationTemplate) {
@@ -231,6 +222,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
 
   const selectedApplication = applications.find((row) => row.application_id === applicationId);
   const selectedTemplate = rows.find((row) => row.id === selectedTemplateId && row.is_active);
+  const managedTemplate = rows.find((row) => row.id === managedTemplateId);
   const formattedSchedule = selectedInterview ? scheduleDateTime(selectedInterview, locale) : null;
   const interviewerNames = selectedInterview?.participants.map((person) => person.display_name.trim()).filter(Boolean).join(", ") || "";
   const scheduledValues: Record<string, string> = selectedInterview ? {
@@ -293,7 +285,7 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
         <h2>{en ? "Candidate invitation" : "Thư mời ứng viên"}</h2>
         <p>{en ? "Send a Google Calendar invitation using the selected template." : "Gửi lời mời Google Calendar theo mẫu đã chọn."}</p>
       </div>
-      <button type="button" className={styles.refresh} onClick={() => setRefresh((value) => value + 1)} disabled={loading}>
+      <button type="button" className={styles.refresh} onClick={() => { setNotice(""); setRefresh((value) => value + 1); }} disabled={loading}>
         <RefreshCw size={16}/>{en ? "Refresh" : "Tải lại"}
       </button>
     </header>
@@ -355,6 +347,36 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
           {calendarInvite?.calendar_organizer_email && <p className={styles.note}>{en ? "Calendar organizer" : "Tài khoản tổ chức lịch"}: {calendarInvite.calendar_organizer_email}</p>}
           {calendarInviteError && <p className={styles.error} role="alert">{calendarInviteError}</p>}
         </div>
+        <section className={styles.templateManager} aria-labelledby="invitation-templates-heading">
+          <header className={styles.libraryHeader}>
+            <h3 id="invitation-templates-heading">{en ? "Invitation templates" : "Mẫu thư mời"}</h3>
+            <button type="button" className={styles.secondary} onClick={startCreate} disabled={formOpen}>
+              <Plus size={16}/>{en ? "Create template" : "Tạo mẫu thư"}
+            </button>
+          </header>
+          <select className={styles.managedTemplateSelect}
+            aria-label={en ? "Choose a template to manage" : "Chọn mẫu để quản lý"}
+            value={managedTemplate?.id || ""} onChange={(event) => setManagedTemplateId(event.target.value)}
+            disabled={loading || formOpen || !rows.length}>
+            <option value="">{loading ? (en ? "Loading templates…" : "Đang tải mẫu thư…")
+              : rows.length ? (en ? "Choose a template to manage" : "Chọn mẫu để quản lý")
+                : (en ? "No invitation templates" : "Chưa có mẫu thư mời")}</option>
+            {rows.map((row) => <option key={row.id} value={row.id}>
+              {row.name}{row.is_active ? "" : (en ? " (Inactive)" : " (Đã tắt)")}
+            </option>)}
+          </select>
+          {managedTemplate && <div className={styles.managedTemplateActions}>
+            <button type="button" className={styles.secondary} disabled={formOpen} onClick={() => void copyTemplate(managedTemplate)}>
+              <Copy size={15}/>{en ? "Copy email" : "Sao chép thư"}
+            </button>
+            <button type="button" className={styles.secondary} disabled={formOpen} onClick={() => startEdit(managedTemplate)}>
+              <Pencil size={15}/>{en ? "Edit" : "Sửa"}
+            </button>
+            <button type="button" className={`${styles.secondary} ${styles.danger}`} disabled={formOpen} onClick={() => void remove(managedTemplate)}>
+              <Trash2 size={15}/>{en ? "Delete" : "Xóa"}
+            </button>
+          </div>}
+        </section>
       </section>
       <section className={styles.invitationPreview} aria-label={en ? "Candidate Calendar invitation preview" : "Xem trước lời mời Calendar cho ứng viên"}>
         <h3>{en ? "Invitation preview" : "Xem trước thư mời"}</h3>
@@ -375,51 +397,14 @@ export default function BoschInterviewTemplates({ onAccessLost, jobId, jobTitle,
     </div>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
-    <section className={styles.templateLibrary} aria-labelledby="invitation-templates-heading" ref={libraryRef}>
-      <header className={styles.libraryHeader}>
-        <h3 id="invitation-templates-heading">{en ? "Invitation templates" : "Mẫu thư mời"}</h3>
-        <button type="button" className={styles.secondary} onClick={() => startCreate()}><Plus size={16}/>{en ? "Create template" : "Tạo mẫu thư"}</button>
-      </header>
-    {formOpen && <form className={styles.editor} onSubmit={(event) => void save(event)}>
-      <div className={styles.editorHeader}><div><h3>{editing ? (en ? "Edit template" : "Sửa mẫu thư") : (en ? "New invitation template" : "Mẫu thư mời mới")}</h3><p>{en ? "Use the placeholders below; the preview shows sample values." : "Chèn các biến bên dưới; phần xem trước hiển thị dữ liệu ví dụ."}</p></div><button type="button" className={styles.iconButton} aria-label={en ? "Close editor" : "Đóng biểu mẫu"} onClick={closeForm}><X size={18}/></button></div>
+    {formOpen && <form className={styles.editor} aria-labelledby="invitation-template-editor-heading" onSubmit={(event) => void save(event)}>
+      <div className={styles.editorHeader}><div><h3 id="invitation-template-editor-heading">{editing ? (en ? "Edit template" : "Sửa mẫu thư") : (en ? "New invitation template" : "Mẫu thư mời mới")}</h3><p>{en ? "Use the placeholders below to fill in interview details. For an on-site interview, include the address in the message." : "Dùng các biến bên dưới để điền thông tin phỏng vấn. Với phỏng vấn trực tiếp, ghi địa chỉ trong nội dung thư."}</p></div><button type="button" className={styles.iconButton} aria-label={en ? "Close editor" : "Đóng biểu mẫu"} onClick={closeForm}><X size={18}/></button></div>
       <div className={styles.formGrid}><label>{en ? "Template name" : "Tên mẫu"}<input autoFocus maxLength={120} required value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} placeholder={en ? "On-site interview invitation" : "Thư mời phỏng vấn tại văn phòng"}/></label><label>{en ? "Interview format" : "Hình thức phỏng vấn"}<select value={draft.delivery_mode} onChange={(event) => setDraft((current) => ({ ...current, delivery_mode: event.target.value as Mode }))}><option value="ONSITE">{en ? "On-site / Office" : "Tại văn phòng"}</option><option value="ONLINE">Online</option></select></label><label className={styles.full}>{en ? "Email subject" : "Tiêu đề email"}<input maxLength={240} required value={draft.subject} onChange={(event) => setDraft((current) => ({ ...current, subject: event.target.value }))} placeholder={en ? "Interview invitation – {{job_title}}" : "Thư mời phỏng vấn – {{job_title}}"}/></label><label className={styles.full}>{en ? "Message" : "Nội dung thư"}<textarea maxLength={12000} rows={9} required value={draft.body_text} onChange={(event) => setDraft((current) => ({ ...current, body_text: event.target.value }))} placeholder={en ? "Dear {{candidate_name}}, ..." : "Chào {{candidate_name}}, ..."}/></label></div>
       <div className={styles.tokenBox}><strong>{en ? "Available placeholders" : "Biến có thể dùng"}</strong><div>{tokens.map((token) => <button type="button" key={token} onClick={() => setDraft((current) => ({ ...current, body_text: `${current.body_text}${current.body_text && !current.body_text.endsWith(" ") ? " " : ""}{{${token}}}` }))}>{`{{${token}}}`}</button>)}</div></div>
       <section className={styles.preview} aria-label={en ? "Message preview" : "Xem trước thư"}><h4>{en ? "Preview with sample details" : "Xem trước với thông tin ví dụ"}</h4><strong>{previewSubject || (en ? "Email subject" : "Tiêu đề email")}</strong><p>{previewBody || (en ? "Your message will appear here." : "Nội dung thư sẽ hiển thị tại đây.")}</p></section>
       <label className={styles.checkbox}><input type="checkbox" checked={draft.is_active} onChange={(event) => setDraft((current) => ({ ...current, is_active: event.target.checked }))}/>{en ? "Active and available to recruiters" : "Đang bật để recruiter sử dụng"}</label>
       <div className={styles.footer}><button type="button" className={styles.secondary} onClick={closeForm}>{en ? "Cancel" : "Hủy"}</button><button type="submit" className={styles.primary} disabled={saving}><Save size={16}/>{saving ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save template" : "Lưu mẫu thư")}</button></div>
     </form>}
-      {loading ? <p className={styles.empty} role="status">{en ? "Loading templates…" : "Đang tải mẫu thư…"}</p>
-        : rows.length ? <table className={styles.templateTable} aria-labelledby="invitation-templates-heading">
-          <thead><tr>
-            <th scope="col">{en ? "Template name" : "Tên mẫu"}</th>
-            <th scope="col">{en ? "Format" : "Hình thức"}</th>
-            <th scope="col">{en ? "Status" : "Trạng thái"}</th>
-            <th scope="col" aria-label={en ? "Actions" : "Thao tác"}/>
-          </tr></thead>
-          <tbody>{rows.map((row) => <tr key={row.id}>
-            <td>{row.name}</td>
-            <td>{row.delivery_mode === "ONLINE" ? "Online" : (en ? "On-site" : "Tại văn phòng")}</td>
-            <td><span className={row.is_active ? styles.active : styles.inactive}>{row.is_active ? (en ? "Active" : "Đang dùng") : (en ? "Inactive" : "Đã tắt")}</span></td>
-            <td>
-              <details className={styles.templateActions} name="invitation-template-actions" onKeyDown={(event) => {
-                if (event.key !== "Escape" || !event.currentTarget.open) return;
-                event.currentTarget.open = false;
-                event.currentTarget.querySelector("summary")?.focus();
-                event.stopPropagation();
-              }}>
-                <summary aria-label={en ? `Actions for ${row.name}` : `Thao tác với ${row.name}`}><Ellipsis size={18}/></summary>
-                <div className={styles.templateMenu} onClick={(event) => {
-                  if (event.target instanceof Element && event.target.closest("button")) event.currentTarget.closest("details")?.removeAttribute("open");
-                }}>
-                  <button type="button" onClick={() => void copyTemplate(row)}><Copy size={15}/>{en ? "Copy email" : "Sao chép thư"}</button>
-                  <button type="button" onClick={() => startEdit(row)}><Pencil size={15}/>{en ? "Edit" : "Sửa"}</button>
-                  <button type="button" className={styles.danger} onClick={() => void remove(row)}><Trash2 size={15}/>{en ? "Delete" : "Xóa"}</button>
-                </div>
-              </details>
-            </td>
-          </tr>)}</tbody>
-        </table> : !formOpen && !error && <p className={styles.empty}>{en ? "No invitation templates yet." : "Chưa có mẫu thư mời."}</p>}
-    </section>
   </section>;
 }
 

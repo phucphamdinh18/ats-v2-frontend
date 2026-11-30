@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import BoschInterviewTemplates from "../components/bosch-interview-templates";
 
-const api = vi.hoisted(() => ({ applications: vi.fn(), candidate: vi.fn(), worklist: vi.fn(), calendarStatus: vi.fn(), sendInvite: vi.fn(), templateOrder: vi.fn(), client: vi.fn() }));
+const api = vi.hoisted(() => ({ applications: vi.fn(), candidate: vi.fn(), worklist: vi.fn(), calendarStatus: vi.fn(), sendInvite: vi.fn(), templateOrder: vi.fn(), insertTemplate: vi.fn(), client: vi.fn() }));
 vi.mock("../lib/applications", () => ({ listApplications: api.applications }));
 vi.mock("../lib/candidates", () => ({ candidateProfile: api.candidate }));
 vi.mock("../lib/interviews", () => ({ listInterviewWorklist: api.worklist, getCandidateCalendarInviteStatus: api.calendarStatus, sendCandidateCalendarInvite: api.sendInvite }));
@@ -30,8 +30,8 @@ beforeEach(() => {
   api.sendInvite.mockResolvedValue({ candidate_email: "candidate@example.test", calendar_organizer_email: "organizer@example.test", invited: true, sent: true, response_status: "NEEDS_ACTION" });
   api.templateOrder.mockResolvedValue({ data: [invitationTemplate], error: null });
   api.client.mockReturnValue({
-    from: () => ({ select: () => ({ order: api.templateOrder }) }),
-    auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { email: "ta@example.test" } }, error: null }) },
+    from: () => ({ select: () => ({ order: api.templateOrder }), insert: api.insertTemplate }),
+    auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user-1", email: "ta@example.test" } }, error: null }) },
     functions: { invoke: vi.fn().mockResolvedValue({ data: { sender_email: "ta@example.test", ready: false, reason: "GMAIL_PERMISSION_REQUIRED" }, error: null }) },
   });
 });
@@ -69,4 +69,50 @@ it("requires an internal booking before enabling a candidate Calendar invitation
   fireEvent.change(await screen.findByRole("combobox", { name: "Ứng viên" }), { target: { value: application.application_id } });
   expect(await screen.findByText(/Chưa tìm thấy lịch phỏng vấn của ứng viên này/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Gửi hoặc cập nhật lời mời" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("manages inactive templates independently of the sending dropdown", async () => {
+  const inactive = { ...invitationTemplate, id: "inactive", name: "Old template", is_active: false };
+  api.templateOrder.mockResolvedValue({ data: [invitationTemplate, inactive], error: null });
+  render(<BoschInterviewTemplates jobId="job-1" jobTitle="Engineer" initialApplication={null} onAccessLost={vi.fn()} />);
+  const composer = screen.getByRole("region", { name: "Soạn thư mời ứng viên" });
+  const manager = within(composer).getByRole("combobox", { name: "Chọn mẫu để quản lý" });
+  await within(manager).findByRole("option", { name: "Old template (Đã tắt)" });
+  fireEvent.change(manager, { target: { value: inactive.id } });
+  const sending = within(composer).getByRole<HTMLSelectElement>("combobox", { name: "Mẫu email" });
+  expect(sending.value).toBe(invitationTemplate.id);
+  expect(within(sending).queryByRole("option", { name: /Old template/ })).toBeNull();
+
+  fireEvent.click(within(composer).getByRole("button", { name: "Sửa" }));
+  const editor = screen.getByRole("form", { name: "Sửa mẫu thư" });
+  expect(composer.contains(editor)).toBe(false);
+  expect(within(editor).getByRole<HTMLInputElement>("textbox", { name: "Tên mẫu" }).value).toBe(inactive.name);
+  fireEvent.click(within(editor).getByRole("button", { name: "Hủy" }));
+  expect(screen.queryByRole("form")).toBeNull();
+});
+
+it("creates a template with a written on-site address and reloads the dropdowns", async () => {
+  const created = {
+    ...invitationTemplate, id: "new-template", name: "Office interview", delivery_mode: "ONSITE",
+    subject: "Invitation for {{job_title}}", body_text: "Please meet us at 123 Office Street.",
+  };
+  api.templateOrder
+    .mockResolvedValueOnce({ data: [invitationTemplate], error: null })
+    .mockResolvedValueOnce({ data: [created, invitationTemplate], error: null });
+  api.insertTemplate.mockResolvedValue({ error: null });
+  render(<BoschInterviewTemplates jobId="job-1" jobTitle="Engineer" initialApplication={null} onAccessLost={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Tạo mẫu thư" }));
+  const editor = within(screen.getByRole("form", { name: "Mẫu thư mời mới" }));
+  fireEvent.change(editor.getByRole("textbox", { name: "Tên mẫu" }), { target: { value: created.name } });
+  fireEvent.change(editor.getByRole("textbox", { name: "Tiêu đề email" }), { target: { value: created.subject } });
+  fireEvent.change(editor.getByRole("textbox", { name: "Nội dung thư" }), { target: { value: created.body_text } });
+  expect(editor.getByText(created.body_text, { selector: "p" })).toBeTruthy();
+  fireEvent.click(editor.getByRole("button", { name: "Lưu mẫu thư" }));
+  await waitFor(() => expect(api.insertTemplate).toHaveBeenCalledWith(expect.objectContaining({
+    name: created.name, subject: created.subject, body_text: created.body_text, delivery_mode: "ONSITE",
+  })));
+  expect(await screen.findByText("Đã lưu mẫu thư mời.")).toBeTruthy();
+  for (const name of ["Mẫu email", "Chọn mẫu để quản lý"]) {
+    expect(await within(screen.getByRole("combobox", { name })).findByRole("option", { name: created.name })).toBeTruthy();
+  }
 });

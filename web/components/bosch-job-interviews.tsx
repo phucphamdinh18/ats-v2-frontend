@@ -174,7 +174,6 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
   const dragInvalid = useRef(false);
   const [bookingType, setBookingType] = useState<"PHONE_SCREEN" | "INTERVIEW" | "FINAL">("INTERVIEW");
   const [bookingMeetingMode, setBookingMeetingMode] = useState<"ONSITE" | "ONLINE">("ONLINE");
-  const [bookingLocation, setBookingLocation] = useState("");
   const [bookingMeetingUrl, setBookingMeetingUrl] = useState("");
   const [weekAvailability, setWeekAvailability] = useState<{ signature: string; slots: InterviewBusySlot[]; calendars: InterviewGoogleCalendarStatus[] } | null>(null);
   const [weekAvailabilityBusy, setWeekAvailabilityBusy] = useState(false);
@@ -366,7 +365,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
         request_id: crypto.randomUUID(), application_id: bookingApplicationId, participant_ids: bookingParticipantIds,
         starts_at: new Date(bookingStartMs).toISOString(), ends_at: new Date(bookingEndMs).toISOString(),
         interview_type: bookingType, timezone: bookingTimezone, meeting_mode: bookingMeetingMode,
-        location: bookingLocation.trim() || undefined, meeting_url: bookingMeetingUrl.trim() || undefined,
+        meeting_url: bookingMeetingUrl.trim() || undefined,
       });
       const startsAt = new Date(bookingStartMs).toISOString();
       const endsAt = new Date(bookingEndMs).toISOString();
@@ -382,7 +381,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
         starts_at: startsAt,
         ends_at: endsAt,
         timezone: bookingTimezone,
-        location: bookingLocation.trim() || null,
+        location: null,
         meeting_url: created.calendar_sync.meeting_url || bookingMeetingUrl.trim() || null,
         can_manage: true,
         can_decide: false,
@@ -578,7 +577,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
       {applicationsLoading ? <p role="status">{en ? "Loading eligible applications…" : "Đang tải hồ sơ đủ điều kiện…"}</p> : eligibleApplications.length === 0 ?
         <p className={styles.empty}>{en ? "No active application is at Screening or Interview stage for this Job." : "Job này chưa có hồ sơ đang hoạt động ở vòng Sơ loại hoặc Phỏng vấn."}</p> : <>
         <div className={styles.bookingGrid}>
-          {initialApplicationId && bookingApplicationId === initialApplicationId && selectedApplication ? <div className={styles.bookingField}>
+          {initialApplicationId && bookingApplicationId === initialApplicationId && selectedApplication ? <div className={`${styles.bookingField} ${styles.bookingFull}`}>
             <span>{en ? "Candidate" : "Ứng viên"}</span>
             <div className={styles.bookingSelectedCandidate} aria-label={en ? "Selected candidate" : "Ứng viên đã chọn"}>
               <strong>{selectedApplication.candidate_name}</strong>
@@ -593,8 +592,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
           <label className={`${styles.bookingField} ${styles.bookingFull}`}><span>{en ? "Interview type" : "Loại phỏng vấn"}</span><select value={bookingType} onChange={(event) => setBookingType(event.target.value as typeof bookingType)}>
             <option value="PHONE_SCREEN">{en ? "Phone screen" : "Sơ loại qua điện thoại"}</option><option value="INTERVIEW">{en ? "Interview" : "Phỏng vấn"}</option><option value="FINAL">{en ? "Final interview" : "Phỏng vấn cuối"}</option>
           </select></label>
-          <label className={styles.bookingField}><span>{en ? "Meeting mode" : "Hình thức phỏng vấn"}</span><select value={bookingMeetingMode} onChange={(event) => { setBookingMeetingMode(event.target.value as "ONSITE" | "ONLINE"); setBookingMeetingUrl(""); }}><option value="ONLINE">{en ? "Online — create Google Meet" : "Online — tự tạo Google Meet"}</option><option value="ONSITE">{en ? "On-site" : "Phỏng vấn trực tiếp"}</option></select></label>
-          <label className={styles.bookingField}><span>{en ? "Location (optional)" : "Địa điểm (không bắt buộc)"}</span><input maxLength={240} value={bookingLocation} onChange={(event) => setBookingLocation(event.target.value)} /></label>
+          <label className={`${styles.bookingField} ${styles.bookingFull}`}><span>{en ? "Meeting mode" : "Hình thức phỏng vấn"}</span><select value={bookingMeetingMode} onChange={(event) => { setBookingMeetingMode(event.target.value as "ONSITE" | "ONLINE"); setBookingMeetingUrl(""); }}><option value="ONLINE">{en ? "Online — create Google Meet" : "Online — tự tạo Google Meet"}</option><option value="ONSITE">{en ? "On-site" : "Phỏng vấn trực tiếp"}</option></select></label>
           {bookingMeetingMode === "ONLINE" && <label className={`${styles.bookingField} ${styles.bookingFull}`}><span>{en ? "Use another meeting link (optional)" : "Dùng link họp khác (không bắt buộc)"}</span><input type="url" maxLength={2048} placeholder={en ? "Leave blank to create a Google Meet link" : "Để trống để ATS tự tạo link Google Meet"} value={bookingMeetingUrl} onChange={(event) => setBookingMeetingUrl(event.target.value)} /></label>}
         </div>
         <fieldset className={styles.bookingParticipants}><legend>{en ? "Team members" : "Thành viên tham gia"}</legend>
