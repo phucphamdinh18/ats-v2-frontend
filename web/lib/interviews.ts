@@ -181,8 +181,7 @@ export type InterviewFeedback = {
 export type InterviewReportPeriod = "WEEK" | "MONTH";
 export type InterviewOutcome = "PASSED" | "FAILED" | "MIXED" | "AWAITING";
 
-export type InterviewReportBucket = {
-  period_start: string;
+export type RecruitmentReportCounts = {
   new_cv_count: number | null;
   screened_cv_count: number | null;
   interview_count: number;
@@ -191,8 +190,13 @@ export type InterviewReportBucket = {
   mixed_count: number;
   awaiting_feedback_count: number;
   offer_count: number | null;
+};
+
+export type InterviewReportBucket = RecruitmentReportCounts & {
+  period_start: string;
   feedback_count: number;
   average_score: number | null;
+  candidate_analysis?: RecruitmentReportCounts;
 };
 
 export type InterviewReportAppointment = {

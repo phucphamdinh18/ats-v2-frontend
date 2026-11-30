@@ -28,8 +28,8 @@ const outcomes = [
 const funnel = [
   { metric: "new_cv_count", en: "New CVs", vi: "CV mới" },
   { metric: "screened_cv_count", en: "CVs screened", vi: "CV vào Screening" },
-  { metric: "interview_count", en: "Interviews completed", vi: "Phỏng vấn hoàn tất" },
-  { metric: "offer_count", en: "Offers created", vi: "Offer đã tạo" },
+  { metric: "interview_count", en: "Candidates interviewed", vi: "Ứng viên đã phỏng vấn" },
+  { metric: "offer_count", en: "With offer proposals", vi: "Có đề xuất offer" },
 ] as const;
 
 const recommendation = {
@@ -173,8 +173,14 @@ function AnalysisView({ buckets, selected, period, locale }: {
   buckets: InterviewReportBucket[]; selected: InterviewReportBucket; period: InterviewReportPeriod; locale: Locale;
 }) {
   const en = locale === "en";
-  const max = Math.max(1, ...funnel.map(({ metric }) => selected[metric] ?? 0));
-  const comparison = buckets.filter((bucket) => bucket.period_start <= selected.period_start).slice(-3).reverse();
+  const counts = selected.candidate_analysis;
+  if (!counts) return <p className={styles.error} role="alert">{en
+    ? "Candidate counts are unavailable in this environment."
+    : "Số liệu theo ứng viên chưa khả dụng trong môi trường này."}</p>;
+  const max = Math.max(1, ...funnel.map(({ metric }) => counts[metric] ?? 0));
+  const comparison = buckets
+    .filter((bucket) => bucket.period_start <= selected.period_start)
+    .slice(-3).reverse();
 
   return <>
     <div className={styles.analysisGrid}>
@@ -182,7 +188,7 @@ function AnalysisView({ buckets, selected, period, locale }: {
         <h3 id="recruitment-funnel-heading">{en ? "Recruitment funnel" : "Phễu tuyển dụng"}</h3>
         <dl className={styles.funnel}>
           {funnel.map((item) => {
-            const count = selected[item.metric];
+            const count = counts[item.metric];
             return <div key={item.metric}><dt>{item[locale]}</dt><dd>
               <span className={styles.barTrack} aria-hidden="true"><span style={{ width: `${(count ?? 0) / max * 100}%` }}/></span>
               <strong>{count ?? "—"}</strong>
@@ -194,7 +200,7 @@ function AnalysisView({ buckets, selected, period, locale }: {
         <h3 id="interview-outcomes-heading">{en ? "Interview outcomes" : "Kết quả phỏng vấn"}</h3>
         <dl className={styles.outcomes}>
           {outcomes.map((item) => <div key={item.key} data-outcome={item.key}>
-            <dt>{item[locale]}</dt><dd>{selected[item.metric]}</dd>
+            <dt>{item[locale]}</dt><dd>{counts[item.metric]}</dd>
           </div>)}
         </dl>
       </section>
@@ -205,20 +211,20 @@ function AnalysisView({ buckets, selected, period, locale }: {
         <table>
           <thead><tr>{[
             period === "WEEK" ? (en ? "Week" : "Tuần") : (en ? "Month" : "Tháng"),
-            en ? "New CVs" : "CV mới", en ? "Screened" : "Screening", en ? "Interviews" : "Phỏng vấn",
-            en ? "Passed" : "Đạt", en ? "Failed" : "Không đạt", en ? "Offers created" : "Offer đã tạo",
+            en ? "New CVs" : "CV mới", en ? "Screened" : "Screening", en ? "Interviewed" : "Đã phỏng vấn",
+            en ? "Passed" : "Đạt", en ? "Failed" : "Không đạt", en ? "With offer proposals" : "Có đề xuất offer",
           ].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-          <tbody>{comparison.map((bucket) => <tr key={bucket.period_start} data-selected={selected.period_start === bucket.period_start}>
-            <th scope="row">{periodLabel(bucket.period_start, period, locale, false)}</th>
-            <td>{bucket.new_cv_count ?? "—"}</td><td>{bucket.screened_cv_count ?? "—"}</td><td>{bucket.interview_count}</td>
-            <td>{bucket.pass_count}</td><td>{bucket.failed_count}</td>
-            <td>{bucket.offer_count ? <span className={styles.offer}>{bucket.offer_count}</span> : bucket.offer_count ?? "—"}</td>
+          <tbody>{comparison.map(({ period_start, candidate_analysis: row }) => <tr key={period_start} data-selected={selected.period_start === period_start}>
+            <th scope="row">{periodLabel(period_start, period, locale, false)}</th>
+            <td>{row?.new_cv_count ?? "—"}</td><td>{row?.screened_cv_count ?? "—"}</td><td>{row?.interview_count ?? "—"}</td>
+            <td>{row?.pass_count ?? "—"}</td><td>{row?.failed_count ?? "—"}</td>
+            <td>{row?.offer_count ? <span className={styles.offer}>{row.offer_count}</span> : row?.offer_count ?? "—"}</td>
           </tr>)}</tbody>
         </table>
       </div>
       <p className={styles.note}>{en
-        ? "Each metric counts activity in its own period. Completed interviews are grouped by interview date."
-        : "Số liệu tính theo hoạt động trong từng kỳ. Buổi đã hoàn tất được tính theo ngày phỏng vấn."}</p>
+        ? "Each candidate counts once per metric in each period. Interview outcomes use the latest completed round in that period."
+        : "Mỗi ứng viên được tính một lần cho mỗi chỉ số trong kỳ. Kết quả dựa trên vòng phỏng vấn hoàn tất gần nhất trong kỳ."}</p>
     </section>
   </>;
 }

@@ -6,13 +6,23 @@ import type { InterviewReportBucket, JobInterviewFeedbackReport } from "../lib/i
 const fetchReport = vi.hoisted(() => vi.fn());
 vi.mock("../lib/interviews", () => ({ getJobInterviewFeedbackReport: fetchReport }));
 
-const bucket: InterviewReportBucket = {
+const roundCounts: InterviewReportBucket = {
   period_start: "2026-11-23", new_cv_count: 18, screened_cv_count: 12, offer_count: 1, interview_count: 2,
   pass_count: 1, failed_count: 0, mixed_count: 0, awaiting_feedback_count: 1, feedback_count: 1, average_score: 4,
 };
+const bucket: InterviewReportBucket = {
+  ...roundCounts,
+  candidate_analysis: {
+    new_cv_count: 18, screened_cv_count: 12, offer_count: 1, interview_count: 1,
+    pass_count: 0, failed_count: 0, mixed_count: 0, awaiting_feedback_count: 1,
+  },
+};
 const report: JobInterviewFeedbackReport = {
   period: "WEEK", period_start: "2026-11-16", period_end: "2026-11-30", totals: bucket,
-  buckets: [{ ...bucket, period_start: "2026-11-16", new_cv_count: 14, offer_count: 0 }, bucket],
+  buckets: [{
+    ...bucket, period_start: "2026-11-16",
+    candidate_analysis: { ...bucket.candidate_analysis!, new_cv_count: 14, offer_count: 0 },
+  }, bucket],
   interviews: [{
     id: "interview-1", candidate_name: "Nguyễn Minh Đức", interview_type: "INTERVIEW", round_number: 2,
     starts_at: "2026-11-27T03:00:00Z", period_start: bucket.period_start, outcome: "PASSED",
@@ -52,13 +62,21 @@ it("shows one row per interview, including interviews without feedback, and filt
   expect(screen.queryByRole("complementary", { name: "Chi tiết feedback" })).toBeNull();
 });
 
-it("uses the selected week's activity counts and refreshes data when switching to monthly", async () => {
-  const monthly = { ...bucket, period_start: "2026-11-01", new_cv_count: 41, offer_count: 2 };
+it("uses candidate counts in the funnel, outcomes and comparison rather than round totals", async () => {
+  const monthly = {
+    ...bucket, period_start: "2026-11-01",
+    candidate_analysis: { ...bucket.candidate_analysis!, new_cv_count: 41, offer_count: 2 },
+  };
   fetchReport.mockResolvedValueOnce(report).mockResolvedValueOnce({ ...report, period: "MONTH", buckets: [monthly] });
   render(<BoschJobInterviewReport jobId="job-1" view="analysis" onAccessLost={vi.fn()}/>);
   const metrics = await screen.findByRole("region", { name: "Phễu tuyển dụng" });
   expect(within(metrics).getByText("18")).toBeTruthy();
-  expect(within(metrics).getByText("1")).toBeTruthy();
+  const interviewed = within(metrics).getByText("Ứng viên đã phỏng vấn").parentElement!;
+  expect(within(interviewed).getByText("1")).toBeTruthy();
+  const outcomes = screen.getByRole("region", { name: "Kết quả phỏng vấn" });
+  expect(within(within(outcomes).getByText("Đạt").parentElement!).getByText("0")).toBeTruthy();
+  const selectedRow = within(screen.getByRole("table")).getAllByRole("row")[1];
+  expect(within(selectedRow).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["18", "12", "1", "0", "0", "1"]);
   fireEvent.click(screen.getByRole("button", { name: "Kỳ trước" }));
   expect(within(metrics).getByText("14")).toBeTruthy();
   expect(within(metrics).getByText("0")).toBeTruthy();
