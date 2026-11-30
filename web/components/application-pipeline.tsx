@@ -489,7 +489,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       {detailLoading && <p role="status">{en ? "Loading details…" : "Đang tải chi tiết…"}</p>}
       {detailError && <div className={`${styles.notice} ${styles.error}`} role="alert">{detailError}<button className={styles.retry} onClick={() => void openDetail(selected)}>{copy.retry}</button></div>}
       {savedCandidate && <p role="status">{en ? "Candidate profile saved." : "Đã lưu hồ sơ ứng viên."}</p>}
-      {detail && candidateTab === "feedback" && <section className={styles.profileCard} aria-label={en ? "Interview rounds" : "Các vòng phỏng vấn"}>
+      {detail && candidateTab === "feedback" && <section className={`${styles.profileCard} ${styles.feedbackHistory}`} aria-label={en ? "Interview rounds" : "Các vòng phỏng vấn"}>
         <h3>{en ? "Interview rounds" : "Các vòng phỏng vấn"}</h3>
         {candidateInterviews.failed ? <p>{en ? "Could not load interview rounds." : "Chưa tải được các vòng phỏng vấn."}
           <button type="button" className={styles.feedbackLink} onClick={() => setFeedbackRevision((value) => value + 1)}>{copy.retry}</button>

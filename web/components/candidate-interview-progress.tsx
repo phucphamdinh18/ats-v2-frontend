@@ -99,7 +99,7 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
   const awaitingLine = featured && completed && !hasFeedback
     ? (en ? "No feedback submitted yet." : "Chưa có ai gửi feedback.")
     : "";
-  return <article className={featured ? styles.feedbackFeature : styles.feedbackRound}>
+  return <article className={`${styles.feedbackRow} ${featured ? styles.feedbackFeature : styles.feedbackRound}`}>
     <div className={styles.feedbackRoundInfo}>
       <strong>{label}{interviewKind(round.interview_type, en)}</strong>
       <div className={styles.feedbackMetadata}>
@@ -112,7 +112,7 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
       </span>}
     </div>
     {completed && (hasFeedback || canWrite) && <div className={styles.feedbackActions}>
-      {hasFeedback && <button type="button" className={styles.actionSecondary} onClick={() => onOpen(round, true)}>
+      {hasFeedback && <button type="button" className={`${styles.actionSecondary} ${styles.feedbackViewButton}`} onClick={() => onOpen(round, true)}>
         {en ? "View feedback" : "Xem feedback"}
       </button>}
       {canWrite && <button type="button" className={hasFeedback ? styles.feedbackLink : styles.actionPrimary} onClick={() => onOpen(round, false)}>

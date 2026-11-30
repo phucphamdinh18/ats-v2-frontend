@@ -242,6 +242,7 @@
 
 .snapshot{
   --snapshot-max-height:max(350px,calc(100dvh - 96px));
+  --feedback-inline-padding:16px;
   display:flex;flex-direction:column;align-self:start;
   height:min(600px,72dvh);min-height:min(350px,65dvh);max-height:var(--snapshot-max-height);
   padding:0 12px 10px 16px;resize:vertical;overflow:hidden;
@@ -266,22 +267,17 @@
 .snapshotMenu button,.moveStage button{display:block;width:100%;padding:8px;border:0;background:none;text-align:left;color:#17334c;white-space:nowrap}
 .snapshotMenu button:hover,.moveStage button:hover:not(:disabled){background:#edf4ff}
 .moveStage button:disabled{color:#647489;cursor:default}
-.feedbackFeature,.feedbackRound{
-  display:grid;grid-template-columns:minmax(0,1fr);gap:8px 16px;
-}
-.feedbackFeature:has(.feedbackActions),.feedbackRound:has(.feedbackActions){
-  grid-template-columns:minmax(0,min(48%,12rem)) minmax(0,max-content);
-  justify-content:start;
+.feedbackRow{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
 }
 .feedbackFeature{
-  align-items:center;
-  margin:3px 0 10px;padding:10px 12px;border:1px solid #d3deeb;border-radius:8px;background:#f7f9fc;
+  margin:3px 0 10px;padding:10px calc(var(--feedback-inline-padding) - 1px);
+  border:1px solid #d3deeb;border-radius:8px;background:#f7f9fc;
 }
-.feedbackRound{
-  align-items:start;
-  padding:10px 0;border-bottom:1px solid #e1e8f1;
-}
-.feedbackRoundInfo{display:grid;justify-items:start;min-width:0;gap:4px;line-height:1.35;overflow-wrap:anywhere}
+.feedbackHistory{padding-inline:var(--feedback-inline-padding)}
+.feedbackRound{padding:12px 0;border-bottom:1px solid #e5e7eb}
+.feedbackRound:last-child{border-bottom:0}
+.feedbackRoundInfo{display:grid;flex:1;justify-items:start;min-width:0;gap:4px;line-height:1.35;overflow-wrap:anywhere}
 .feedbackRoundInfo>span,.feedbackMetadata{font-size:14px;color:#465975}
 .feedbackMetadata{display:grid;justify-items:start;gap:5px}
 .feedbackRoundInfo .feedbackStatus{border-radius:16px;background:#fff0d4;color:#7b4a0b;padding:3px 9px;font-size:13px;font-weight:700}
@@ -289,14 +285,19 @@
 .feedbackByline{
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;
 }
-.feedbackActions{display:grid;justify-items:stretch;text-align:center;gap:5px;min-width:0}
+.feedbackActions{display:grid;flex-shrink:0;justify-items:end;text-align:center;gap:5px}
 .feedbackActions button{margin:0;white-space:normal;overflow-wrap:anywhere}
-.feedbackActions .actionSecondary{border-color:#3069c1;color:#0756bd}
-.feedbackActions .actionPrimary{font-weight:700}
-@container(max-width:330px){
-  .feedbackFeature:has(.feedbackActions),.feedbackRound:has(.feedbackActions){grid-template-columns:minmax(0,1fr)}
-  .feedbackActions{justify-self:start;max-width:100%}
+.feedbackActions .feedbackViewButton{
+  display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;box-sizing:border-box;
+  width:120px;height:32px;min-height:0;padding:0 6px;white-space:nowrap;
+  border:1px solid #1d5fa8;border-radius:4px;color:#1d5fa8;background:#fff;
 }
+.feedbackActions .feedbackViewButton:hover{background:#f4f7fa}
+.feedbackActions .actionPrimary{font-weight:700}
+/* Equal space above and below keeps View feedback centered when Add my feedback is available. */
+.feedbackActions:has(.feedbackLink){grid-template-rows:1fr auto 1fr}
+.feedbackActions:has(.feedbackLink) .feedbackViewButton{grid-row:2}
+.feedbackActions .feedbackLink{grid-row:3}
 .feedbackLink{padding:3px 0;border:0;background:none;color:#0756bd;cursor:pointer}
 .feedbackLink:hover{text-decoration:underline}
 p>.feedbackLink{margin-left:8px}
