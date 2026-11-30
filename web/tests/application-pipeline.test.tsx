@@ -220,7 +220,7 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(await screen.findByText("Vòng 1 · Phỏng vấn cuối")).toBeTruthy();
   });
 
-  it.each([0, 1])("opens the real Round 3 from Overview with %i submitted reviews", async (feedbackCount) => {
+  it.each([0, 1])("opens the real Round 3 from Overview and Feedback with %i submitted reviews", async (feedbackCount) => {
     const round = {
       id: "completed-3", application_id: "Ada", job_id: job.id, round_number: 3,
       starts_at: "2026-11-29T12:00:00Z", interview_type: "INTERVIEW", status: "COMPLETED",
@@ -257,6 +257,22 @@ describe("Bosch list-only hiring pipeline", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Gửi feedback phỏng vấn" }));
     expect(dialog.getByText(/Vòng 3 · Phỏng vấn/)).toBeTruthy();
     await waitFor(() => expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Gửi feedback" }).disabled).toBe(false));
+    fireEvent.click(dialog.getByRole("button", { name: "Hủy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Feedback" }));
+    const rounds = within(await screen.findByRole("region", { name: "Các vòng phỏng vấn" }));
+    const row = within(rounds.getByRole("article"));
+    expect(row.getByText("Vòng 3 · Phỏng vấn")).toBeTruthy();
+    if (feedbackCount) {
+      expect(await row.findByText("Người gửi Linh")).toBeTruthy();
+      expect(row.queryByText("Đã có feedback")).toBeNull();
+      expect(row.getByRole("button", { name: "Thêm feedback của tôi" })).toBeTruthy();
+      fireEvent.click(row.getByRole("button", { name: "Xem feedback" }));
+      expect(await screen.findByText("Check RTOS")).toBeTruthy();
+    } else {
+      expect(row.getByText("Chờ feedback")).toBeTruthy();
+      fireEvent.click(row.getByRole("button", { name: "Viết feedback" }));
+      expect(dialog.getByText(/Vòng 3 · Phỏng vấn/)).toBeTruthy();
+    }
     expect(api.invoke.mock.calls.every(([, arg]) => arg.body.interview_id === round.id)).toBe(true);
   });
 

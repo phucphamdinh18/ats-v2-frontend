@@ -92,8 +92,9 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
   });
   const authors = reviewers.map(({ name }) => name).join(", ");
   const singleRole = featured && reviewers.length === 1 ? reviewers[0].role : undefined;
+  const authorLabel = en ? (featured ? "By" : "Submitted by") : "Người gửi";
   const authorLine = authors
-    ? `${en ? "By" : "Người gửi"} ${authors}${singleRole ? ` · ${roleLabel(singleRole, getCopy(en ? "en" : "vi"))}` : ""}`
+    ? `${authorLabel} ${authors}${singleRole ? ` · ${roleLabel(singleRole, getCopy(en ? "en" : "vi"))}` : ""}`
     : "";
   const awaitingLine = featured && completed && !hasFeedback
     ? (en ? "No feedback submitted yet." : "Chưa có ai gửi feedback.")
@@ -103,7 +104,7 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
       <strong>{label}{interviewKind(round.interview_type, en)}</strong>
       <div className={styles.feedbackMetadata}>
         <span><time dateTime={round.starts_at}>{date}</time> · {completed ? (en ? "Completed" : "Đã hoàn tất") : (en ? "Scheduled" : "Đã lên lịch")}</span>
-        {completed && <span className={styles.feedbackStatus} data-submitted={hasFeedback}>{hasFeedback
+        {completed && (featured || !hasFeedback) && <span className={styles.feedbackStatus} data-submitted={hasFeedback}>{hasFeedback
           ? (en ? "Feedback submitted" : "Đã có feedback") : (en ? "Awaiting feedback" : "Chờ feedback")}</span>}
       </div>
       {(authorLine || awaitingLine) && <span className={styles.feedbackByline} title={authorLine || undefined}>
