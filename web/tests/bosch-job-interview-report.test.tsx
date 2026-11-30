@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { Editor } from "@tiptap/react";
 import BoschJobInterviewReport from "../components/bosch-job-interview-report";
+import FeedbackSummary, { encodeFeedbackSummary } from "../components/feedback-summary";
 import type { InterviewReportBucket, JobInterviewFeedbackReport } from "../lib/interviews";
 
 const { fetchReport, invoke } = vi.hoisted(() => ({ fetchReport: vi.fn(), invoke: vi.fn() }));
@@ -45,6 +47,22 @@ const report: JobInterviewFeedbackReport = {
 
 afterEach(() => { cleanup(); fetchReport.mockReset(); invoke.mockReset(); });
 
+it("renders formatted summaries with only approved markup and secure links", () => {
+  const unchecked = `ats-feedback-html:v1
+    <p style="text-align: center; position: fixed">Review <em>notes</em></p>
+    <a href="http://example.com/notes">Old link</a>
+    <a href="https://example.com/notes">Secure link</a>
+    <table><tbody><tr><th>Area</th><td>Debugging</td></tr></tbody></table>`;
+  const { container } = render(<FeedbackSummary value={unchecked}/>);
+  expect(container.querySelector("p")?.style.textAlign).toBe("center");
+  expect(container.querySelector("p")?.style.position).toBe("");
+  expect(screen.queryByRole("link", { name: "Old link" })).toBeNull();
+  expect(screen.getByText("Old link")).toBeTruthy();
+  const link = screen.getByRole("link", { name: "Secure link" });
+  expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(within(screen.getByRole("table")).getByText("Debugging")).toBeTruthy();
+});
+
 it("shows one row per interview, including interviews without feedback, and filters by candidate, interviewer and outcome", async () => {
   fetchReport.mockResolvedValue(report);
   render(<BoschJobInterviewReport jobId="job-1" view="feedback" onAccessLost={vi.fn()}/>);
@@ -73,9 +91,11 @@ it("lets an assigned reviewer submit from a completed round with existing feedba
     interviewers: [...report.interviews[0].interviewers, { id: viewerId, name: "Own user" }],
   };
   const before = { ...report, interviews: [assignedRound, report.interviews[1]] };
+  const formatted = '<p style="text-align: right"><strong>Round review</strong> · <a href="https://example.com/notes">Notes</a></p>';
+  const storedSummary = encodeFeedbackSummary("Round review · Notes", formatted);
   const submitted = {
     ...report.feedback[0], id: "my-feedback", interviewer_id: viewerId, interviewer_name: "Own user",
-    score: 2, recommendation: "NO" as const, summary: "Round review",
+    score: 2, recommendation: "NO" as const, summary: storedSummary,
   };
   const after: JobInterviewFeedbackReport = {
     ...before,
@@ -89,23 +109,28 @@ it("lets an assigned reviewer submit from a completed round with existing feedba
   render(<BoschJobInterviewReport jobId="job-1" jobTitle="Engineer" viewerId={viewerId} view="feedback" onAccessLost={vi.fn()}/>);
   const panel = within(await screen.findByRole("complementary", { name: "Chi tiết feedback" }));
   fireEvent.click(panel.getByRole("button", { name: "Viết feedback" }));
-  const dialog = within(screen.getByRole("dialog", { name: assignedRound.candidate_name }));
+  const dialog = within(screen.getByRole("dialog", { name: "Gửi feedback phỏng vấn" }));
+  expect(dialog.getByRole("heading", { name: assignedRound.candidate_name })).toBeTruthy();
   await waitFor(() => expect(
     dialog.getByRole<HTMLButtonElement>("button", { name: "Gửi feedback" }).disabled,
   ).toBe(false));
-  fireEvent.change(dialog.getByRole("combobox", { name: "Điểm" }), { target: { value: "2" } });
+  expect(dialog.getByRole<HTMLInputElement>("radio", { name: "3/5 sao" }).checked).toBe(true);
+  fireEvent.click(dialog.getByRole("radio", { name: "2/5 sao" }));
+  expect(dialog.getByText("2/5")).toBeTruthy();
   fireEvent.change(dialog.getByRole("combobox", { name: "Đề xuất" }), { target: { value: "NO" } });
-  fireEvent.change(dialog.getByRole("textbox", { name: "Nhận xét" }), { target: { value: "Round review" } });
+  const textbox = await dialog.findByRole<HTMLElement & { editor: Editor }>("textbox", { name: "Nhận xét" });
+  act(() => { textbox.editor.commands.setContent(formatted); });
   fireEvent.click(dialog.getByRole("button", { name: "Gửi feedback" }));
   fireEvent.click(await dialog.findByRole("button", { name: "Thử lại cập nhật" }));
   expect(await panel.findByText("Round review")).toBeTruthy();
+  expect(panel.getByRole("link", { name: "Notes" }).getAttribute("href")).toBe("https://example.com/notes");
   expect(panel.getByText("Trái chiều")).toBeTruthy();
   expect(panel.queryByRole("button", { name: "Viết feedback" })).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
   const first = invoke.mock.calls[1][1].body;
   expect(first).toMatchObject({
     action: "feedback_submit", interview_id: assignedRound.id, score: 2,
-    recommendation: "NO", summary: "Round review", request_id: expect.any(String),
+    recommendation: "NO", summary: storedSummary, request_id: expect.any(String),
   });
   expect(invoke.mock.calls[2][1].body).toEqual(first);
   expect(fetchReport.mock.calls).toEqual([["job-1", "WEEK"], ["job-1", "WEEK"]]);

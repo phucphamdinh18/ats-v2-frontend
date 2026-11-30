@@ -10,8 +10,11 @@ import {
   type TaskDetail,
 } from "@/lib/home-data";
 type TaskOwner = { user_id: string; display_name: string; role: string };
-import type { InterviewWorklistItem } from "@/lib/interviews";
+import type { InterviewFeedback, InterviewWorklistItem } from "@/lib/interviews";
+import InterviewFeedbackFields from "./interview-feedback-fields";
+import FeedbackSummary, { FEEDBACK_SUMMARY_LIMIT } from "./feedback-summary";
 import styles from "./bosch-home-dashboard.module.css";
+import feedbackStyles from "./interview-feedback.module.css";
 export type DialogInterview = Pick<InterviewWorklistItem,
   "id" | "candidate_name" | "interview_type" | "starts_at" | "status" | "is_participant" | "feedback_submitted"
 > & {
@@ -54,8 +57,8 @@ export default function HomeWorkDialog({
         summary: string | null;
       }[]
     >([]);
-  const [score, setScore] = useState("3"),
-    [recommendation, setRecommendation] = useState("YES"),
+  const [score, setScore] = useState(3),
+    [recommendation, setRecommendation] = useState<InterviewFeedback["recommendation"]>("YES"),
     [summary, setSummary] = useState("");
   const [memberError, setMemberError] = useState(false);
   const pending = useRef<Record<string, unknown> | null>(null),
@@ -167,13 +170,14 @@ export default function HomeWorkDialog({
   const mine =
     interview?.is_participant &&
     !interview.feedback_submitted &&
+    !feedback.some((row) => row.interviewer_id === userId) &&
     interview.status === "COMPLETED";
   const url = safeMeetingUrl(interview?.meeting_url || null);
   function trap(e: React.KeyboardEvent) {
     if (e.key === "Escape" && !saving) onClose();
     if (e.key !== "Tab") return;
     const nodes = dialog.current?.querySelectorAll<HTMLElement>(
-      'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]',
+      'button:not(:disabled),a[href],input:not([type="radio"]):not(:disabled),input[type="radio"]:checked:not(:disabled),select:not(:disabled),textarea:not(:disabled),[contenteditable="true"],[tabindex="0"]',
     );
     if (!nodes?.length) return;
     const first = nodes[0],
@@ -193,12 +197,14 @@ export default function HomeWorkDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="home-work-heading"
-        className={styles.dialog}
+        className={mine ? `${styles.dialog} ${feedbackStyles.dialog}` : styles.dialog}
         onKeyDown={trap}
       >
         <header className={styles.dialogHead}>
-          <h2 id="home-work-heading">
-            {taskId
+          <h2 id="home-work-heading" className={mine ? feedbackStyles.title : undefined}>
+            {mine
+              ? en ? "Submit interview feedback" : "Gửi feedback phỏng vấn"
+              : taskId
               ? en
                 ? "Assigned task"
                 : "Công việc được giao"
@@ -320,12 +326,11 @@ export default function HomeWorkDialog({
         )}
         {interview && (
           <>
-            <p>
-              {interview.job_title && <>{interview.job_title} · </>}
-              {interviewKind(interview.interview_type, en)}
-            </p>
+            {mine && <h3 className={feedbackStyles.candidate}>{interview.candidate_name}</h3>}
+            {interview.job_title && <p>{interview.job_title}</p>}
             <p>
               <CalendarClock size={16} />
+              {interviewKind(interview.interview_type, en)} ·{" "}
               {new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
                 timeZone: HOME_TIME_ZONE,
                 dateStyle: "medium",
@@ -349,38 +354,35 @@ export default function HomeWorkDialog({
                 {en ? "Join meeting" : "Mở cuộc họp"}
               </a>
             )}
-            <h3>{en ? "Interview team" : "Nhóm phỏng vấn"}</h3>
-            <ul>
-              {interview.participants?.map((p) => (
-                <li key={p.id}>
-                  {p.display_name}{p.role && ` · ${p.role}`}
-                </li>
-              ))}
-            </ul>
+            {interview.participants.length > 0 && <p className={feedbackStyles.team}>
+              <strong>{en ? "Interview team" : "Nhóm phỏng vấn"}</strong>
+              <span>{interview.participants.map((person) => person.role ? `${person.display_name} (${person.role})` : person.display_name).join(", ")}</span>
+            </p>}
             {!!feedback.length && (
               <>
                 <h3>Feedback</h3>
                 {feedback.map((f, i) => (
-                  <p key={`${f.interviewer_id}-${i}`}>
-                    {interview.participants.find(
+                  <div key={`${f.interviewer_id}-${i}`}>
+                    <p>{interview.participants.find(
                       (p) => p.id === f.interviewer_id,
                     )?.display_name || "—"}{" "}
-                    · {f.score}/5 · {f.recommendation}
-                    <br />
-                    {f.summary}
-                  </p>
+                    · {f.score}/5 · {f.recommendation}</p>
+                    {f.summary && <FeedbackSummary value={f.summary}/>}
+                  </div>
                 ))}
               </>
             )}
             {mine && (
               <form
+                className={feedbackStyles.form}
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (summary.length > FEEDBACK_SUMMARY_LIMIT || loading || pending.current) return;
                   void mutate(
                     {
                       action: "feedback_submit",
                       interview_id: interview.id,
-                      score: Number(score),
+                      score,
                       recommendation,
                       summary: summary.trim(),
                     },
@@ -388,50 +390,18 @@ export default function HomeWorkDialog({
                   );
                 }}
               >
-                <h3>{en ? "Submit your feedback" : "Gửi đánh giá của bạn"}</h3>
-                <label>
-                  {en ? "Score" : "Điểm"}
-                  <select
-                    value={score}
-                    onChange={(e) => setScore(e.target.value)}
-                    disabled={saving || !!pending.current}
-                  >
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <option key={s} value={s}>
-                        {s}/5
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {en ? "Recommendation" : "Đề xuất"}
-                  <select
-                    value={recommendation}
-                    onChange={(e) => setRecommendation(e.target.value)}
-                    disabled={saving || !!pending.current}
-                  >
-                    <option value="STRONG_YES">Strong yes</option>
-                    <option value="YES">Yes</option>
-                    <option value="NO">No</option>
-                    <option value="STRONG_NO">Strong no</option>
-                  </select>
-                </label>
-                <label>
-                  {en ? "Summary" : "Nhận xét"}
-                  <textarea
-                    value={summary}
-                    maxLength={4000}
-                    onChange={(e) => setSummary(e.target.value)}
-                    disabled={saving || !!pending.current}
-                  />
-                </label>
-                <button
-                  className={styles.primaryAction}
-                  disabled={saving || loading}
-                  type="submit"
-                >
-                  {en ? "Submit feedback" : "Gửi feedback"}
-                </button>
+                <InterviewFeedbackFields en={en} score={score} recommendation={recommendation}
+                  summaryLength={summary.length} onSummary={setSummary} onScore={setScore} onRecommendation={setRecommendation}
+                  disabled={saving || !!pending.current}/>
+                <div className={feedbackStyles.footer}>
+                  <button type="button" className={styles.outlineAction} disabled={saving} onClick={onClose}>
+                    {en ? "Cancel" : "Hủy"}
+                  </button>
+                  <button className={styles.primaryAction}
+                    disabled={saving || loading || !!pending.current || summary.length > FEEDBACK_SUMMARY_LIMIT} type="submit">
+                    {en ? "Submit feedback" : "Gửi feedback"}
+                  </button>
+                </div>
               </form>
             )}
             {!mine && (

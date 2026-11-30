@@ -13,6 +13,7 @@ import {
 } from "@/lib/interviews";
 import { useLanguage } from "./language";
 import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
+import FeedbackSummary from "./feedback-summary";
 import styles from "./bosch-v2-interview-report.module.css";
 
 type Locale = "vi" | "en";
@@ -103,8 +104,10 @@ function FeedbackDetails({
         <div><dt>{en ? "Score" : "Điểm"}</dt><dd>{row.score}/5</dd></div>
         <div><dt>{en ? "Recommendation" : "Đề xuất"}</dt><dd>{recommendation[row.recommendation][locale]}</dd></div>
       </dl>
+      {row.summary && <div className={styles.reviewText}>
+        <h5>{en ? "Summary" : "Nhận xét"}</h5><FeedbackSummary value={row.summary}/>
+      </div>}
       {([
-        [en ? "Summary" : "Nhận xét", row.summary],
         [en ? "Strengths" : "Điểm mạnh", row.strengths],
         [en ? "Concerns" : "Điểm cần cân nhắc", row.concerns],
       ] as const).filter(([, value]) => value).map(([label, value]) => <div className={styles.reviewText} key={label}><h5>{label}</h5><p>{value}</p></div>)}

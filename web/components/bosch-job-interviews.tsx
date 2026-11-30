@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { listApplications, type Application } from "@/lib/applications";
 import { cancelInterview, completeInterview, createInterview, rescheduleInterview, listInterviewAvailability, listInterviewDecisions, listInterviewFeedback, listInterviewRoster, listInterviewWorklist, submitInterviewDecision, submitInterviewFeedback, syncInterviewGoogleCalendar, type InterviewBusySlot, type InterviewDecision, type InterviewFeedback, type InterviewGoogleCalendarStatus, type InterviewRosterMember, type InterviewStatus, type InterviewWorklistItem } from "@/lib/interviews";
 import { beginGoogleCalendarConnection } from "@/lib/google-calendar";
+import InterviewFeedbackFields from "./interview-feedback-fields";
+import FeedbackSummary, { FEEDBACK_SUMMARY_LIMIT } from "./feedback-summary";
 import { ApiError } from "@/lib/supabase";
 import { useLanguage } from "./language";
 import styles from "./bosch-v2-job-detail.module.css";
@@ -119,20 +121,26 @@ export function InterviewLifecycleActions({ item, en, onChanged, onAccessLost }:
         </div>
       </div>
     </form>}
-    {item.status === "COMPLETED" && item.is_participant && !item.feedback_submitted && <form onSubmit={(event) => { event.preventDefault(); void submit(() => submitInterviewFeedback({ interviewId: item.id, score, recommendation, strengths, concerns, summary }), en ? "Feedback submitted." : "Đã gửi feedback."); }}>
-      <label className={styles.bookingField}><span>{en ? "Score (1–5)" : "Điểm (1–5)"}</span><select value={score} onChange={(event) => setScore(Number(event.target.value))}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option><option value={4}>4</option><option value={5}>5</option></select></label>
-      <label className={styles.bookingField}><span>{en ? "Recommendation" : "Đề xuất"}</span><select value={recommendation} onChange={(event) => setRecommendation(event.target.value as InterviewFeedback["recommendation"])}><option value="STRONG_YES">Strong yes</option><option value="YES">Yes</option><option value="NO">No</option><option value="STRONG_NO">Strong no</option></select></label>
+    {item.status === "COMPLETED" && item.is_participant && !item.feedback_submitted && <form onSubmit={(event) => {
+      event.preventDefault();
+      if (busy || summary.length > FEEDBACK_SUMMARY_LIMIT) return;
+      void submit(() => submitInterviewFeedback({ interviewId: item.id, score, recommendation, strengths, concerns, summary }), en ? "Feedback submitted." : "Đã gửi feedback.");
+    }}>
+      <InterviewFeedbackFields en={en} score={score} recommendation={recommendation} summaryLength={summary.length}
+        onSummary={setSummary} onScore={setScore} onRecommendation={setRecommendation} disabled={busy}/>
       <label className={styles.bookingField}><span>{en ? "Strengths" : "Điểm mạnh"}</span><textarea maxLength={4000} rows={2} value={strengths} onChange={(event) => setStrengths(event.target.value)} /></label>
       <label className={styles.bookingField}><span>{en ? "Concerns" : "Điểm cần cân nhắc"}</span><textarea maxLength={4000} rows={2} value={concerns} onChange={(event) => setConcerns(event.target.value)} /></label>
-      <label className={styles.bookingField}><span>{en ? "Summary" : "Tóm tắt"}</span><textarea maxLength={4000} rows={2} value={summary} onChange={(event) => setSummary(event.target.value)} /></label>
-      <button type="submit" className={styles.outline} disabled={busy}>{en ? "Submit feedback" : "Gửi feedback"}</button>
+      <button type="submit" className={styles.outline} disabled={busy || summary.length > FEEDBACK_SUMMARY_LIMIT}>{en ? "Submit feedback" : "Gửi feedback"}</button>
     </form>}
     {item.status === "COMPLETED" && item.can_decide && feedback.length > 0 && decisions.length === 0 && <form onSubmit={(event) => { event.preventDefault(); void submit(() => submitInterviewDecision({ interviewId: item.id, decision, note: decisionNote }), en ? "Decision recorded." : "Đã ghi nhận quyết định."); }}>
       <label className={styles.bookingField}><span>{en ? "Hiring decision" : "Quyết định tuyển dụng"}</span><select value={decision} onChange={(event) => setDecision(event.target.value as InterviewDecision["decision"])}><option value="PROCEED">Proceed</option><option value="HOLD">Hold</option><option value="DECLINE">Decline</option></select></label>
       <label className={styles.bookingField}><span>{en ? "Decision note (required for Decline)" : "Lý do (bắt buộc nếu từ chối)"}</span><textarea maxLength={1000} rows={2} value={decisionNote} onChange={(event) => setDecisionNote(event.target.value)} /></label>
       <button type="submit" className={styles.outline} disabled={busy || (decision === "DECLINE" && !decisionNote.trim())}>{en ? "Record decision" : "Ghi quyết định"}</button>
     </form>}
-    {feedback.length > 0 && <div><strong>{en ? "Feedback received" : "Feedback đã nhận"}</strong>{feedback.map((row) => <p key={row.id}>{row.score}/5 · {row.recommendation}{row.summary ? " · " + row.summary : ""}</p>)}</div>}
+    {feedback.length > 0 && <div><strong>{en ? "Feedback received" : "Feedback đã nhận"}</strong>{feedback.map((row) => <div key={row.id}>
+      <p>{row.score}/5 · {row.recommendation}</p>
+      {row.summary && <FeedbackSummary value={row.summary}/>}
+    </div>)}</div>}
     {decisions.map((row) => <p key={row.id} role="status">{en ? "Decision" : "Quyết định"}: {row.decision}{row.note ? " · " + row.note : ""}</p>)}
   </section>;
 }
