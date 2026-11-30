@@ -15,8 +15,7 @@ import styles from "./bosch-v2-job-detail.module.css";
 import type { Application } from "@/lib/applications";
 import { getCopy, roleLabel } from "@/lib/i18n";
 
-type Tab = "pipeline" | "details" | "sourcing" | "interviews" | "offers" | "team" | "activity";
-type InterviewView = "calendar" | "candidate-email" | "feedback" | "analysis";
+type InterviewView = "calendar" | "candidate-email" | "feedback";
 type Props = {
   job: Job;
   onBack: () => void;
@@ -31,15 +30,17 @@ type Props = {
   membershipLoadFailed?: boolean;
   canManageApplications?: boolean;
 };
-const tabs: { id: Tab; label: string }[] = [
-  { id: "pipeline", label: "Pipeline" },
-  { id: "details", label: "Job Details" },
-  { id: "sourcing", label: "Sourcing" },
-  { id: "interviews", label: "Interviews" },
-  { id: "offers", label: "Offers" },
-  { id: "team", label: "Team & Access" },
-  { id: "activity", label: "Activity" },
-];
+const tabs = [
+  { id: "pipeline", en: "Pipeline", vi: "Pipeline" },
+  { id: "details", en: "Job Details", vi: "Chi tiết Job" },
+  { id: "interviews", en: "Interviews", vi: "Phỏng vấn" },
+  { id: "offers", en: "Offers", vi: "Offers" },
+  { id: "analysis", en: "Recruitment Analysis", vi: "Phân tích tuyển dụng" },
+  { id: "team", en: "Team & Access", vi: "Nhóm & Quyền" },
+  { id: "activity", en: "Activity", vi: "Hoạt động" },
+] as const;
+type Tab = (typeof tabs)[number]["id"];
+const savedTabs = [...tabs.map(({ id }) => id), "templates"] as const;
 const NOOP_ACCESS = () => {};
 function readableDate(value: string | null | undefined, locale: "vi" | "en") {
   if (!value) return "—";
@@ -53,10 +54,11 @@ export default function BoschJobDetail({ job, onBack, onEdit, canViewOffers, can
   const en = locale === "en";
   const copy = getCopy(locale);
   const [tab, setTab] = useState<Tab>(() => {
-    const saved = readViewState<Tab | "templates">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", ["pipeline", "details", "sourcing", "interviews", "templates", "offers", "team", "activity"]);
+    const saved = readViewState<Tab | "templates">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
+    if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return "analysis";
     return saved === "templates" ? "interviews" : saved;
   });
-  const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback", "analysis"]));
+  const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
   const [actionsOpen, setActionsOpen] = useState(false);
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
   const [initialBookingApplicationId, setInitialBookingApplicationId] = useState<string | undefined>();
@@ -107,7 +109,10 @@ export default function BoschJobDetail({ job, onBack, onEdit, canViewOffers, can
       <span><Target size={16}/>{en ? "SLA target" : "Mục tiêu SLA"}: {job.sla_target_workdays == null ? "—" : `${job.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}`}</span>
     </div>
     <nav className={styles.tabs} aria-label={en ? "Job sections" : "Các tab của Job"}>
-      {tabs.filter(x=>x.id!=="offers" || canViewOffers).map(x=><button type="button" key={x.id} className={tab===x.id?styles.active:""} aria-current={tab===x.id?"page":undefined} onClick={() => setTab(x.id)}>{en ? x.label : ({pipeline:"Pipeline", details:"Chi tiết Job", sourcing:"Nguồn tuyển", interviews:"Phỏng vấn", offers:"Offers", team:"Nhóm & Quyền", activity:"Hoạt động"} as Record<Tab, string>)[x.id]}</button>)}
+      {tabs.filter(({ id }) => id !== "offers" || canViewOffers).map((item) =>
+        <button type="button" key={item.id} className={tab === item.id ? styles.active : ""}
+          aria-current={tab === item.id ? "page" : undefined} onClick={() => setTab(item.id)}>{item[locale]}</button>
+      )}
     </nav>
     {tab === "pipeline" && <div className={styles.content}>{pipelineChildren}</div>}
     {tab === "details" && <section className={styles.aux} aria-label={en ? "Job Details" : "Chi tiết Job"}>
@@ -131,36 +136,26 @@ export default function BoschJobDetail({ job, onBack, onEdit, canViewOffers, can
         </dl></section>
       </div><p className={styles.footnote}>{en ? "SLA target is configured by Level/Function/Season. The Job API does not provide actual SLA, Hiring Manager or TA PIC." : "SLA mục tiêu lấy từ ma trận Level/Function/Season. API Job chưa cung cấp SLA thực tế, tên HM hoặc TA PIC."}</p>
     </section>}
-    {tab === "sourcing" && <section className={styles.aux} aria-label={en ? "Job sourcing" : "Nguồn tuyển theo Job"}>
-      <div className={styles.sectionHead}><div><h2>{en ? "Sourcing" : "Nguồn tuyển"}</h2><p>{en ? "Authorized sourcing breakdown for this Job." : "Phân bổ nguồn hồ sơ của Job theo dữ liệu được cấp quyền."}</p></div></div>
-      <div className={styles.summaryGrid}>
-        <div><span>{en ? "Applications" : "Hồ sơ"}</span><strong>{job.metrics?.total_candidates ?? "—"}</strong></div>
-        <div><span>{en ? "Distinct sources" : "Số nhóm nguồn"}</span><strong>{job.metrics?.source_summary ? new Set(job.metrics.source_summary.map(x => x.source)).size : "—"}</strong></div>
-        <div><span>{en ? "Interview stage" : "Đang ở vòng phỏng vấn"}</span><strong>{job.metrics?.interview_count ?? "—"}</strong></div>
-      </div>
-      {job.metrics?.source_summary?.length ? <div className={styles.tableScroll}><table className={styles.nativeTable}><thead><tr><th>{en ? "Source" : "Nguồn"}</th><th>{en ? "Sub-source" : "Nguồn chi tiết"}</th><th>{en ? "Ownership" : "Quyền sở hữu"}</th><th>{en ? "Applications" : "Hồ sơ"}</th></tr></thead><tbody>
-        {job.metrics.source_summary.map(x => <tr key={`${x.source}:${x.sub_source}:${x.source_ownership}`}><td>{x.source}</td><td>{x.sub_source}</td><td>{x.source_ownership}</td><td>{x.count}</td></tr>)}
-      </tbody></table></div> : <p className={styles.empty}>{en ? "Sourcing data is not available for this Job." : "Job này chưa có dữ liệu nguồn tuyển dụng được API trả về."}</p>}
-      <p className={styles.footnote}>{en ? "Counts are Job applications, not unique candidates or source effectiveness scores." : "Các số này là lượt hồ sơ theo Job, không phải ứng viên duy nhất hay điểm hiệu quả nguồn."}</p>
-    </section>}
     {tab === "interviews" && <section className={styles.interviewWorkspace} aria-label={en ? "Interview workspace" : "Không gian phỏng vấn"}>
       <div className={styles.interviewViews} role="tablist" aria-label={en ? "Interview views" : "Các chế độ phỏng vấn"}>
         <button type="button" role="tab" aria-selected={interviewView === "calendar"} className={interviewView === "calendar" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("calendar")}>{en ? "Internal calendar" : "Lịch nội bộ"}</button>
         <button type="button" role="tab" aria-selected={interviewView === "candidate-email"} className={interviewView === "candidate-email" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("candidate-email")}>{en ? "Candidate invitation" : "Thư mời ứng viên"}</button>
-        <button type="button" role="tab" aria-selected={interviewView === "feedback"} className={interviewView === "feedback" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("feedback")}>{en ? "Feedback" : "Feedback"}</button>
-        <button type="button" role="tab" aria-selected={interviewView === "analysis"} className={interviewView === "analysis" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("analysis")}>{en ? "Analysis" : "Phân tích"}</button>
+        <button type="button" role="tab" aria-selected={interviewView === "feedback"} className={interviewView === "feedback" ? styles.interviewViewActive : ""} onClick={() => setInterviewView("feedback")}>Feedback</button>
       </div>
-      <div role="tabpanel" aria-label={({ calendar: en ? "Internal calendar" : "Lịch nội bộ", "candidate-email": en ? "Candidate invitation" : "Thư mời ứng viên", feedback: "Feedback", analysis: en ? "Analysis" : "Phân tích" })[interviewView]}>
+      <div role="tabpanel" aria-label={({ calendar: en ? "Internal calendar" : "Lịch nội bộ", "candidate-email": en ? "Candidate invitation" : "Thư mời ứng viên", feedback: "Feedback" })[interviewView]}>
         {interviewView === "calendar"
           ? <BoschJobInterviews key={job.id} jobId={job.id} initialApplicationId={initialBookingApplicationId} showWorklist onAccessLost={onAccessLost || NOOP_ACCESS} onBooked={(application) => { setSelectedApplication(application); setInterviewView("candidate-email"); }}/>
           : interviewView === "candidate-email"
             ? <BoschInterviewTemplates key={job.id} jobId={job.id} initialApplication={selectedApplication} jobTitle={job.title} onAccessLost={onAccessLost || NOOP_ACCESS}/>
-            : <BoschJobInterviewReport key={`${job.id}-${interviewView}`} jobId={job.id} view={interviewView} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
+            : <BoschJobInterviewReport key={job.id} jobId={job.id} view="feedback" onAccessLost={onAccessLost || NOOP_ACCESS}/>}
       </div>
     </section>}
     {tab === "offers" && canViewOffers && <section className={styles.embedded} aria-label="Job Offers">
       <BoschOffersWorkspace key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS}/>
     </section>}
+    {tab === "analysis" && <div className={styles.interviewWorkspace}>
+      <BoschJobInterviewReport key={job.id} jobId={job.id} view="analysis" onAccessLost={onAccessLost || NOOP_ACCESS}/>
+    </div>}
     {tab === "team" && (canAdmin ? <JobTeamAccess key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS}/> : <section className={styles.aux} aria-label={en ? "Team & Access" : "Nhóm & Phân quyền"}>
       <div className={styles.sectionHead}><div><h2>{en ? "Team & Access" : "Nhóm & Phân quyền"}</h2><p>{en ? "Your current permissions for this Job." : "Quyền truy cập của tài khoản hiện tại đối với Job này."}</p></div></div>
       <div className={styles.detailsGrid}>

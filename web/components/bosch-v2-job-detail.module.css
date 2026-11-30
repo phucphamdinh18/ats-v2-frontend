@@ -56,11 +56,6 @@
 .detailPane h3{font-size:var(--ats-font-section);font-weight:800;margin:0 0 12px}
 .facts dt{font-size:var(--ats-font-body)}
 .facts dd{font-size:var(--ats-font-body)}
-.summaryGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:15px;gap:0}
-.summaryGrid>div{display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:88px;background:#fbfcfd;border:1px solid #e1e6ec;border-right:0;gap:5px;text-align:center;padding:9px}
-.summaryGrid>div:last-child{border-right:1px solid #e1e6ec}
-.summaryGrid span{font-size:var(--ats-font-body);color:#586b83;font-weight:700}
-.summaryGrid strong{font-size:24px;font-weight:850}
 .tableScroll{width:100%;max-width:100%;overflow-x:auto;min-width:0;overscroll-behavior-x:contain;border:1px solid #dde3eb;border-radius:6px}
 .nativeTable{min-width:500px;table-layout:auto}
 .nativeTable th{font-weight:850;font-size:var(--ats-font-meta);color:#2e4057}
@@ -91,7 +86,7 @@
 .interviewViews button:focus-visible{outline:2px solid #367fc1;outline-offset:2px}
 .embedded>.sectionHead{border:1px solid #d9dfe6;border-radius:6px;padding:14px;margin-bottom:14px}
 @media(max-width:950px){.detailsGrid,.twoColumn{grid-template-columns:1fr}.facts{grid-template-columns:minmax(110px,160px) minmax(0,1fr)}}
-@media(max-width:580px){.summaryGrid strong{font-size:19px}.summaryGrid span{font-size:var(--ats-font-body)}.aux{padding:12px}.facts{grid-template-columns:minmax(100px,40%) minmax(0,1fr)}}
+@media(max-width:580px){.aux{padding:12px}.facts{grid-template-columns:minmax(100px,40%) minmax(0,1fr)}}
 @media(max-width:580px){.interviewViews{width:100%}.interviewViews button{flex:1 1 auto;white-space:normal;text-align:center;padding:8px 9px}}
 
 
@@ -126,10 +121,6 @@
   .facts,.detailPane .facts{grid-template-columns:minmax(85px,38%) minmax(0,1fr)}
   .facts dt,.facts dd{padding:9px 0}
   .nativeTable th,.nativeTable td{padding:9px 5px;font-size:var(--ats-font-body)}
-  .summaryGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .summaryGrid>div{padding:7px 4px}
-  .summaryGrid strong{font-size:18px}
-  .summaryGrid span{font-size:var(--ats-font-body);overflow-wrap:anywhere}
   .pager{justify-content:flex-start}
   
   
@@ -147,7 +138,6 @@
   .sectionHead{align-items:stretch}
 }
 @media(max-width:420px){
-  .summaryGrid>div{min-width:0}
   .metadata span{overflow-wrap:anywhere}
   .tableScroll{overflow-x:auto}
 }
