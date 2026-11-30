@@ -4,7 +4,7 @@ div.dialog {
 }
 .dialog .title { margin: 0; font-size: clamp(21px, 2.8vw, 28px); }
 .dialog .candidate { margin: 0 0 8px; font-size: clamp(18px, 2.3vw, 24px); }
-div.readDialog { width: min(100%, 840px); padding: clamp(20px, 3vw, 32px); }
+div.readDialog { width: min(100%, 1040px); padding: clamp(20px, 3vw, 32px); }
 .readDialog .candidate { font-size: clamp(21px, 2.6vw, 28px); }
 .interviewContext { display: grid; gap: 10px; overflow-wrap: anywhere; }
 .interviewMeta, .interviewTeam, .interviewTeam ul { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
@@ -16,16 +16,26 @@ div.readDialog { width: min(100%, 840px); padding: clamp(20px, 3vw, 32px); }
 .reviews { display: grid; gap: 14px; margin-top: 22px; padding-top: 20px; border-top: 1px solid #cbd7e5; }
 .dialog .reviews > h3 { margin: 0; font-size: clamp(19px, 2.35vw, 24px); }
 .reviewCard { display: grid; min-width: 0; gap: 16px; padding: clamp(12px, 2.1vw, 20px); border: 1px solid #cad5e3; border-radius: 7px; }
-.reviewHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.12fr); }
+.reviewHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(350px, 1.7fr); }
 .reviewer { display: flex; align-items: center; min-width: 0; gap: 12px; padding-right: 12px; overflow-wrap: anywhere; }
 .reviewer h4 { margin: 0; font-size: 16px; line-height: 1.35; }
 .reviewer h4 + span { color: #465975; font-size: 14px; }
 .reviewerInitials { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 7px; background: #d9effc; color: #123759; font-weight: 700; }
-.reviewRatings { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); margin: 0; }
-.reviewRatings > div { min-width: 0; padding-left: clamp(10px, 2.5vw, 24px); border-left: 1px solid #cbd7e5; }
-.reviewRatings dt { margin: 0 0 6px; color: #465975; font-size: 14px; overflow-wrap: anywhere; }
+.reviewRatings { display: grid; grid-template-columns: repeat(2, minmax(max-content, 1fr)); margin: 0; padding: 0; }
+.reviewRatings > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding-left: clamp(10px, 2.5vw, 24px);
+  border-left: 1px solid #cbd7e5;
+  font: inherit;
+}
+.reviewRatings dt { color: #465975; font-size: 14px; white-space: nowrap; }
 .reviewRatings dd { margin: 0; }
-.reviewRatings .readRating { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; }
+.reviewRatings .readRating { display: flex; align-items: center; gap: 9px; }
 .readRating svg { color: #71859e; }
 .readRating svg[data-filled="true"] { fill: #f59e0b; color: #b96500; }
 .reviewBadge { display: inline-block; padding: 4px 9px; border-radius: 6px; background: #e9edf1; color: #33475e; font-weight: 650; overflow-wrap: anywhere; }
@@ -148,13 +158,17 @@ div.readDialog { width: min(100%, 840px); padding: clamp(20px, 3vw, 32px); }
   .content :is(td, th) { padding: 4px; }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 680px) {
   .reviewHeader { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .reviewer { padding-right: 0; }
   .reviewRatings > div:first-child { padding-left: 0; border-left: 0; }
-  .reviewRatings { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
   .readRating .stars { gap: 2px; }
   .readRating svg { width: 16px; height: 16px; }
   .interviewTeam ul { flex-basis: 100%; flex-direction: column; }
   .interviewTeam li + li { margin-left: 0; padding-left: 0; border-left: 0; }
+}
+
+@media (max-width: 420px) {
+  .reviewRatings { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .reviewRatings > div { padding-left: 0; border-left: 0; }
 }
