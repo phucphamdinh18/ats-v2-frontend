@@ -141,8 +141,8 @@ describe("Bosch list-only hiring pipeline", () => {
     const overview = within(screen.getByLabelText("Chi tiết ứng viên"));
     const tabs = within(overview.getByRole("navigation", { name: "Thông tin ứng viên" }));
     expect(tabs.getAllByRole("button").map((button) => button.textContent)).toEqual(["Tổng quan", "Hồ sơ", "Feedback", "Ghi chú"]);
-    expect(await overview.findByRole("heading", { name: "AI đánh giá CV–JD" })).toBeTruthy();
-    expect(overview.getByText("Chưa có đánh giá.")).toBeTruthy();
+    expect(await overview.findByRole("heading", { name: "Phân tích độ phù hợp bằng AI" })).toBeTruthy();
+    expect(overview.getByText("Hồ sơ này chưa có đánh giá AI.")).toBeTruthy();
     expect(overview.queryByText("Test Engineer")).toBeNull();
     expect(overview.queryByText("ada@example.test")).toBeNull();
     expect(api.profile).not.toHaveBeenCalled();
@@ -153,6 +153,9 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(screen.getByText("Test Company")).toBeTruthy();
     expect(screen.getByText("0 năm")).toBeTruthy();
     expect(screen.getByText("HCMC")).toBeTruthy();
+    expect(overview.getAllByRole("term").map((item) => item.textContent)).toEqual([
+      "Email", "Số điện thoại", "Địa điểm", "Vị trí hiện tại", "Công ty hiện tại", "Kinh nghiệm",
+    ]);
     expect(screen.getByRole("link", { name: "Xem CV: Test CV.pdf" }).getAttribute("href")).toBe("https://drive.google.com/file/d/test_cv_file/view");
     expect(screen.queryByRole("heading", { name: "Các vòng phỏng vấn" })).toBeNull();
     expect(api.profile).toHaveBeenCalledTimes(1);
@@ -238,7 +241,7 @@ describe("Bosch list-only hiring pipeline", () => {
     api.invoke.mockResolvedValue({ data: { feedback: reviews } });
     renderPipeline(false, "hm");
     await selectCandidate();
-    expect(await screen.findByRole("heading", { name: "AI đánh giá CV–JD" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Phân tích độ phù hợp bằng AI" })).toBeTruthy();
     expect(await screen.findByText("Vòng 3 · Phỏng vấn")).toBeTruthy();
     if (feedbackCount) {
       expect(await screen.findByText("Người gửi Linh · Người phỏng vấn")).toBeTruthy();
@@ -276,20 +279,22 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(api.invoke.mock.calls.every(([, arg]) => arg.body.interview_id === round.id)).toBe(true);
   });
 
-  it("stores a Phone Screen brief in shared application notes and keeps private notes separate", async () => {
+  it("shows an existing screening brief as a regular shared note in both views and keeps private notes separate", async () => {
     const note = { id: requestId, body: "Phone Screen\n\nVerify RTOS", visibility: "SHARED", author_name: "Linh", created_at: "2026-11-24T10:00:00Z" };
     api.list.mockResolvedValue({ applications: [application("Ada")] });
     api.detail.mockResolvedValue(detail("Ada"));
-    api.notes.mockResolvedValue({ notes: [] });
-    api.addNote.mockResolvedValue(note);
+    api.notes.mockImplementation(async (_jobId, _applicationId, _cursor, scope) => ({ notes: scope === "SHARED" ? [note] : [] }));
     renderPipeline();
     await selectCandidate();
     fireEvent.click(screen.getByRole("button", { name: "Ghi chú" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Thêm tóm tắt sơ vấn" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Tóm tắt sơ vấn" }), { target: { value: "Verify RTOS" } });
-    fireEvent.click(screen.getByRole("button", { name: "Chia sẻ tóm tắt sơ vấn" }));
     expect(await screen.findByText("Verify RTOS")).toBeTruthy();
-    expect(api.addNote).toHaveBeenCalledWith(job.id, "Ada", requestId, note.body, "SHARED");
+    expect(screen.queryByText(/Phone Screen/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thêm tóm tắt sơ vấn" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng Snapshot" }));
+    const expanded = within(screen.getByRole("region", { name: "Chi tiết hồ sơ" }));
+    expect(expanded.getByText("Verify RTOS")).toBeTruthy();
+    expect(expanded.queryByText(/Phone Screen/)).toBeNull();
+    expect(expanded.getByRole("button", { name: "Thêm ghi chú" })).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Chỉ mình tôi" }));
     expect(screen.queryByText("Verify RTOS")).toBeNull();
     await waitFor(() => expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE"));
@@ -323,7 +328,7 @@ describe("Bosch list-only hiring pipeline", () => {
     fireEvent.click(page.getByRole("button", { name: "Feedback" }));
     await page.findByText("Chưa có buổi phỏng vấn được lên lịch hoặc hoàn tất.");
     fireEvent.click(page.getByRole("button", { name: "Ghi chú" }));
-    await page.findByRole("button", { name: "Thêm tóm tắt sơ vấn" });
+    await page.findByRole("button", { name: "Thêm ghi chú" });
     fireEvent.click(page.getByRole("radio", { name: "Chỉ mình tôi" }));
     await waitFor(() => expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE"));
     fireEvent.click(page.getByRole("button", { name: "Quay lại Pipeline" }));
@@ -514,7 +519,8 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(screen.queryByLabelText("Chi tiết ứng viên")).toBeNull();
   });
 
-  it("moves application history from Overview to Activity with the recorded actor", async () => {
+  it("restores a selection stored on the retired Activity view to Overview", async () => {
+    window.sessionStorage.setItem(`ats-v2:pipeline-view:${job.id}`, JSON.stringify({ applicationId: "Ada", tab: "activity" }));
     api.list.mockResolvedValue({ applications: [application("Ada")], limit: 25, offset: 0 });
     api.detail.mockResolvedValue({
       ...detail("Ada"),
@@ -525,13 +531,14 @@ describe("Bosch list-only hiring pipeline", () => {
       matching_context: null,
     });
     renderPipeline();
-    await selectCandidate();
+    const snapshot = within(await screen.findByLabelText("Chi tiết ứng viên"));
+    expect(await snapshot.findByRole("heading", { name: "Phân tích độ phù hợp bằng AI" })).toBeTruthy();
+    expect(snapshot.getByRole("button", { name: "Tổng quan", current: "page" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Lịch sử" })).toBeNull();
     expect(screen.queryByText(/TEST ONLY Recruiter/)).toBeNull();
     fireEvent.click(await screen.findByLabelText("Thao tác ứng viên"));
-    fireEvent.click(screen.getByRole("button", { name: "Hoạt động" }));
-    expect(screen.getByRole("heading", { name: "Lịch sử" })).toBeTruthy();
-    expect(screen.getByLabelText("Chi tiết ứng viên").textContent).toContain("TEST ONLY Recruiter");
+    expect(snapshot.getByRole("button", { name: "Sửa ứng viên" })).toBeTruthy();
+    expect(snapshot.queryByRole("button", { name: "Hoạt động" })).toBeNull();
     expect(screen.queryByText("Matching context")).toBeNull();
   });
 });

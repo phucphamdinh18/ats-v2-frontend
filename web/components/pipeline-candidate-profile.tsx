@@ -57,19 +57,13 @@ export default function PipelineCandidateProfile({ candidateId, en, onSessionLos
       {error}<button type="button" className={styles.retry} onClick={() => { setError(""); setAttempt(attempt + 1); }}>{en ? "Try again" : "Thử lại"}</button>
     </div> : !candidate ? <p role="status">{en ? "Loading candidate profile…" : "Đang tải hồ sơ ứng viên…"}</p> : null;
 
-  const work = [
-    { icon: UserRound, label: en ? "Experience" : "Kinh nghiệm", value: candidate?.total_experience_years == null ? null : `${candidate.total_experience_years} ${en ? "yrs" : "năm"}` },
-    { icon: BriefcaseBusiness, label: en ? "Current role" : "Vị trí hiện tại", value: candidate?.current_title || candidate?.primary_role },
-    { icon: Building2, label: en ? "Current company" : "Công ty hiện tại", value: candidate?.current_company },
-  ];
-  const contact = [
+  const facts = [
     { icon: Mail, label: "Email", value: candidate?.email },
     { icon: Phone, label: en ? "Phone" : "Số điện thoại", value: candidate?.phone },
     { icon: MapPin, label: en ? "Location" : "Địa điểm", value: candidate?.location },
-  ];
-  const sections = [
-    { label: en ? "Contact" : "Liên hệ", facts: contact },
-    { label: en ? "Work" : "Công việc", facts: [work[1], work[2], work[0]] },
+    { icon: BriefcaseBusiness, label: en ? "Current role" : "Vị trí hiện tại", value: candidate?.current_title || candidate?.primary_role },
+    { icon: Building2, label: en ? "Current company" : "Công ty hiện tại", value: candidate?.current_company },
+    { icon: UserRound, label: en ? "Experience" : "Kinh nghiệm", value: candidate?.total_experience_years == null ? null : `${candidate.total_experience_years} ${en ? "yrs" : "năm"}` },
   ];
 
   if (info) return info;
@@ -83,13 +77,11 @@ export default function PipelineCandidateProfile({ candidateId, en, onSessionLos
     <div>
     <section className={styles.profileCard}>
       <h3>{en ? "Candidate information" : "Thông tin ứng viên"}</h3>
-      <div className={styles.profileColumns}>
-        {sections.map(({ label, facts }) => <dl key={label} className={styles.professionalFacts} aria-label={label}>
-          {facts.map(({ icon: Icon, label, value }) => <div key={label} className={styles.fact}>
-            <dt><Icon aria-hidden="true" size={17}/><span>{label}</span></dt><dd>{value || "—"}</dd>
-          </div>)}
-        </dl>)}
-      </div>
+      <dl className={styles.professionalFacts} aria-label={en ? "Candidate information" : "Thông tin ứng viên"}>
+        {facts.map(({ icon: Icon, label, value }) => <div key={label} className={styles.fact}>
+          <dt><Icon aria-hidden="true" size={17}/><span>{label}</span></dt><dd>{value || "—"}</dd>
+        </div>)}
+      </dl>
     </section>
     <section className={styles.profileCard}>
       <h3>{en ? "CV / Documents" : "CV / Tài liệu"}</h3>

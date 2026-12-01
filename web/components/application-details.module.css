@@ -69,6 +69,7 @@
 .tabs button:hover { background: #f5f7fa; }
 .page h2 { margin: 0 0 10px; color: #14213a; font-size: clamp(20px, 2vw, 25px); line-height: 1.25; }
 .match { padding-block: 12px; }
+.match :is(h2,h3) { margin: 0 0 10px; color: #14213a; font-size: clamp(20px, 2vw, 25px); line-height: 1.25; }
 .match > p { margin: 0; color: #4d5d73; }
 .matchEmpty {
   display: flex;

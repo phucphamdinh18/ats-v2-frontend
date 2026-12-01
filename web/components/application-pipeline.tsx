@@ -35,7 +35,7 @@ const PAGE_SIZE = 25;
 const PIPELINE_STAGES = ["NEW", "SCREEN", "INTERVIEW", "HIRED", "REJECTED"] as const;
 const NEXT_STAGE: Record<string, "SCREEN" | "INTERVIEW" | undefined> = { NEW: "SCREEN", SCREEN: "INTERVIEW" };
 const PREVIOUS_STAGE: Record<string, "NEW" | "SCREEN" | undefined> = { SCREEN: "NEW", INTERVIEW: "SCREEN" };
-const candidateTabs = ["overview", "profile", "feedback", "notes", "activity"] as const;
+const candidateTabs = ["overview", "profile", "feedback", "notes"] as const;
 const stageBadges: Record<string, string> = {
   NEW: styles.badgeNew, SCREEN: styles.badgeScreen, INTERVIEW: styles.badgeInterview,
   OFFER: styles.badgeOffer, HIRED: styles.badgeHired, REJECTED: styles.badgeRejected,
@@ -54,11 +54,11 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const en = locale === "en";
   const copy = en ? {
     pipeline: "Hiring Pipeline", counts: "Candidate counts by stage", jobPipeline: "Pipeline for this job", candidates: "Candidates", addCandidate: "Add candidate to job", searchCandidates: "Search candidates in this job…", candidatesLabel: "Search candidates in this job", pageCount: (count: number) => `${count} applications on this page`, offerCount: (count: number) => `${count} offers`, filterStage: (stage: string) => `Filter candidates by ${stage}`, clearFilter: "Show all stages", filteredBy: (stage: string) => `Showing ${stage} candidates`, noStageResults: "No candidates in this stage.",
-    readOnly: "View only. Only an Admin or a TA assigned to this job can move candidates between stages.", loading: "Loading candidates…", forbidden: "No access. This job’s data has been removed from the screen.", retry: "Try again", loadOffer: "Could not load offer data:", noCandidates: "No candidates yet", noCandidatesBody: "There are no results for this job.", retryMove: "Try moving again", selectAll: "Select all visible candidates", candidate: "Candidate", stage: "Stage", round: "Interview round", matching: "Match", experience: "Experience", source: "Source", activity: "Last activity", emptyPage: "No candidates on this page.", overview: "Candidate overview", selectCandidate: "Select a candidate to see their interview progress, summary and activity.", tabs: "Candidate details", overviewTab: "Overview", profile: "Profile", interviewProgressTab: "Interview progress", notes: "Notes", activityTab: "Activity", close: "Close candidate details", history: "History", matchingContext: "Matching details", disabledReadonly: "You can view this pipeline, but only an Admin or an assigned TA can move candidates between stages.", disabledSelect: "Select a candidate to continue.", disabledStage: "Only active candidates in New, Screening or Interview can move between stages.", moveActions: "Candidate stage actions", user: "User", stageLabel: (value: string) => value === "NEW" ? "New" : value === "SCREEN" ? "Screening" : value === "INTERVIEW" ? "Interview" : value === "HIRED" ? "Hired" : value === "OFFER" ? "Offer" : value === "REJECTED" ? "Rejected" : value,
+    readOnly: "View only. Only an Admin or a TA assigned to this job can move candidates between stages.", loading: "Loading candidates…", forbidden: "No access. This job’s data has been removed from the screen.", retry: "Try again", loadOffer: "Could not load offer data:", noCandidates: "No candidates yet", noCandidatesBody: "There are no results for this job.", retryMove: "Try moving again", selectAll: "Select all visible candidates", candidate: "Candidate", stage: "Stage", round: "Interview round", matching: "Match", experience: "Experience", source: "Source", emptyPage: "No candidates on this page.", overview: "Candidate overview", selectCandidate: "Select a candidate to see their profile, interview feedback and notes.", tabs: "Candidate details", overviewTab: "Overview", profile: "Profile", interviewProgressTab: "Interview progress", notes: "Notes", close: "Close candidate details", disabledReadonly: "You can view this pipeline, but only an Admin or an assigned TA can move candidates between stages.", disabledSelect: "Select a candidate to continue.", disabledStage: "Only active candidates in New, Screening or Interview can move between stages.", moveActions: "Candidate stage actions", stageLabel: (value: string) => value === "NEW" ? "New" : value === "SCREEN" ? "Screening" : value === "INTERVIEW" ? "Interview" : value === "HIRED" ? "Hired" : value === "OFFER" ? "Offer" : value === "REJECTED" ? "Rejected" : value,
     previous: (value: string) => `Move back to ${value}`, next: (value: string) => `Move to ${value}`, retryRequest: (value: string) => `Retry request: ${value}`, firstPage: "You’re on the first page", prevPage: "Previous page", nextPage: "Next page", lastPage: "There are no more pages", page: (n: number) => `Page ${n}`, processing: "Saving…", confirm: (name: string, direction: string, value: string) => `Move ${name} ${direction} ${value}?`,
   } : {
     pipeline: "Tiến độ tuyển dụng", counts: "Số hồ sơ theo giai đoạn", jobPipeline: "Pipeline của vị trí này", candidates: "Ứng viên", addCandidate: "Thêm ứng viên vào vị trí", searchCandidates: "Tìm ứng viên trong vị trí này…", candidatesLabel: "Tìm ứng viên trong vị trí này", pageCount: (count: number) => `${count} hồ sơ ở trang này`, offerCount: (count: number) => `${count} hồ sơ Offer`, filterStage: (stage: string) => `Lọc ứng viên theo vòng ${stage}`, clearFilter: "Hiện tất cả vòng", filteredBy: (stage: string) => `Đang hiển thị ứng viên ở vòng ${stage}`, noStageResults: "Không có ứng viên trong vòng này.",
-    readOnly: "Chế độ chỉ xem. Chỉ Admin hoặc TA được phân công vào vị trí này mới có thể chuyển ứng viên giữa các vòng.", loading: "Đang tải ứng viên…", forbidden: "Không có quyền truy cập. Dữ liệu của vị trí này đã được ẩn.", retry: "Thử lại", loadOffer: "Chưa tải được dữ liệu Offer:", noCandidates: "Chưa có ứng viên", noCandidatesBody: "Chưa có kết quả trong phạm vi vị trí này.", retryMove: "Thử chuyển lại", selectAll: "Chọn tất cả ứng viên đang hiển thị", candidate: "Ứng viên", stage: "Vòng tuyển dụng", round: "Vòng phỏng vấn", matching: "Độ phù hợp", experience: "Kinh nghiệm", source: "Nguồn", activity: "Hoạt động gần nhất", emptyPage: "Không có ứng viên ở trang này.", overview: "Tổng quan ứng viên", selectCandidate: "Chọn một ứng viên để xem tiến độ phỏng vấn, thông tin và lịch sử hoạt động.", tabs: "Thông tin ứng viên", overviewTab: "Tổng quan", profile: "Hồ sơ", interviewProgressTab: "Tiến độ phỏng vấn", notes: "Ghi chú", activityTab: "Hoạt động", close: "Đóng chi tiết ứng viên", history: "Lịch sử", matchingContext: "Chi tiết đối chiếu", disabledReadonly: "Bạn có thể xem Pipeline; chỉ Admin hoặc TA được phân công mới có thể chuyển ứng viên giữa các vòng.", disabledSelect: "Chọn một ứng viên để tiếp tục.", disabledStage: "Chỉ có thể chuyển hồ sơ đang xử lý ở vòng Mới ứng tuyển, Sơ loại hoặc Phỏng vấn.", moveActions: "Thao tác chuyển vòng ứng viên", user: "Người dùng", stageLabel: (value: string) => value === "NEW" ? "Mới ứng tuyển" : value === "SCREEN" ? "Sơ loại" : value === "INTERVIEW" ? "Phỏng vấn" : value === "HIRED" ? "Đã tuyển" : value === "OFFER" ? "Offer" : value === "REJECTED" ? "Từ chối" : value,
+    readOnly: "Chế độ chỉ xem. Chỉ Admin hoặc TA được phân công vào vị trí này mới có thể chuyển ứng viên giữa các vòng.", loading: "Đang tải ứng viên…", forbidden: "Không có quyền truy cập. Dữ liệu của vị trí này đã được ẩn.", retry: "Thử lại", loadOffer: "Chưa tải được dữ liệu Offer:", noCandidates: "Chưa có ứng viên", noCandidatesBody: "Chưa có kết quả trong phạm vi vị trí này.", retryMove: "Thử chuyển lại", selectAll: "Chọn tất cả ứng viên đang hiển thị", candidate: "Ứng viên", stage: "Vòng tuyển dụng", round: "Vòng phỏng vấn", matching: "Độ phù hợp", experience: "Kinh nghiệm", source: "Nguồn", emptyPage: "Không có ứng viên ở trang này.", overview: "Tổng quan ứng viên", selectCandidate: "Chọn một ứng viên để xem hồ sơ, feedback phỏng vấn và ghi chú.", tabs: "Thông tin ứng viên", overviewTab: "Tổng quan", profile: "Hồ sơ", interviewProgressTab: "Tiến độ phỏng vấn", notes: "Ghi chú", close: "Đóng chi tiết ứng viên", disabledReadonly: "Bạn có thể xem Pipeline; chỉ Admin hoặc TA được phân công mới có thể chuyển ứng viên giữa các vòng.", disabledSelect: "Chọn một ứng viên để tiếp tục.", disabledStage: "Chỉ có thể chuyển hồ sơ đang xử lý ở vòng Mới ứng tuyển, Sơ loại hoặc Phỏng vấn.", moveActions: "Thao tác chuyển vòng ứng viên", stageLabel: (value: string) => value === "NEW" ? "Mới ứng tuyển" : value === "SCREEN" ? "Sơ loại" : value === "INTERVIEW" ? "Phỏng vấn" : value === "HIRED" ? "Đã tuyển" : value === "OFFER" ? "Offer" : value === "REJECTED" ? "Từ chối" : value,
     previous: (value: string) => `Chuyển về ${value}`, next: (value: string) => `Chuyển sang ${value}`, retryRequest: (value: string) => `Gửi lại yêu cầu: ${value}`, firstPage: "Đang ở trang đầu", prevPage: "Trang trước", nextPage: "Trang sau", lastPage: "Không còn trang sau", page: (n: number) => `Trang ${n}`, processing: "Đang lưu…", confirm: (name: string, direction: string, value: string) => `Chuyển ${name} ${direction} ${value}?`,
   };
   const [items, setItems] = useState<Application[]>([]);
@@ -363,7 +363,6 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
 
   function openApplicationDetails() {
     pipelinePosition.current = { left: window.scrollX, top: window.scrollY, snapshotTop: detailScroll.current?.scrollTop ?? 0 };
-    if (candidateTab === "activity") openCandidateTab("overview");
     setApplicationDetailsOpen(true);
   }
 
@@ -389,6 +388,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     : stageFilter === "HIRED" ? job.metrics?.hired_count
     : stageFilter === "REJECTED" ? job.metrics?.rejected_count
     : job.metrics?.total_candidates;
+  const MatchHeading = applicationDetails ? "h2" : "h3";
 
   const moveStage = selected && canManageApplications && !editingCandidate && (previousStage || nextStage) && <details
       key={selected.application_id + selected.stage} className={styles.moveStage}
@@ -504,11 +504,10 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
             title={en ? "Open Application Details" : "Mở chi tiết hồ sơ"} onClick={openApplicationDetails}>
             <Maximize2 size={15} aria-hidden="true"/>
           </button>
-          {detail && <details className={styles.snapshotMenu}>
+          {detail && canManageApplications && !editingCandidate && <details className={styles.snapshotMenu}>
             <summary aria-label={en ? "Candidate actions" : "Thao tác ứng viên"}>⋯</summary>
             <div>
-              {canManageApplications && !editingCandidate && <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openCandidateTab("profile"); setEditingCandidate(true); setSavedCandidate(false); }}>{en ? "Edit Candidate" : "Sửa ứng viên"}</button>}
-              <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openCandidateTab("activity"); }}>{copy.activityTab}</button>
+              <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openCandidateTab("profile"); setEditingCandidate(true); setSavedCandidate(false); }}>{en ? "Edit Candidate" : "Sửa ứng viên"}</button>
             </div>
           </details>}
           <button type="button" className={styles.close} aria-label={copy.close} onClick={() => { detailTicket.current += 1; selectedId.current = null; setSelected(null); onSelectionChange?.(null); }}>×</button>
@@ -556,34 +555,17 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
             candidateId={canManageApplications ? detail.application.candidate_id : undefined}
             fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />
       )}
-      {detail && candidateTab === "overview" && (applicationDetails
-        ? <section className={detailsStyles.match}>
-          <h2>{en ? "AI Match Insights" : "Phân tích độ phù hợp bằng AI"}</h2>
-          <p>{en ? `Candidate fit for ${job.title}` : `Độ phù hợp với ${job.title}`}</p>
-          <div className={detailsStyles.matchEmpty}>
-            <span aria-hidden="true">—</span>
-            <p>{en ? "No AI assessment is available for this application." : "Hồ sơ này chưa có đánh giá AI."}</p>
-          </div>
-        </section>
-        : <section className={styles.profileCard}>
-        <h3>{en ? "AI CV–JD match" : "AI đánh giá CV–JD"}</h3>
-        <p>{en ? "No assessment yet." : "Chưa có đánh giá."}</p>
-      </section>)}
+      {detail && candidateTab === "overview" && <section className={detailsStyles.match}>
+        <MatchHeading>{en ? "AI Match Insights" : "Phân tích độ phù hợp bằng AI"}</MatchHeading>
+        <p>{en ? `Candidate fit for ${job.title}` : `Độ phù hợp với ${job.title}`}</p>
+        <div className={detailsStyles.matchEmpty}>
+          <span aria-hidden="true">—</span>
+          <p>{en ? "No AI assessment is available for this application." : "Hồ sơ này chưa có đánh giá AI."}</p>
+        </div>
+      </section>}
       {detail && candidateTab === "notes" && <PipelineCandidateNotes key={detail.application.application_id} jobId={job.id}
         applicationId={detail.application.application_id} fullPage={applicationDetails} en={en} onSessionLost={onSessionLost}
         canWriteShared={canManageApplications} />}
-      {detail && candidateTab === "activity" && <section className={styles.profileCard}>
-        <h3>{copy.history}</h3>
-        {detail.matching_context != null && <details><summary>{en ? "Matching review history" : "Lịch sử duyệt đối chiếu"}</summary>
-          <pre>{JSON.stringify(detail.matching_context, null, 2)}</pre>
-        </details>}
-        {detail.events.length ? <ol className={styles.timeline}>{detail.events.map((event) => <li key={event.event_id}>
-          <strong>{event.event_type}</strong>
-          <span>{event.from_stage ? copy.stageLabel(event.from_stage) : "—"} → {event.to_stage ? copy.stageLabel(event.to_stage) : "—"}</span>
-          <small>{event.actor_display_name || copy.user} · {new Date(event.created_at).toLocaleString(en ? "en-GB" : "vi-VN")}</small>
-        </li>)}</ol> : <p>{en ? "No activity yet." : "Chưa có hoạt động."}</p>}
-      </section>}
-      {!applicationDetails && candidateTab === "overview" && disabledReason && <p className={styles.disabledExplanation}>{disabledReason}</p>}
       </div>
     </aside>}
     {feedbackDialog && feedbackDialog.round.application_id === detail?.application.application_id && viewerId &&

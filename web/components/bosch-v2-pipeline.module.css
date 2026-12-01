@@ -90,7 +90,6 @@
 @media(max-width:970px){.root{grid-template-columns:minmax(0,1fr)}.mainColumn,.side{grid-column:1}.side{grid-row:auto;position:static;max-height:none;overflow:visible}.stageCell strong{font-size:23px}}
 @media(max-width:580px){.summary{padding:12px}.summaryFilters{flex-wrap:wrap}.stageCell{min-height:75px}.stageCell strong{font-size:19px}.stageCell span{font-size:var(--ats-font-body)}.stageCell small{font-size:var(--ats-font-body)}.toolbar{padding:12px}.search{width:100%}.search input{width:100%;flex:1}}
 
-.timeline{padding-left:20px;font-size:var(--ats-font-body)}.timeline li{padding-bottom:9px}.timeline li strong,.timeline li small,.timeline li span{display:block;margin-bottom:3px}.timeline li small{color:#5f6d81}
 
 /* Action and feedback controls are scoped; they no longer rely on legacy globals. */
 .summaryScope{font-size:var(--ats-font-body);color:#586b80;font-weight:600}
@@ -102,7 +101,6 @@
 .actionPrimary:hover{background:#ac0a24}
 .actionSecondary:hover{background:#f4f7fa}
 .actionPrimary:disabled,.actionSecondary:disabled{cursor:not-allowed;opacity:.55}
-.disabledExplanation{font-size:var(--ats-font-body);color:#5c6b7c;margin:10px 0 0;line-height:1.5}
 
 
 /* Job Pipeline: selection plus six data columns; percentage tracks resolve in fixed table layout. */
@@ -184,21 +182,24 @@
 
 
 /* Candidate professional facts — Bosch reference icon + label + value layout. */
-.professionalFacts{display:grid;grid-template-columns:minmax(135px,43%) minmax(0,1fr);gap:10px 12px;margin:14px 0 0;font-size:var(--ats-font-body);line-height:1.4}
+.profileCard .professionalFacts{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0}
+.professionalFacts .fact{display:grid;grid-template-columns:minmax(95px,35%) minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid #e5e7eb}
 .professionalFacts dt{display:flex;align-items:flex-start;gap:10px;min-width:0;color:#27394e;font-weight:600}
 .professionalFacts dt svg{flex:0 0 17px;color:#172236;stroke-width:1.8;margin-top:1px}
 .professionalFacts dt span{min-width:0;overflow-wrap:anywhere}
-.professionalFacts dd{margin:0;min-width:0;color:#172236;font-weight:600;overflow-wrap:anywhere}
-.fact{display:contents}
-.profileDocuments{padding-left:20px}
-.profileDocuments a{color:#0756bd;text-decoration:underline}
-.profileDocuments svg{vertical-align:middle}
+.profileCard .professionalFacts dd{margin:0;min-width:0;color:#172236;font-weight:400;overflow-wrap:anywhere}
+.profileDocuments{list-style:none;padding:0}
+.profileDocuments li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid #e5e7eb}
+.profileDocuments li>span{display:inline-flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.profileDocuments svg{flex:none}
+.profileDocuments :is(a,button){margin:0;text-decoration:none}
+.profileDocuments a{color:#0756bd}
 .noteForm label{display:grid;gap:6px;font-weight:650}
 .noteForm textarea{width:100%;padding:8px 10px;border:1px solid #bdc9d7;border-radius:5px;background:#fff;color:inherit;font:inherit;resize:vertical}
 .noteList{list-style:none;padding:0;margin:16px 0 0}
 .noteList li{padding:12px 0;border-top:1px solid #e5e7eb}
 .noteList li p{white-space:pre-wrap;margin:0 0 5px}
-@media(max-width:560px){.professionalFacts{grid-template-columns:minmax(115px,42%) minmax(0,1fr);gap:9px 8px;font-size:var(--ats-font-body)}.professionalFacts dt{gap:7px}}
+@media(max-width:560px){.professionalFacts dt{gap:7px}}
 
 /* Readable, unboxed Candidate detail sections, matching the approved right rail. */
 .side h2{font-size:22px;line-height:1.25;font-weight:700}
@@ -208,10 +209,8 @@
 .profileCard{border:0;border-radius:0;padding:16px 0;margin:0 0 8px;font-size:var(--ats-font-body);line-height:1.5}
 .side .profileCard h3{font-size:var(--ats-font-section);line-height:1.35;font-weight:700;margin:0 0 12px}
 .side .profileCard p,.side .profileCard dl,.side .profileCard ol{font-size:var(--ats-font-body);line-height:1.5}
-.side .professionalFacts{grid-template-columns:minmax(140px,43%) minmax(0,1fr);gap:12px;font-size:var(--ats-font-body)}
-.side .timeline{font-size:var(--ats-font-body);line-height:1.5}
 @media(max-width:1200px){.side{border:1px solid #e5e7eb;border-radius:8px}}
-@media(max-width:580px){.side h2{font-size:20px}.side .professionalFacts{grid-template-columns:minmax(115px,42%) minmax(0,1fr);gap:10px 8px;font-size:var(--ats-font-body)}}
+@media(max-width:580px){.side h2{font-size:20px}}
 
 /* Owner typography revision: readable reference scale; descriptive columns lead left. */
 .summaryHeader h2,.tableHeading{font-size:22px;line-height:1.3}
@@ -228,8 +227,7 @@
 .profileHead p,.profileTabs button{font-size:16px;line-height:1.5}
 .profileTabs button{white-space:normal;overflow-wrap:anywhere}
 .side .profileCard h3{font-size:20px;line-height:1.4}
-.side .profileCard,.side .profileCard p,.side .profileCard dl,.side .profileCard ol,.side .professionalFacts,.side .timeline,.side .profileMuted{font-size:16px;line-height:1.5}
-.side .timeline small{font-size:var(--ats-font-body)}
+.side .profileCard,.side .profileCard p,.side .profileCard dl,.side .profileCard ol,.side .profileMuted{font-size:16px;line-height:1.5}
 
 
 /* Job Pipeline reference treatment: blue selection and active navigation, with a soft gray table header and the interview metric as the main focus. */
@@ -245,15 +243,14 @@
   --feedback-inline-padding:16px;
   display:flex;flex-direction:column;align-self:start;
   height:min(600px,72dvh);min-height:min(350px,65dvh);max-height:var(--snapshot-max-height);
-  padding:0 12px 10px 16px;resize:vertical;overflow:hidden;
+  padding:0 12px 10px 16px;overflow:hidden;
 }
 .mainColumn[hidden]{display:none}
-.applicationPage{height:auto!important}
 .snapshotHeader{position:relative;z-index:3;padding:8px 5px 10px 0;background:#fff}
 .snapshotHeader .profileHead{margin-bottom:6px}
 .snapshotHeader .close{display:grid;place-items:center}
 .snapshotMeta{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;color:#465975}
-.snapshotBody{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:5px;container-type:inline-size}
+.snapshotBody{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:5px}
 .snapshotBody>.profileTabs{position:sticky;top:0;z-index:2;background:#fff}
 .snapshot .profileHead>div:first-child{min-width:0}
 .snapshot .profileTabs button{white-space:nowrap;overflow-wrap:normal;font-size:clamp(13px,1.1vw,16px)}
@@ -301,28 +298,11 @@
 .feedbackLink{padding:3px 0;border:0;background:none;color:#0756bd;cursor:pointer}
 .feedbackLink:hover{text-decoration:underline}
 p>.feedbackLink{margin-left:8px}
-.profileColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.snapshot .profileColumns .professionalFacts{
-  grid-template-columns:minmax(0,1fr);gap:0;margin:0;padding:0 12px;border:1px solid #e1e8f1;border-radius:6px;
-}
-.snapshot .profileColumns .fact{
-  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;padding:9px 0;margin:0;
-}
-.profileColumns .fact+.fact{border-top:1px solid #e1e8f1}
-.profileColumns dd{padding-inline-start:27px}
-.snapshot .profileDocuments{list-style:none;padding:0}
-.snapshot .profileDocuments li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-bottom:1px solid #e1e8f1}
-.snapshot .profileDocuments li>span{display:inline-flex;align-items:center;gap:8px;min-width:0}
-.snapshot .profileDocuments svg{flex:none}
-.snapshot .profileDocuments a{display:inline-flex;align-items:center;gap:6px;margin:0;text-decoration:none}
 .noteHeader{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .noteVisibility{display:flex;gap:8px 14px;flex-wrap:wrap;margin:8px 0 12px}
 .noteVisibility label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
 .noteVisibility input{accent-color:#0756bd}
-.noteDivider{border:0;border-top:1px solid #e1e8f1;margin:18px 0}
-@container(max-width:380px){.profileColumns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){
-  .snapshot{resize:none}
   .snapshot .profileTabs button{padding-inline:2px;font-size:clamp(12px,3.2vw,14px)}
 }
 
@@ -330,21 +310,6 @@ p>.feedbackLink{margin-left:8px}
 .applicationPage .moveStage summary{min-height:42px;padding:8px 14px;border-color:#c8102e;background:#c8102e;color:#fff}
 .applicationPage .moveStage>div{left:auto;right:0;z-index:4}
 .applicationPage .profileCard h3{font-size:clamp(20px,2vw,25px);line-height:1.25;color:#14213a}
-.applicationPage .profileColumns{display:block}
-.applicationPage .profileColumns dl{display:block;margin:0}
-.applicationPage .profileColumns .fact{
-  display:grid;grid-template-columns:minmax(95px,35%) minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid #e5e7eb;
-}
-.applicationPage .profileColumns .fact+.fact{border-top:0}
-.applicationPage .profileColumns dt,.applicationPage .profileColumns dd{padding:0;margin:0;color:#14213a}
-.applicationPage .profileColumns dd{font-weight:400}
-.applicationPage .profileDocuments{list-style:none;padding:0}
-.applicationPage .profileDocuments li{
-  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid #e5e7eb;
-}
-.applicationPage .profileDocuments li>span{display:inline-flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
-.applicationPage .profileDocuments svg{flex:none}
-.applicationPage .profileDocuments :is(a,button){margin:0;text-decoration:none}
 .applicationPage .noteVisibility{gap:4px}
 .applicationPage .noteVisibility label{
   position:relative;padding:8px 12px;border:1px solid #d2dce8;border-radius:5px;background:#fff;cursor:pointer;

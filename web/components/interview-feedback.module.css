@@ -50,8 +50,9 @@ div.readDialog { width: min(100%, 1040px); padding: clamp(20px, 3vw, 32px); }
 .inlineReviews .reviewCard{border:0;border-bottom:1px solid #dce4ee;border-radius:0;padding:16px 0 18px}
 .inlineReviews .reviewCard:last-child{border-bottom:0}
 .inlineReviews .reviewHeader{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.inlineReviews .reviewRatings{display:flex;align-items:flex-start;flex-wrap:wrap;gap:10px 18px}
+.inlineReviews .reviewRatings{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .inlineReviews .reviewRatings > div{padding-left:0;border:0}
+.inlineReviews .reviewRatings > div:last-child{flex-direction:row;align-items:center}
 .inlineReviews .reviewBody{border:0;padding-top:0}
 .dialog .form { border-top: 1px solid #d0dae8; padding-top: 16px; margin: 18px 0 0; }
 .fields { display: grid; min-width: 0; gap: 16px; }

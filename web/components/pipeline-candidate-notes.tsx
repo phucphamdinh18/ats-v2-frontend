@@ -20,7 +20,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   const [notes, setNotes] = useState<ApplicationNote[] | null>(null);
   const [nextBeforeId, setNextBeforeId] = useState<string>();
   const [draft, setDraft] = useState("");
-  const [composer, setComposer] = useState<"note" | "phone" | null>(null);
+  const [composer, setComposer] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -28,7 +28,6 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   const ticket = useRef(0);
   const request = useRef<{ id: string; body: string } | null>(null);
   const scopeGroup = useId();
-  const limit = APPLICATION_NOTE_LIMIT - (composer === "phone" ? phoneScreenPrefix.length : 0);
 
   const showError = useCallback((cause: unknown) => {
     if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403 || cause.status === 404)) {
@@ -68,9 +67,8 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = draft.trim();
-    if (!composer || !text || text.length > limit || saving || loading || !notes || (scope === "SHARED" && !canWriteShared)) return;
-    const body = composer === "phone" ? phoneScreenPrefix + text : text;
+    const body = draft.trim();
+    if (!composer || !body || body.length > APPLICATION_NOTE_LIMIT || saving || loading || !notes || (scope === "SHARED" && !canWriteShared)) return;
     const retry = request.current?.body === body ? request.current : { id: crypto.randomUUID(), body };
     request.current = retry;
     const current = ticket.current;
@@ -82,7 +80,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       if (ticket.current !== current) return;
       setNotes((previous) => [note, ...(previous ?? []).filter((item) => item.id !== note.id)]);
       setDraft("");
-      setComposer(null);
+      setComposer(false);
       request.current = null;
       setSaved(true);
     } catch (cause) {
@@ -96,49 +94,25 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
     if (next === scope || saving) return;
     setNotes(null);
     setDraft("");
-    setComposer(null);
+    setComposer(false);
     setSaved(false);
     request.current = null;
     setScope(next);
   }
 
-  function startNote(kind: "note" | "phone") {
+  function startNote() {
     if (saving) return;
     setDraft("");
     setSaved(false);
-    setComposer(kind);
+    setComposer(true);
     request.current = null;
   }
 
-  function renderNotes(entries: ApplicationNote[], phone = false) {
-    return <ul className={styles.noteList}>
-      {entries.map((note) => <li key={note.id}>
-        <p>{phone ? note.body.slice(phoneScreenPrefix.length) : note.body}</p>
-        <small>{note.author_name || (en ? "ATS user" : "Người dùng ATS")} · <time dateTime={note.created_at}>{new Date(note.created_at).toLocaleString(en ? "en-GB" : "vi-VN")}</time></small>
-      </li>)}
-    </ul>;
-  }
-
-  const phoneScreens = notes?.filter((note) => note.body.startsWith(phoneScreenPrefix)) ?? [];
-  const generalNotes = notes?.filter((note) => !note.body.startsWith(phoneScreenPrefix)) ?? [];
   return <section className={`${styles.profileCard}${fullPage ? ` ${details.notes}` : ""}`}>
-    {scope === "SHARED" && <>
-      <div className={styles.noteHeader}>
-        <h3>Phone Screen</h3>
-        {canWriteShared && notes && !composer && <button type="button" className={styles.actionSecondary} onClick={() => startNote("phone")}>
-          {en ? "Add screening brief" : "Thêm tóm tắt sơ vấn"}
-        </button>}
-      </div>
-      <p className={styles.profileMuted}>{en ? "TA handoff · Shared with job team" : "Tóm tắt của TA · Chia sẻ với nhóm Job"}</p>
-      {phoneScreens.length ? renderNotes(phoneScreens, true) : notes && <p>
-        {en ? "No screening brief on this page." : "Trang này chưa có tóm tắt sơ vấn."}
-      </p>}
-      <hr className={styles.noteDivider}/>
-    </>}
     <div className={styles.noteHeader}>
       <h3>{en ? (fullPage ? "Job notes" : "Notes") : (fullPage ? "Ghi chú theo Job" : "Ghi chú")}</h3>
       {notes && !composer && (scope === "PRIVATE" || canWriteShared) && <button type="button" className={styles.actionSecondary}
-        onClick={() => startNote("note")}>{en ? "Add note" : "Thêm ghi chú"}</button>}
+        onClick={startNote}>{en ? "Add note" : "Thêm ghi chú"}</button>}
     </div>
     <div className={styles.noteVisibility} role="group" aria-label={en ? "Note visibility" : "Phạm vi ghi chú"}>
       <label><input name={scopeGroup} type="radio" checked={scope === "SHARED"} disabled={saving}
@@ -147,16 +121,16 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
         onChange={() => changeScope("PRIVATE")}/>{en ? "Only me" : "Chỉ mình tôi"}</label>
     </div>
     {notes && composer && <form className={styles.noteForm} onSubmit={(event) => void save(event)}>
-      <label>{composer === "phone" ? (en ? "Screening brief" : "Tóm tắt sơ vấn") : (en ? "New note" : "Ghi chú mới")}
-        <textarea rows={4} maxLength={limit} value={draft} disabled={saving}
+      <label>{en ? "New note" : "Ghi chú mới"}
+        <textarea rows={4} maxLength={APPLICATION_NOTE_LIMIT} value={draft} disabled={saving}
           onChange={(event) => { setDraft(event.target.value); setSaved(false); }}/>
       </label>
       <div className={styles.noteHeader}>
-        <button type="button" className={styles.actionSecondary} disabled={saving} onClick={() => { setComposer(null); setDraft(""); request.current = null; }}>
+        <button type="button" className={styles.actionSecondary} disabled={saving} onClick={() => { setComposer(false); setDraft(""); request.current = null; }}>
           {en ? "Cancel" : "Hủy"}
         </button>
         <button type="submit" className={styles.actionPrimary} disabled={!draft.trim() || loading || saving || (scope === "SHARED" && !canWriteShared)}>
-          {saving ? (en ? "Saving…" : "Đang lưu…") : composer === "phone" ? (en ? "Share screening brief" : "Chia sẻ tóm tắt sơ vấn") : (en ? "Save note" : "Lưu ghi chú")}
+          {saving ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save note" : "Lưu ghi chú")}
         </button>
       </div>
     </form>}
@@ -165,7 +139,12 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       {!notes && <button type="button" className={styles.retry} onClick={() => void load()}>{en ? "Try again" : "Thử lại"}</button>}
     </div>}
     {loading && <p role="status">{en ? "Loading notes…" : "Đang tải ghi chú…"}</p>}
-    {notes && (generalNotes.length ? renderNotes(generalNotes) : <p>{en ? "No notes yet." : "Chưa có ghi chú."}</p>)}
+    {notes && (notes.length ? <ul className={styles.noteList}>
+      {notes.map((note) => <li key={note.id}>
+        <p>{note.body.startsWith(phoneScreenPrefix) ? note.body.slice(phoneScreenPrefix.length) : note.body}</p>
+        <small>{note.author_name || (en ? "ATS user" : "Người dùng ATS")} · <time dateTime={note.created_at}>{new Date(note.created_at).toLocaleString(en ? "en-GB" : "vi-VN")}</time></small>
+      </li>)}
+    </ul> : <p>{en ? "No notes yet." : "Chưa có ghi chú."}</p>)}
     {nextBeforeId && <button type="button" className={styles.actionSecondary} disabled={loading || saving} onClick={() => void load(nextBeforeId)}>{en ? "Load older notes" : "Xem ghi chú cũ hơn"}</button>}
   </section>;
 }
