@@ -27,8 +27,20 @@
 }
 .identityText { min-width: 0; overflow-wrap: anywhere; }
 .identityText h1 { margin: 0 0 6px; font-size: clamp(25px, 2.7vw, 37px); line-height: 1.18; color: #14213a; }
-.identityText p, .sectionHeading p { margin: 5px 0 0; color: #4d5d73; }
+.sectionHeading p { margin: 5px 0 0; color: #4d5d73; }
 .jobLine, .headerActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.jobMetadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 10px 0 0;
+  padding: 0;
+  color: #405671;
+  list-style: none;
+}
+.jobMetadata li { display: inline-flex; align-items: flex-start; gap: 7px; min-width: 0; max-width: 100%; }
+.jobMetadata li span { min-width: 0; }
+.jobMetadata svg { flex: none; margin-top: 3px; }
 .headerActions { flex-shrink: 0; max-width: 100%; }
 .outline {
   display: inline-flex;

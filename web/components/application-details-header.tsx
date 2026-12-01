@@ -1,4 +1,4 @@
-import { ArrowLeft, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, Layers3, MapPin, Target, UserRound } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import type { Job } from "@/lib/policy";
 import styles from "./application-details.module.css";
@@ -18,10 +18,12 @@ export default function ApplicationDetailsHeader({ name, job, stage, stageStyle,
     ? new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { dateStyle: "medium", timeZone: "UTC" }).format(date)
     : null;
   const metadata = [
-    job.location, job.business_unit,
-    req && `${en ? "Req" : "Ngày Req"}: ${req}`,
-    job.sla_target_workdays != null && `${en ? "SLA target" : "Mục tiêu SLA"}: ${job.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}`,
-  ].filter(Boolean);
+    { key: "location", icon: MapPin, value: job.location },
+    { key: "department", icon: Layers3, value: job.business_unit },
+    { key: "requisition", icon: CalendarDays, value: req && `${en ? "Req" : "Ngày Req"}: ${req}` },
+    { key: "sla", icon: Target, value: job.sla_target_workdays == null
+      ? null : `${en ? "SLA target" : "Mục tiêu SLA"}: ${job.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}` },
+  ].filter(({ value }) => Boolean(value));
 
   return <header className={styles.header}>
     <p className={styles.breadcrumb}>Jobs <span aria-hidden="true">/</span> {job.title} <span aria-hidden="true">/</span> {en ? "Application Details" : "Chi tiết hồ sơ"}</p>
@@ -31,7 +33,11 @@ export default function ApplicationDetailsHeader({ name, job, stage, stageStyle,
         <div className={styles.identityText}>
           <h1 ref={headingRef} tabIndex={-1}>{name}</h1>
           <div className={styles.jobLine}><strong>{job.title}</strong><span className={stageStyle}>{stage}</span></div>
-          {metadata.length > 0 && <p>{metadata.join(" · ")}</p>}
+          {metadata.length > 0 && <ul className={styles.jobMetadata} role="list" aria-label={en ? "Job information" : "Thông tin Job"}>
+            {metadata.map(({ key, icon: Icon, value }) => <li key={key}>
+              <Icon size={16} aria-hidden="true"/><span>{value}</span>
+            </li>)}
+          </ul>}
         </div>
       </div>
       <div className={styles.headerActions}>
