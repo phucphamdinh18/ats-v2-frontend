@@ -20,6 +20,7 @@ export function useCandidateInterviewRounds({ applicationId, jobId, includeHisto
   const [rounds, setRounds] = useState<Round[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [feedback, setFeedback] = useState<Record<string, InterviewFeedback[]>>({});
+  const [feedbackErrors, setFeedbackErrors] = useState<Record<string, "denied" | "error">>({});
   const latest = rounds?.find((round) => round.status === "COMPLETED");
 
   useEffect(() => {
@@ -27,6 +28,7 @@ export function useCandidateInterviewRounds({ applicationId, jobId, includeHisto
     setFailed(false);
     setRounds(null);
     setFeedback({});
+    setFeedbackErrors({});
     if (!applicationId) return;
     void Promise.all(statuses.map((status) =>
       collectPages((limit, offset) => listInterviewWorklist(status, limit, offset, applicationId), () => active),
@@ -52,20 +54,44 @@ export function useCandidateInterviewRounds({ applicationId, jobId, includeHisto
     if (!rounds) return;
     let active = true;
     const visible = includeHistory ? rounds : latest ? [latest] : [];
-    const pending = visible.filter((round) => round.status === "COMPLETED" && round.feedback_count > 0);
+    const pending = visible.filter((round) => round.status === "COMPLETED" && (round.feedback_count > 0 || round.feedback_submitted));
     for (const round of pending) {
       void listInterviewFeedback(round.id).then((reviews) => {
         if (!active) return;
         setFeedback((current) => ({ ...current, [round.id]: reviews.filter((review) => review.interview_id === round.id) }));
+        setFeedbackErrors(({ [round.id]: ignored, ...current }) => current);
       }).catch((error: unknown) => {
-        if (active && error instanceof ApiError && error.status === 401) onSessionLost();
+        if (!active) return;
+        const status = error instanceof ApiError ? error.status : undefined;
+        setFeedback(({ [round.id]: ignored, ...current }) => current);
+        setFeedbackErrors((current) => ({ ...current, [round.id]: status === 403 || status === 404 ? "denied" : "error" }));
+        if (status === 401) onSessionLost();
       });
     }
     return () => { active = false; };
   }, [includeHistory, latest, rounds, onSessionLost]);
 
   const inScope = !rounds?.length || (rounds[0].application_id === applicationId && rounds[0].job_id === jobId);
-  return { rounds: inScope ? rounds : null, latest: inScope ? latest : undefined, failed, feedback: inScope ? feedback : {} };
+  return { rounds: inScope ? rounds : null, latest: inScope ? latest : undefined, failed,
+    feedback: inScope ? feedback : {}, feedbackErrors: inScope ? feedbackErrors : {} };
+}
+
+export function canWriteRoundFeedback(round: Round, viewerId?: string, reviews: InterviewFeedback[] = []) {
+  return round.status === "COMPLETED" && !!viewerId && round.is_participant && !round.feedback_submitted
+    && !reviews.some(({ interviewer_id }) => interviewer_id === viewerId);
+}
+
+export function interviewRoundLabels(round: Round, en: boolean) {
+  const completed = round.status === "COMPLETED";
+  const prefix = round.round_number ? `${en ? "Round" : "Vòng"} ${round.round_number} · ` : "";
+  const starts = new Date(round.starts_at);
+  return {
+    title: prefix + interviewKind(round.interview_type, en),
+    date: Number.isFinite(starts.getTime()) ? new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
+      dateStyle: "medium", timeStyle: completed ? undefined : "short", timeZone: HOME_TIME_ZONE,
+    }).format(starts) : "—",
+    status: completed ? (en ? "Completed" : "Đã hoàn tất") : (en ? "Scheduled" : "Đã lên lịch"),
+  };
 }
 
 export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOpen, featured = false }: {
@@ -78,13 +104,8 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
 }) {
   const completed = round.status === "COMPLETED";
   const hasFeedback = round.feedback_count > 0 || reviews.length > 0 || round.feedback_submitted;
-  const canWrite = completed && !!viewerId && round.is_participant && !round.feedback_submitted
-    && !reviews.some(({ interviewer_id }) => interviewer_id === viewerId);
-  const label = round.round_number ? `${en ? "Round" : "Vòng"} ${round.round_number} · ` : "";
-  const starts = new Date(round.starts_at);
-  const date = Number.isFinite(starts.getTime()) ? new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {
-    dateStyle: "medium", timeStyle: completed ? undefined : "short", timeZone: HOME_TIME_ZONE,
-  }).format(starts) : "—";
+  const canWrite = canWriteRoundFeedback(round, viewerId, reviews);
+  const { title, date, status } = interviewRoundLabels(round, en);
   const reviewers = reviews.flatMap((review) => {
     const person = round.participants.find(({ id }) => id === review.interviewer_id);
     const name = review.interviewer_name || person?.display_name;
@@ -101,9 +122,9 @@ export function CandidateFeedbackRound({ round, reviews = [], viewerId, en, onOp
     : "";
   return <article className={`${styles.feedbackRow} ${featured ? styles.feedbackFeature : styles.feedbackRound}`}>
     <div className={styles.feedbackRoundInfo}>
-      <strong>{label}{interviewKind(round.interview_type, en)}</strong>
+      <strong>{title}</strong>
       <div className={styles.feedbackMetadata}>
-        <span><time dateTime={round.starts_at}>{date}</time> · {completed ? (en ? "Completed" : "Đã hoàn tất") : (en ? "Scheduled" : "Đã lên lịch")}</span>
+        <span><time dateTime={round.starts_at}>{date}</time> · {status}</span>
         {completed && (featured || !hasFeedback) && <span className={styles.feedbackStatus} data-submitted={hasFeedback}>{hasFeedback
           ? (en ? "Feedback submitted" : "Đã có feedback") : (en ? "Awaiting feedback" : "Chờ feedback")}</span>}
       </div>

@@ -295,6 +295,96 @@ describe("Bosch list-only hiring pipeline", () => {
     await waitFor(() => expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE"));
   });
 
+  it("opens the four-tab Application Details from the active Snapshot tab and restores the same Pipeline selection", async () => {
+    api.list.mockResolvedValue({ applications: [application("Ada", "INTERVIEW"), application("Lin", "INTERVIEW")] });
+    api.detail.mockResolvedValue(detail("Ada", "INTERVIEW"));
+    api.profile.mockResolvedValue({
+      candidate: { id: "candidate-Ada", email: "ada@example.test" }, applications: [],
+      documents: [{ drive_file_id: "test-file", original_name: "Ada.pdf", drive_url: "https://drive.google.com/file/d/test-file/view?resourcekey=example" }],
+    });
+    api.notes.mockResolvedValue({ notes: [] });
+    renderPipeline(true, "assigned-ta");
+    await selectCandidate();
+    fireEvent.click(screen.getByRole("button", { name: "Hồ sơ" }));
+    await screen.findByText("ada@example.test");
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng Snapshot" }));
+    const page = within(screen.getByRole("region", { name: "Chi tiết hồ sơ" }));
+    expect(page.getByRole("heading", { level: 1, name: "Ada" })).toBe(document.activeElement);
+    expect(page.getByRole("button", { name: "Hồ sơ", current: "page" })).toBeTruthy();
+    expect(page.getByTitle("Xem trước CV: Ada.pdf").getAttribute("src")).toBe("https://drive.google.com/file/d/test-file/preview?resourcekey=example");
+    expect(page.getByRole("link", { name: "Xem CV: Ada.pdf" }).getAttribute("href")).toContain("/view?");
+    expect(screen.queryByRole("heading", { name: /Tiến độ tuyển dụng/ })).toBeNull();
+    expect(page.getByRole("navigation").getElementsByTagName("button")).toHaveLength(4);
+
+    fireEvent.click(page.getByRole("button", { name: "Tổng quan" }));
+    expect(page.getByRole("heading", { name: "Phân tích độ phù hợp bằng AI" })).toBeTruthy();
+    expect(page.getByText("Hồ sơ này chưa có đánh giá AI.")).toBeTruthy();
+    expect(page.queryByTitle("Xem trước CV: Ada.pdf")).toBeNull();
+    fireEvent.click(page.getByRole("button", { name: "Feedback" }));
+    await page.findByText("Chưa có buổi phỏng vấn được lên lịch hoặc hoàn tất.");
+    fireEvent.click(page.getByRole("button", { name: "Ghi chú" }));
+    await page.findByRole("button", { name: "Thêm tóm tắt sơ vấn" });
+    fireEvent.click(page.getByRole("radio", { name: "Chỉ mình tôi" }));
+    await waitFor(() => expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE"));
+    fireEvent.click(page.getByRole("button", { name: "Quay lại Pipeline" }));
+    const snapshot = within(screen.getByLabelText("Chi tiết ứng viên"));
+    expect(snapshot.getByRole("heading", { name: "Ada" })).toBeTruthy();
+    expect(snapshot.getByRole("button", { name: "Ghi chú", current: "page" })).toBeTruthy();
+    expect(snapshot.getByRole("button", { name: "Mở rộng Snapshot" })).toBe(document.activeElement);
+    expect(screen.queryByRole("region", { name: "Chi tiết hồ sơ" })).toBeNull();
+    expect(api.detail).toHaveBeenCalledTimes(1);
+    expect(api.detail).toHaveBeenCalledWith(job.id, "Ada");
+  });
+
+  it.each([
+    { name: "assigned interviewer", participant: true, manage: false, denied: false },
+    { name: "assigned TA", participant: false, manage: true, denied: false },
+    { name: "reader denied by the API", participant: false, manage: false, denied: true },
+  ])("honors the existing round feedback permission for $name in Application Details", async ({ participant, manage, denied }) => {
+    const rounds = [1, 2].map((number) => ({
+      id: `round-${number}`, application_id: "Ada", job_id: job.id, round_number: number,
+      starts_at: `2026-11-2${number}T12:00:00Z`, interview_type: "INTERVIEW", status: "COMPLETED",
+      job_title: job.title, candidate_name: "Ada", is_participant: participant, feedback_submitted: participant && number === 2,
+      feedback_count: 1, participants: [{ id: "peer", display_name: "Linh", role: "INTERVIEWER" }],
+    }));
+    const review = (id: string) => ({
+      id: `review-${id}`, interview_id: id, interviewer_id: "peer", interviewer_name: "Linh",
+      score: 4, recommendation: "YES", summary: `Summary ${id}`,
+    });
+    api.list.mockResolvedValue({ applications: [application("Ada", "INTERVIEW")] });
+    api.detail.mockResolvedValue(detail("Ada", "INTERVIEW"));
+    api.worklist.mockImplementation(async (status) => status === "COMPLETED" ? rounds : []);
+    api.feedback.mockImplementation(async (id: string) => {
+      if (denied) throw new ApiError("Forbidden", 403);
+      return [review(id), review(id === "round-1" ? "round-2" : "round-1")];
+    });
+    renderPipeline(manage, "viewer");
+    await selectCandidate();
+    fireEvent.click(screen.getByRole("button", { name: "Feedback" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng Snapshot" }));
+    const page = within(screen.getByRole("region", { name: "Chi tiết hồ sơ" }));
+    expect(page.getByRole("button", { name: "Feedback", current: "page" })).toBeTruthy();
+    if (denied) {
+      expect(await page.findByText("Bạn không có quyền xem feedback của vòng này.")).toBeTruthy();
+      expect(page.queryByText(/Summary round-/)).toBeNull();
+      expect(page.queryByRole("button", { name: "Thêm feedback của tôi" })).toBeNull();
+      return;
+    }
+    await page.findByText("Summary round-2");
+    expect(page.queryByRole("button", { name: "Thêm feedback của tôi" })).toBeNull();
+    fireEvent.click(page.getByRole("button", { name: /Vòng 1 · Phỏng vấn/ }));
+    await page.findByText("Summary round-1");
+    expect(page.queryByText("Summary round-2")).toBeNull();
+    expect(page.getByText("4/5")).toBeTruthy();
+    if (participant) {
+      fireEvent.click(page.getByRole("button", { name: "Thêm feedback của tôi" }));
+      expect(within(screen.getByRole("dialog", { name: "Gửi feedback phỏng vấn" })).getByText(/Vòng 1 · Phỏng vấn/)).toBeTruthy();
+      expect(api.invoke.mock.calls.every(([, arg]) => arg.body.interview_id === "round-1")).toBe(true);
+    } else {
+      expect(page.queryByRole("button", { name: "Thêm feedback của tôi" })).toBeNull();
+    }
+  });
+
   it("prefills and saves the selected candidate while reloading the application list", async () => {
     const version = "2026-11-20T10:00:00Z";
     api.list.mockResolvedValueOnce({ applications: [application("Ada")] })

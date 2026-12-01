@@ -6,15 +6,30 @@ import { candidateProfile, type CandidateProfile } from "@/lib/candidates";
 import { driveLink } from "@/lib/policy";
 import { ApiError } from "@/lib/supabase";
 import styles from "./bosch-v2-pipeline.module.css";
+import details from "./application-details.module.css";
 
-export default function PipelineCandidateProfile({ candidateId, en, onSessionLost }: {
+function drivePreviewUrl(link: string | null) {
+  if (!link) return null;
+  const url = new URL(link);
+  const fileId = /^\/file\/d\/([\w-]+)(?:\/|$)/.exec(url.pathname)?.[1] ??
+    (url.pathname === "/open" ? url.searchParams.get("id") : null);
+  if (!fileId || !/^[\w-]+$/.test(fileId)) return null;
+  const preview = new URL(`https://drive.google.com/file/d/${fileId}/preview`);
+  const resourceKey = url.searchParams.get("resourcekey");
+  if (resourceKey) preview.searchParams.set("resourcekey", resourceKey);
+  return preview.href;
+}
+
+export default function PipelineCandidateProfile({ candidateId, en, onSessionLost, fullPage = false }: {
   candidateId?: string;
   en: boolean;
   onSessionLost: () => void;
+  fullPage?: boolean;
 }) {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [selectedPreview, setSelectedPreview] = useState<string>();
   useEffect(() => {
     if (!candidateId) {
       setProfile(null);
@@ -58,8 +73,14 @@ export default function PipelineCandidateProfile({ candidateId, en, onSessionLos
   ];
 
   if (info) return info;
-  const documents = profile?.documents ?? [];
-  return <>
+  const documents = (profile?.documents ?? []).map((document) => {
+    const url = driveLink(document.drive_url);
+    return { document, url, preview: drivePreviewUrl(url) };
+  });
+  const activePreview = documents.find(({ preview }) => preview && preview === selectedPreview)
+    ?? documents.find(({ preview }) => preview);
+  return <div className={fullPage ? details.profileLayout : undefined}>
+    <div>
     <section className={styles.profileCard}>
       <h3>{en ? "Candidate information" : "Thông tin ứng viên"}</h3>
       <div className={styles.profileColumns}>
@@ -72,16 +93,31 @@ export default function PipelineCandidateProfile({ candidateId, en, onSessionLos
     </section>
     <section className={styles.profileCard}>
       <h3>{en ? "CV / Documents" : "CV / Tài liệu"}</h3>
-      {documents.length ? <ul className={styles.profileDocuments}>{documents.map((document) => {
-        const url = driveLink(document.drive_url);
+      {documents.length ? <ul className={styles.profileDocuments}>{documents.map(({ document, url, preview }) => {
+        const label = en ? (fullPage ? "Open CV" : "View CV") : "Xem CV";
         return <li key={`${document.drive_file_id}-${document.created_at}`}>
           <span><FileText size={17} aria-hidden="true"/>{document.original_name}</span>
-          {url && <a className={styles.actionSecondary} href={url} target="_blank" rel="noopener noreferrer"
-            aria-label={`${en ? "View CV" : "Xem CV"}: ${document.original_name}`}>
-            {en ? "View CV" : "Xem CV"} <ArrowUpRight size={14} aria-hidden="true"/>
-          </a>}
+          <div className={details.documentActions}>
+            {fullPage && preview && documents.filter((entry) => entry.preview).length > 1 && <button type="button"
+              className={styles.actionSecondary} aria-pressed={activePreview?.preview === preview} onClick={() => setSelectedPreview(preview)}>
+              {en ? "Preview" : "Xem trước"}
+            </button>}
+            {url && <a className={styles.actionSecondary} href={url} target="_blank" rel="noopener noreferrer"
+              aria-label={`${label}: ${document.original_name}`}>
+              {label} <ArrowUpRight size={14} aria-hidden="true"/>
+            </a>}
+          </div>
         </li>;
       })}</ul> : <p>{en ? "No CV documents yet." : "Chưa có CV trong hồ sơ."}</p>}
     </section>
-  </>;
+    </div>
+    {fullPage && <section className={details.cvPreview}>
+      <h2>{en ? "CV preview" : "Xem trước CV"}</h2>
+      {activePreview?.preview ? <>
+        <iframe key={activePreview.preview} src={activePreview.preview} referrerPolicy="no-referrer"
+          title={`${en ? "CV preview" : "Xem trước CV"}: ${activePreview.document.original_name}`}/>
+        <p>{en ? "If the preview cannot load, open the original CV in Google Drive." : "Nếu phần xem trước không tải được, mở CV gốc trên Google Drive."}</p>
+      </> : <p>{en ? "No CV is available to preview." : "Chưa có CV hỗ trợ xem trước."}</p>}
+    </section>}
+  </div>;
 }

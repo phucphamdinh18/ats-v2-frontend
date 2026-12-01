@@ -4,15 +4,17 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { addApplicationNote, APPLICATION_NOTE_LIMIT, listApplicationNotes, type ApplicationNote, type ApplicationNoteScope } from "@/lib/applications";
 import { ApiError } from "@/lib/supabase";
 import styles from "./bosch-v2-pipeline.module.css";
+import details from "./application-details.module.css";
 
 const phoneScreenPrefix = "Phone Screen\n\n";
 
-export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, canWriteShared }: {
+export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, canWriteShared, fullPage = false }: {
   jobId: string;
   applicationId: string;
   en: boolean;
   onSessionLost: () => void;
   canWriteShared: boolean;
+  fullPage?: boolean;
 }) {
   const [scope, setScope] = useState<ApplicationNoteScope>("SHARED");
   const [notes, setNotes] = useState<ApplicationNote[] | null>(null);
@@ -119,7 +121,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
 
   const phoneScreens = notes?.filter((note) => note.body.startsWith(phoneScreenPrefix)) ?? [];
   const generalNotes = notes?.filter((note) => !note.body.startsWith(phoneScreenPrefix)) ?? [];
-  return <section className={styles.profileCard}>
+  return <section className={`${styles.profileCard}${fullPage ? ` ${details.notes}` : ""}`}>
     {scope === "SHARED" && <>
       <div className={styles.noteHeader}>
         <h3>Phone Screen</h3>
@@ -134,7 +136,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       <hr className={styles.noteDivider}/>
     </>}
     <div className={styles.noteHeader}>
-      <h3>{en ? "Notes" : "Ghi chú"}</h3>
+      <h3>{en ? (fullPage ? "Job notes" : "Notes") : (fullPage ? "Ghi chú theo Job" : "Ghi chú")}</h3>
       {notes && !composer && (scope === "PRIVATE" || canWriteShared) && <button type="button" className={styles.actionSecondary}
         onClick={() => startNote("note")}>{en ? "Add note" : "Thêm ghi chú"}</button>}
     </div>

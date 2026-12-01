@@ -7,13 +7,14 @@ import styles from "./interview-feedback.module.css";
 export type FeedbackReviewer = { id: string; display_name: string; role?: string };
 export type SubmittedInterviewFeedback = InterviewFeedback & { interviewer_name?: string };
 
-export default function InterviewFeedbackReviews({ reviews, participants, en }: {
+export default function InterviewFeedbackReviews({ reviews, participants, en, inline = false }: {
   reviews: SubmittedInterviewFeedback[];
   participants: FeedbackReviewer[];
   en: boolean;
+  inline?: boolean;
 }) {
-  return <section className={styles.reviews}>
-    <h3>{en ? "Submitted feedback" : "Feedback đã gửi"}</h3>
+  return <section className={`${styles.reviews}${inline ? ` ${styles.inlineReviews}` : ""}`} aria-label={en ? "Submitted feedback" : "Feedback đã gửi"}>
+    {!inline && <h3>{en ? "Submitted feedback" : "Feedback đã gửi"}</h3>}
     {!reviews.length && <p className={styles.noReviews}>
       {en ? "No feedback has been submitted for this interview." : "Chưa có feedback cho buổi phỏng vấn này."}
     </p>}

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown, Maximize2, Minimize2 } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Maximize2 } from "lucide-react";
 import { readViewState, writeViewState } from "@/lib/view-state";
 import type { Job } from "@/lib/policy";
 import {
@@ -25,14 +25,21 @@ import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
 import CandidateEditForm from "./candidate-edit-form";
 import PipelineCandidateProfile from "./pipeline-candidate-profile";
 import PipelineCandidateNotes from "./pipeline-candidate-notes";
+import ApplicationDetailsHeader from "./application-details-header";
+import ApplicationDetailsFeedback from "./application-details-feedback";
 import { useLanguage } from "./language";
 import styles from "./bosch-v2-pipeline.module.css";
+import detailsStyles from "./application-details.module.css";
 
 const PAGE_SIZE = 25;
 const PIPELINE_STAGES = ["NEW", "SCREEN", "INTERVIEW", "HIRED", "REJECTED"] as const;
 const NEXT_STAGE: Record<string, "SCREEN" | "INTERVIEW" | undefined> = { NEW: "SCREEN", SCREEN: "INTERVIEW" };
 const PREVIOUS_STAGE: Record<string, "NEW" | "SCREEN" | undefined> = { SCREEN: "NEW", INTERVIEW: "SCREEN" };
 const candidateTabs = ["overview", "profile", "feedback", "notes", "activity"] as const;
+const stageBadges: Record<string, string> = {
+  NEW: styles.badgeNew, SCREEN: styles.badgeScreen, INTERVIEW: styles.badgeInterview,
+  OFFER: styles.badgeOffer, HIRED: styles.badgeHired, REJECTED: styles.badgeRejected,
+};
 type TransitionStage = "NEW" | "SCREEN" | "INTERVIEW";
 type State = "loading" | "ready" | "empty" | "forbidden" | "error";
 type CandidateTab = (typeof candidateTabs)[number];
@@ -69,8 +76,11 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const [detailError, setDetailError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [candidateTab, setCandidateTab] = useState<CandidateTab>("overview");
-  const [snapshotExpanded, setSnapshotExpanded] = useState(false);
-  const snapshotRef = useRef<HTMLElement>(null);
+  const [applicationDetailsOpen, setApplicationDetailsOpen] = useState(false);
+  const applicationDetails = applicationDetailsOpen && !!selected;
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const applicationHeading = useRef<HTMLHeadingElement>(null);
+  const pipelinePosition = useRef<{ left: number; top: number; snapshotTop: number } | null>(null);
   const snapshotBodyId = useId();
   const restoreCandidateView = useRef(readViewState<{ applicationId: string | null; tab: CandidateTab | "interview" }>(`ats-v2:pipeline-view:${job.id}`, { applicationId: null, tab: "overview" }));
   const candidateViewRestored = useRef(false);
@@ -140,11 +150,19 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       setOfferItems([]);
       setOfferError("");
       if (apiError?.status === 401) onSessionLost();
-      if (apiError?.status === 403) setState("forbidden");
-      else setState("error");
+      if (apiError?.status === 403) {
+        detailTicket.current += 1;
+        selectedId.current = null;
+        setSelected(null);
+        onSelectionChange?.(null);
+        setDetail(null);
+        setFeedbackDialog(undefined);
+        setApplicationDetailsOpen(false);
+        setState("forbidden");
+      } else setState("error");
       setError(message(cause, en));
     }
-  }, [job.id, offset, query, stageFilter, onSessionLost, canViewOffers]);
+  }, [job.id, offset, query, stageFilter, onSessionLost, canViewOffers, en, onSelectionChange]);
 
   useEffect(() => {
     // The search effect below performs the first load too, avoiding two initial requests.
@@ -163,6 +181,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     // This prevents a previous Application from looking like a match for the new query.
     detailTicket.current += 1;
     selectedId.current = null;
+    setApplicationDetailsOpen(false);
     setSelected(null);
     onSelectionChange?.(null);
     setDetail(null);
@@ -196,6 +215,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
 
   const openDetail = useCallback(async (application: Application, restoredTab?: CandidateTab | "interview") => {
     const ticket = ++detailTicket.current;
+    if (selectedId.current !== application.application_id) setApplicationDetailsOpen(false);
     setSelected(application);
     onSelectionChange?.(application);
     selectedId.current = application.application_id;
@@ -212,6 +232,9 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     try {
       const result = await applicationDetail(job.id, application.application_id);
       if (ticket !== detailTicket.current) return;
+      if (result.application.application_id !== application.application_id) {
+        throw new Error(en ? "Could not load the selected application." : "Chưa tải được hồ sơ đã chọn.");
+      }
       setDetail(result);
       // Detail is the authoritative post-action state; the screen RPC returns only ID + changed.
       setSelected(result.application);
@@ -235,7 +258,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     } finally {
       if (ticket === detailTicket.current) setDetailLoading(false);
     }
-  }, [job.id, onSessionLost, onSelectionChange]);
+  }, [job.id, onSessionLost, onSelectionChange, en]);
 
   useEffect(() => {
     if (candidateViewRestored.current || (state !== "ready" && state !== "empty")) return;
@@ -274,7 +297,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       if (selectedId.current === application.application_id) {
         setTransitionRequestId(null);
         setTransitionRequestTarget(null);
-        await openDetail(application);
+        await openDetail(application, applicationDetails ? candidateTab : undefined);
       }
       await load(offset, query);
     } catch (cause) {
@@ -338,10 +361,26 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     if (detailScroll.current) detailScroll.current.scrollTop = 0;
   }
 
-  function toggleSnapshotHeight() {
-    snapshotRef.current?.style.removeProperty("height");
-    setSnapshotExpanded((expanded) => !expanded);
+  function openApplicationDetails() {
+    pipelinePosition.current = { left: window.scrollX, top: window.scrollY, snapshotTop: detailScroll.current?.scrollTop ?? 0 };
+    if (candidateTab === "activity") openCandidateTab("overview");
+    setApplicationDetailsOpen(true);
   }
+
+  useLayoutEffect(() => {
+    const position = pipelinePosition.current;
+    if (!position) return;
+    const page = document.scrollingElement;
+    if (applicationDetails) {
+      page?.scrollTo({ left: 0, top: 0, behavior: "instant" });
+      applicationHeading.current?.focus({ preventScroll: true });
+    } else {
+      pipelinePosition.current = null;
+      if (detailScroll.current) detailScroll.current.scrollTop = position.snapshotTop;
+      page?.scrollTo({ left: position.left, top: position.top, behavior: "instant" });
+      expandButton.current?.focus({ preventScroll: true });
+    }
+  }, [applicationDetails]);
 
   const filteredTotal = stageFilter === "OFFER" ? offerItems.length
     : stageFilter === "NEW" ? job.metrics?.new_count
@@ -351,8 +390,39 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     : stageFilter === "REJECTED" ? job.metrics?.rejected_count
     : job.metrics?.total_candidates;
 
-  return <section className={styles.root} aria-label={`${copy.pipeline} ${job.title}`}>
-    <div className={styles.mainColumn}>
+  const moveStage = selected && canManageApplications && !editingCandidate && (previousStage || nextStage) && <details
+      key={selected.application_id + selected.stage} className={styles.moveStage}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}>
+      <summary aria-label={en ? "Move stage" : "Chuyển vòng"}>
+        {transitionBusy ? copy.processing : en ? "Move stage" : "Chuyển vòng"} <ChevronDown size={15} aria-hidden="true"/>
+      </summary>
+      <div role="group" aria-label={copy.moveActions}>
+        {([previousStage, nextStage] as const).map((stage, index) => {
+          if (!stage) return null;
+          const label = transitionRequestTarget === stage
+            ? `${copy.retryMove} ${copy.stageLabel(stage)}`
+            : (index === 0 ? copy.previous : copy.next)(copy.stageLabel(stage));
+          return <button key={stage} type="button" disabled={!eligible || transitionBusy} title={disabledReason || label}
+            onClick={(event) => {
+              const menu = event.currentTarget.closest("details");
+              if (menu) {
+                menu.open = false;
+                menu.querySelector("summary")?.focus();
+              }
+              void moveApplication(selected, stage);
+            }}>{label}</button>;
+        })}
+      </div>
+  </details>;
+
+  return <section className={applicationDetails ? undefined : styles.root} data-application-details={applicationDetails || undefined}
+    aria-label={applicationDetails ? undefined : `${copy.pipeline} ${job.title}`}>
+    <div className={styles.mainColumn} hidden={applicationDetails}>
     <div className={styles.summary}>
       <div className={styles.summaryHeader}>
         <h2>{copy.pipeline} <span aria-hidden="true" title={en ? "Counts from Job overview when available; otherwise loaded records only." : "Số liệu từ tổng quan vị trí; nếu chưa có thì tính từ hồ sơ đã tải."}>ⓘ</span></h2>
@@ -398,7 +468,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
             <tr key={`${stage}:${application.application_id}`} className={selected?.application_id === application.application_id ? styles.selected : ""}>
               <td><input type="checkbox" aria-label={`Select ${application.candidate_name}`} checked={selected?.application_id === application.application_id} onChange={() => void openDetail(application)}/></td>
               <td><button className={styles.candidateLink} type="button" title={application.candidate_name} onClick={() => void openDetail(application)}>{application.candidate_name}</button></td>
-              <td><span className={`${styles.stageBadge} ${stage === "NEW" ? styles.badgeNew : stage === "SCREEN" ? styles.badgeScreen : stage === "INTERVIEW" ? styles.badgeInterview : stage === "OFFER" ? styles.badgeOffer : stage === "HIRED" ? styles.badgeHired : stage === "REJECTED" ? styles.badgeRejected : ""}`}>{copy.stageLabel(stage)}</span></td>
+              <td><span className={`${styles.stageBadge} ${stageBadges[stage] ?? ""}`}>{copy.stageLabel(stage)}</span></td>
               <td className={round ? undefined : styles.emptyValue} title={roundsError ? (en ? "Could not load interview rounds" : "Chưa tải được vòng phỏng vấn") : undefined}>
                 {round ? <>
                   <span>{en ? "Round" : "Vòng"} {round.round_number}</span>
@@ -419,17 +489,20 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     </div>
     </div>
     {!selected && <aside className={`${styles.side} ${styles.placeholder}`} aria-label={copy.overview}><div className={styles.sideInner}><h2>{copy.overview}</h2><p>{copy.selectCandidate}</p></div></aside>}
-    {selected && <aside ref={snapshotRef} className={`${styles.side} ${styles.snapshot}`}
-      data-expanded={snapshotExpanded} aria-label={en ? "Candidate snapshot" : "Chi tiết ứng viên"}>
-      <div className={styles.snapshotHeader}>
+    {selected && <aside className={applicationDetails ? `${styles.applicationPage} ${detailsStyles.page}` : `${styles.side} ${styles.snapshot}`}
+      role={applicationDetails ? "region" : undefined}
+      aria-label={applicationDetails ? (en ? "Application Details" : "Chi tiết hồ sơ") : (en ? "Candidate snapshot" : "Chi tiết ứng viên")}>
+      {applicationDetails ? <ApplicationDetailsHeader name={selected.candidate_name} job={job}
+        stage={copy.stageLabel(selected.stage)} stageStyle={`${styles.stageBadge} ${stageBadges[selected.stage] ?? ""}`}
+        headingRef={applicationHeading} en={en} onBack={() => setApplicationDetailsOpen(false)} actions={moveStage}/>
+      : <div className={styles.snapshotHeader}>
       <div className={styles.profileHead}>
         <div><h2>{selected.candidate_name}</h2></div>
         <div className={styles.profileActions}>
-          <button type="button" className={styles.close} aria-controls={snapshotBodyId}
-            aria-label={en ? "Expand snapshot" : "Mở rộng Snapshot"} aria-pressed={snapshotExpanded}
-            title={snapshotExpanded ? (en ? "Restore snapshot height" : "Thu gọn Snapshot") : (en ? "Expand snapshot height" : "Mở rộng Snapshot")}
-            onClick={toggleSnapshotHeight}>
-            {snapshotExpanded ? <Minimize2 size={15} aria-hidden="true"/> : <Maximize2 size={15} aria-hidden="true"/>}
+          <button ref={expandButton} type="button" className={styles.close}
+            aria-label={en ? "Expand snapshot" : "Mở rộng Snapshot"}
+            title={en ? "Open Application Details" : "Mở chi tiết hồ sơ"} onClick={openApplicationDetails}>
+            <Maximize2 size={15} aria-hidden="true"/>
           </button>
           {detail && <details className={styles.snapshotMenu}>
             <summary aria-label={en ? "Candidate actions" : "Thao tác ứng viên"}>⋯</summary>
@@ -443,53 +516,29 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       </div>
       <div className={styles.snapshotMeta}>
         <span>{job.title} · {copy.stageLabel(selected.stage)}</span>
-        {canManageApplications && !editingCandidate && (previousStage || nextStage) && <details
-          key={selected.application_id + selected.stage} className={styles.moveStage}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && event.currentTarget.open) {
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector("summary")?.focus();
-            }
-          }}>
-          <summary aria-label={en ? "Move stage" : "Chuyển vòng"}>
-            {transitionBusy ? copy.processing : en ? "Move stage" : "Chuyển vòng"} <ChevronDown size={15} aria-hidden="true"/>
-          </summary>
-          <div role="group" aria-label={copy.moveActions}>
-            {([previousStage, nextStage] as const).map((stage, index) => {
-              if (!stage) return null;
-              const label = transitionRequestTarget === stage
-                ? `${copy.retryMove} ${copy.stageLabel(stage)}`
-                : (index === 0 ? copy.previous : copy.next)(copy.stageLabel(stage));
-              return <button key={stage} type="button" disabled={!eligible || transitionBusy} title={disabledReason || label}
-                onClick={(event) => {
-                  const menu = event.currentTarget.closest("details");
-                  if (menu) {
-                    menu.open = false;
-                    menu.querySelector("summary")?.focus();
-                  }
-                  void moveApplication(selected, stage);
-                }}>{label}</button>;
-            })}
-          </div>
-        </details>}
+        {moveStage}
       </div>
-      </div>
-      <div className={styles.snapshotBody} id={snapshotBodyId} ref={detailScroll}>
-      {detail && candidateInterviews.latest && <CandidateFeedbackRound featured round={candidateInterviews.latest}
+      </div>}
+      <div className={applicationDetails ? detailsStyles.body : styles.snapshotBody} id={snapshotBodyId} ref={detailScroll}>
+      {!applicationDetails && detail && candidateInterviews.latest && <CandidateFeedbackRound featured round={candidateInterviews.latest}
         reviews={candidateInterviews.feedback[candidateInterviews.latest.id]} viewerId={viewerId} en={en} onOpen={openRoundFeedback}/>}
-      {detail && candidateInterviews.failed && candidateTab !== "feedback" && <p className={styles.profileMuted}>
+      {!applicationDetails && detail && candidateInterviews.failed && candidateTab !== "feedback" && <p className={styles.profileMuted}>
         {en ? "Could not load interview feedback." : "Chưa tải được feedback phỏng vấn."}
         <button type="button" className={styles.feedbackLink} onClick={() => setFeedbackRevision((value) => value + 1)}>{copy.retry}</button>
       </p>}
-      <nav className={styles.profileTabs} aria-label={copy.tabs}>
+      <nav className={applicationDetails ? detailsStyles.tabs : styles.profileTabs} aria-label={copy.tabs}>
         {([ ["overview", copy.overviewTab], ["profile", copy.profile], ["feedback", "Feedback"], ["notes", copy.notes] ] as const).map(([tab, label]) =>
           <button key={tab} type="button" className={candidateTab === tab ? styles.active : undefined}
             aria-current={candidateTab === tab ? "page" : undefined} onClick={() => openCandidateTab(tab)}>{label}</button>)}
       </nav>
       {detailLoading && <p role="status">{en ? "Loading details…" : "Đang tải chi tiết…"}</p>}
-      {detailError && <div className={`${styles.notice} ${styles.error}`} role="alert">{detailError}<button className={styles.retry} onClick={() => void openDetail(selected)}>{copy.retry}</button></div>}
+      {detailError && <div className={`${styles.notice} ${styles.error}`} role="alert">{detailError}<button className={styles.retry} onClick={() => void openDetail(selected, candidateTab)}>{copy.retry}</button></div>}
       {savedCandidate && <p role="status">{en ? "Candidate profile saved." : "Đã lưu hồ sơ ứng viên."}</p>}
-      {detail && candidateTab === "feedback" && <section className={`${styles.profileCard} ${styles.feedbackHistory}`} aria-label={en ? "Interview rounds" : "Các vòng phỏng vấn"}>
+      {detail && candidateTab === "feedback" && (applicationDetails
+        ? <ApplicationDetailsFeedback key={detail.application.application_id} data={candidateInterviews}
+          viewerId={viewerId} en={en} onWrite={(round) => openRoundFeedback(round, false)}
+          onRetry={() => setFeedbackRevision((value) => value + 1)}/>
+        : <section className={`${styles.profileCard} ${styles.feedbackHistory}`} aria-label={en ? "Interview rounds" : "Các vòng phỏng vấn"}>
         <h3>{en ? "Interview rounds" : "Các vòng phỏng vấn"}</h3>
         {candidateInterviews.failed ? <p>{en ? "Could not load interview rounds." : "Chưa tải được các vòng phỏng vấn."}
           <button type="button" className={styles.feedbackLink} onClick={() => setFeedbackRevision((value) => value + 1)}>{copy.retry}</button>
@@ -497,20 +546,32 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           : !candidateInterviews.rounds.length ? <p>{en ? "No interviews scheduled or completed yet." : "Chưa có buổi phỏng vấn được lên lịch hoặc hoàn tất."}</p>
             : candidateInterviews.rounds.map((round) => <CandidateFeedbackRound key={round.id} round={round} en={en} viewerId={viewerId}
               reviews={candidateInterviews.feedback[round.id]} onOpen={openRoundFeedback}/>)}
-      </section>}
+      </section>)}
       {detail && candidateTab === "profile" && (
         canManageApplications && editingCandidate ? <CandidateEditForm
           key={detail.application.application_id} candidateId={detail.application.candidate_id} applicationId={detail.application.application_id}
           jobId={job.id} en={en} onSessionLost={onSessionLost} onClose={() => setEditingCandidate(false)}
           onSave={(name) => candidateSaved(detail.application, name)} />
           : <PipelineCandidateProfile key={detail.application.candidate_id}
-            candidateId={canManageApplications ? detail.application.candidate_id : undefined} en={en} onSessionLost={onSessionLost} />
+            candidateId={canManageApplications ? detail.application.candidate_id : undefined}
+            fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />
       )}
-      {detail && candidateTab === "overview" && <section className={styles.profileCard}>
+      {detail && candidateTab === "overview" && (applicationDetails
+        ? <section className={detailsStyles.match}>
+          <h2>{en ? "AI Match Insights" : "Phân tích độ phù hợp bằng AI"}</h2>
+          <p>{en ? `Candidate fit for ${job.title}` : `Độ phù hợp với ${job.title}`}</p>
+          <div className={detailsStyles.matchEmpty}>
+            <span aria-hidden="true">—</span>
+            <p>{en ? "No AI assessment is available for this application." : "Hồ sơ này chưa có đánh giá AI."}</p>
+          </div>
+        </section>
+        : <section className={styles.profileCard}>
         <h3>{en ? "AI CV–JD match" : "AI đánh giá CV–JD"}</h3>
         <p>{en ? "No assessment yet." : "Chưa có đánh giá."}</p>
-      </section>}
-      {detail && candidateTab === "notes" && <PipelineCandidateNotes key={detail.application.application_id} jobId={job.id} applicationId={detail.application.application_id} en={en} onSessionLost={onSessionLost} canWriteShared={canManageApplications} />}
+      </section>)}
+      {detail && candidateTab === "notes" && <PipelineCandidateNotes key={detail.application.application_id} jobId={job.id}
+        applicationId={detail.application.application_id} fullPage={applicationDetails} en={en} onSessionLost={onSessionLost}
+        canWriteShared={canManageApplications} />}
       {detail && candidateTab === "activity" && <section className={styles.profileCard}>
         <h3>{copy.history}</h3>
         {detail.matching_context != null && <details><summary>{en ? "Matching review history" : "Lịch sử duyệt đối chiếu"}</summary>
@@ -522,7 +583,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           <small>{event.actor_display_name || copy.user} · {new Date(event.created_at).toLocaleString(en ? "en-GB" : "vi-VN")}</small>
         </li>)}</ol> : <p>{en ? "No activity yet." : "Chưa có hoạt động."}</p>}
       </section>}
-      {candidateTab === "overview" && disabledReason && <p className={styles.disabledExplanation}>{disabledReason}</p>}
+      {!applicationDetails && candidateTab === "overview" && disabledReason && <p className={styles.disabledExplanation}>{disabledReason}</p>}
       </div>
     </aside>}
     {feedbackDialog && feedbackDialog.round.application_id === detail?.application.application_id && viewerId &&

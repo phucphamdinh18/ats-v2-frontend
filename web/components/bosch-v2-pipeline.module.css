@@ -247,11 +247,11 @@
   height:min(600px,72dvh);min-height:min(350px,65dvh);max-height:var(--snapshot-max-height);
   padding:0 12px 10px 16px;resize:vertical;overflow:hidden;
 }
-.snapshot[data-expanded="true"]{height:var(--snapshot-max-height)}
+.mainColumn[hidden]{display:none}
+.applicationPage{height:auto!important}
 .snapshotHeader{position:relative;z-index:3;padding:8px 5px 10px 0;background:#fff}
 .snapshotHeader .profileHead{margin-bottom:6px}
 .snapshotHeader .close{display:grid;place-items:center}
-.snapshotHeader .close[aria-pressed="true"]{border-color:#7da8d8;color:#0756bd;background:#edf4ff}
 .snapshotMeta{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;color:#465975}
 .snapshotBody{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:5px;container-type:inline-size}
 .snapshotBody>.profileTabs{position:sticky;top:0;z-index:2;background:#fff}
@@ -323,7 +323,38 @@ p>.feedbackLink{margin-left:8px}
 @container(max-width:380px){.profileColumns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){
   .snapshot{resize:none}
-  .snapshot[data-expanded="true"]{height:auto;max-height:none}
-  .snapshot[data-expanded="true"] .snapshotBody{overflow:visible}
   .snapshot .profileTabs button{padding-inline:2px;font-size:clamp(12px,3.2vw,14px)}
 }
+
+/* The page reuses the Snapshot actions, profile and notes. */
+.applicationPage .moveStage summary{min-height:42px;padding:8px 14px;border-color:#c8102e;background:#c8102e;color:#fff}
+.applicationPage .moveStage>div{left:auto;right:0;z-index:4}
+.applicationPage .profileCard h3{font-size:clamp(20px,2vw,25px);line-height:1.25;color:#14213a}
+.applicationPage .profileColumns{display:block}
+.applicationPage .profileColumns dl{display:block;margin:0}
+.applicationPage .profileColumns .fact{
+  display:grid;grid-template-columns:minmax(95px,35%) minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid #e5e7eb;
+}
+.applicationPage .profileColumns .fact+.fact{border-top:0}
+.applicationPage .profileColumns dt,.applicationPage .profileColumns dd{padding:0;margin:0;color:#14213a}
+.applicationPage .profileColumns dd{font-weight:400}
+.applicationPage .profileDocuments{list-style:none;padding:0}
+.applicationPage .profileDocuments li{
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid #e5e7eb;
+}
+.applicationPage .profileDocuments li>span{display:inline-flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.applicationPage .profileDocuments svg{flex:none}
+.applicationPage .profileDocuments :is(a,button){margin:0;text-decoration:none}
+.applicationPage .noteVisibility{gap:4px}
+.applicationPage .noteVisibility label{
+  position:relative;padding:8px 12px;border:1px solid #d2dce8;border-radius:5px;background:#fff;cursor:pointer;
+}
+.applicationPage .noteVisibility label:has(input:checked){border-color:#c8102e;background:#c8102e;color:#fff;font-weight:700}
+.applicationPage .noteVisibility input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.applicationPage .noteVisibility label:has(input:focus-visible){outline:2px solid #1d5fa8;outline-offset:2px}
+.applicationPage .noteList{display:grid;gap:12px}
+.applicationPage .noteList li{
+  display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid #dce4ec;border-radius:7px;background:#f7f9fc;
+}
+.applicationPage .noteList li small{order:-1;margin:0;color:#4d5d73}
+.applicationPage .noteList li p{margin:0;font-size:var(--ats-font-body);color:#14213a;overflow-wrap:anywhere}
