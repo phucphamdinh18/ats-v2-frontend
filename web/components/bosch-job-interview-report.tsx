@@ -292,9 +292,10 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
 
   useEffect(() => {
     let ignore = false;
-    getJobInterviewFeedbackReport(jobId, period).then((data) => {
+    getJobInterviewFeedbackReport(jobId, period, feedback ? "FEEDBACK" : "ANALYSIS").then((data) => {
       if (ignore) return;
-      if (!Array.isArray(data.interviews) || !data.buckets.length || !("new_cv_count" in data.buckets[0])) {
+      if (!Array.isArray(data.interviews) || !Array.isArray(data.buckets) ||
+          (!feedback && (!data.buckets.length || !("new_cv_count" in data.buckets[0])))) {
         throw new Error(en ? "The recruitment report is unavailable in this environment." : "Báo cáo tuyển dụng chưa khả dụng trong môi trường này.");
       }
       setReport(data);
@@ -306,7 +307,7 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
       if (!ignore) setLoading(false);
     });
     return () => { ignore = true; };
-  }, [jobId, period, requested, en, onAccessLost]);
+  }, [jobId, period, requested, en, feedback, onAccessLost]);
 
   const buckets = report?.period === period ? report.buckets : [];
   const match = buckets.findIndex((bucket) => bucket.period_start === selectedStart);

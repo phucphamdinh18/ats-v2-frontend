@@ -111,24 +111,30 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(screen.queryByText("Chưa có ứng viên")).toBeNull();
   });
 
-  it("does not expose stage actions to read-only users", async () => {
+  it("lets read-only Job users open Profile and CV without exposing stage, Offer, or shared note actions", async () => {
     api.list.mockResolvedValue({ applications: [application("Ada", "SCREEN")], limit: 25, offset: 0 });
     api.detail.mockResolvedValue(detail("Ada", "SCREEN"));
     api.notes.mockResolvedValue({ notes: [] });
+    api.profile.mockResolvedValue({ candidate: { id: "candidate-Ada", email: "ada@example.test" },
+      documents: [{ drive_file_id: "test-cv", drive_url: "https://drive.google.com/file/d/test-cv/view", original_name: "Test CV.pdf" }] });
     renderPipeline(false);
     await selectCandidate();
     expect(screen.getByRole("status").textContent).toContain("Chế độ chỉ xem");
     expect(screen.queryByLabelText("Chuyển vòng")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sửa ứng viên" })).toBeNull();
+    expect(within(screen.getByRole("group", { name: "Số hồ sơ theo giai đoạn" })).queryByRole("button", { name: /Offer/i })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Hồ sơ" }));
-    expect(screen.getByText(/quyền xem thông tin liên hệ và CV/)).toBeTruthy();
-    expect(api.profile).not.toHaveBeenCalled();
+    expect(await screen.findByText("ada@example.test")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Xem CV: Test CV.pdf" })).toBeTruthy();
+    expect(api.profile).toHaveBeenCalledWith("candidate-Ada", job.id);
     fireEvent.click(screen.getByRole("button", { name: "Ghi chú" }));
     expect(await screen.findByText("Chưa có ghi chú.")).toBeTruthy();
     expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "SHARED");
+    expect(screen.queryByRole("button", { name: "Thêm ghi chú" })).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "Chỉ mình tôi" }));
     expect(await screen.findByText("Chưa có ghi chú.")).toBeTruthy();
     expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE");
+    expect(screen.getByRole("button", { name: "Thêm ghi chú" })).toBeTruthy();
   });
 
   it("keeps Overview for matching and shows candidate details and CV only in Profile", async () => {

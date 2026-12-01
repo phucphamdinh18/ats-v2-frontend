@@ -13,18 +13,62 @@ import {
   assignJobMember,
   assignJobRecruiter,
   listJobMembers,
+  listRecruitingTeam,
   removeJobMember,
   type JobMember,
+  type RecruitingTeamMember,
 } from "@/lib/admin-jobs";
 import { offerWorkflow, type OfferSetup } from "@/lib/offer-approval";
 import { useLanguage } from "./language";
 import styles from "./admin-workspace.module.css";
+import detailStyles from "./bosch-v2-job-detail.module.css";
 const names: Record<string, string> = {
   TA_RECRUITER: "TA / Recruiter",
   HIRING_MANAGER: "Hiring Manager",
   INTERVIEWER: "Interviewer",
   OFFER_APPROVER: "Department Head / CEO Approver",
 };
+
+export function JobTeamDirectory({ jobId, onAccessLost }: { jobId: string; onAccessLost: () => void }) {
+  const en = useLanguage().locale === "en";
+  const [members, setMembers] = useState<RecruitingTeamMember[]>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void listRecruitingTeam(jobId).then(({ members }) => {
+      if (active) setMembers(members);
+    }).catch((cause: unknown) => {
+      if (!active) return;
+      if (cause instanceof ApiError && cause.status === 401) onAccessLost();
+      setError(cause instanceof Error ? cause.message : en ? "Could not load the team." : "Không tải được đội ngũ.");
+    });
+    return () => { active = false; };
+  }, [jobId, en, onAccessLost, attempt]);
+
+  const title = en ? "Team & Access" : "Nhóm & Phân quyền";
+  return <section className={detailStyles.aux} aria-label={title}>
+    <h2>{title}</h2>
+    {error ? <div className={detailStyles.error} role="alert">
+      <p>{error}</p>
+      <button type="button" className={detailStyles.outline} onClick={() => { setError(""); setAttempt(attempt + 1); }}>
+        {en ? "Try again" : "Thử lại"}
+      </button>
+    </div> : !members ? <p role="status">{en ? "Loading team…" : "Đang tải đội ngũ…"}</p> : members.length
+      ? <div className={detailStyles.tableScroll}>
+          <table className={detailStyles.nativeTable}>
+            <thead><tr><th scope="col">{en ? "Member" : "Thành viên"}</th><th scope="col">{en ? "Role" : "Vai trò"}</th></tr></thead>
+            <tbody>{members.map((member) => <tr key={`${member.user_id}-${member.role}`}>
+              <td>{member.display_name || (en ? "Team member" : "Thành viên")}</td>
+              <td>{member.ta_assignment === "PRIMARY" ? (en ? "Primary TA" : "TA chính")
+                : member.ta_assignment === "SUPPORT" ? (en ? "Support TA" : "TA hỗ trợ") : names[member.role] || member.role}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      : <p>{en ? "No team assignments yet." : "Chưa có phân công đội ngũ."}</p>}
+  </section>;
+}
 type Command =
   | { kind: "assign"; email: string; role: string }
   | { kind: "recruiter"; email: string; assignment: "PRIMARY" | "SUPPORT"; expectedPrimary: string | null; requestId: string }

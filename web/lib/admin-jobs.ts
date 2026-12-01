@@ -9,6 +9,7 @@ export type JobMember = {
   display_name?: string | null;
   ta_assignment?: "PRIMARY" | "SUPPORT" | null;
 };
+export type RecruitingTeamMember = Pick<JobMember, "user_id" | "display_name" | "role" | "ta_assignment">;
 export type AdminUserAccess = {
   user_id: string;
   email: string;
@@ -113,6 +114,13 @@ export function assignJobMember(jobId: string, email: string, role: string) {
 export function listJobMembers(jobId: string) {
   return adminCall<{ members: JobMember[] }>({
     action: "list_job_members",
+    job_id: jobId,
+  });
+}
+
+export function listRecruitingTeam(jobId: string) {
+  return adminCall<{ members: RecruitingTeamMember[] }>({
+    action: "list_recruiting_team",
     job_id: jobId,
   });
 }

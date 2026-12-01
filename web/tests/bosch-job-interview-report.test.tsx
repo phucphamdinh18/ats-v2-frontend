@@ -65,7 +65,9 @@ it("renders formatted summaries with only approved markup and secure links", () 
 });
 
 it("shows one row per interview, including interviews without feedback, and filters by candidate, interviewer and outcome", async () => {
-  fetchReport.mockResolvedValue(report);
+  fetchReport.mockResolvedValue({ ...report, buckets: report.buckets.map(
+    ({ new_cv_count, screened_cv_count, offer_count, candidate_analysis, ...feedbackOnly }) => feedbackOnly,
+  ) });
   render(<BoschJobInterviewReport jobId="job-1" view="feedback" onAccessLost={vi.fn()}/>);
   const table = await screen.findByRole("table");
   const panel = screen.getByRole("complementary", { name: "Chi tiết feedback" });
@@ -134,7 +136,7 @@ it("lets an assigned reviewer submit from a completed round with existing feedba
     recommendation: "NO", summary: storedSummary, request_id: expect.any(String),
   });
   expect(invoke.mock.calls[2][1].body).toEqual(first);
-  expect(fetchReport.mock.calls).toEqual([["job-1", "WEEK"], ["job-1", "WEEK"]]);
+  expect(fetchReport.mock.calls).toEqual([["job-1", "WEEK", "FEEDBACK"], ["job-1", "WEEK", "FEEDBACK"]]);
 });
 
 it.each(["ta-1", "unassigned"])("keeps review read-only for viewer %s on the selected round", async (viewerId) => {
@@ -232,6 +234,6 @@ it("uses candidate counts in the funnel, outcomes and comparison rather than rou
 
   fireEvent.click(screen.getByRole("button", { name: "Theo tháng" }));
   expect(await screen.findByText("Chi tiết theo tháng")).toBeTruthy();
-  expect(fetchReport.mock.calls).toEqual([["job-1", "WEEK"], ["job-1", "MONTH"]]);
+  expect(fetchReport.mock.calls).toEqual([["job-1", "WEEK", "ANALYSIS"], ["job-1", "MONTH", "ANALYSIS"]]);
   expect(within(screen.getByRole("region", { name: "Phễu tuyển dụng" })).getByText("41")).toBeTruthy();
 });

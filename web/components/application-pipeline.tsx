@@ -428,12 +428,12 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
         <h2>{copy.pipeline} <span aria-hidden="true" title={en ? "Counts from Job overview when available; otherwise loaded records only." : "Số liệu từ tổng quan vị trí; nếu chưa có thì tính từ hồ sơ đã tải."}>ⓘ</span></h2>
         <span className={styles.summaryScope}>{copy.jobPipeline}</span>
       </div>
-      <div className={styles.stageSummary} role="group" aria-label={copy.counts}>
-        {(["NEW", "SCREEN", "INTERVIEW", "OFFER", "HIRED"] as const).map((stage) => {
+      <div className={styles.stageSummary} data-offers={canViewOffers} role="group" aria-label={copy.counts}>
+        {(["NEW", "SCREEN", "INTERVIEW", "OFFER", "HIRED"] as const).filter((stage) => stage !== "OFFER" || canViewOffers).map((stage) => {
           const loaded = stages.find(([value]) => value === stage)?.[1].length ?? 0;
           const total = stage === "NEW" ? job.metrics?.new_count : stage === "SCREEN" ? job.metrics?.screening_count : stage === "INTERVIEW" ? job.metrics?.interview_count : stage === "HIRED" ? job.metrics?.hired_count : undefined;
           const active = stageFilter === stage;
-          return <button type="button" disabled={stage === "OFFER" && !canViewOffers} aria-pressed={active} aria-label={copy.filterStage(copy.stageLabel(stage))} title={copy.filterStage(copy.stageLabel(stage))} className={`${styles.stageCell} ${stage === "INTERVIEW" && !stageFilter ? styles.stageHighlight : ""} ${active ? styles.stageSelected : ""}`} key={stage} onClick={() => setStageFilter((current) => current === stage ? null : stage)}>
+          return <button type="button" aria-pressed={active} aria-label={copy.filterStage(copy.stageLabel(stage))} title={copy.filterStage(copy.stageLabel(stage))} className={`${styles.stageCell} ${stage === "INTERVIEW" && !stageFilter ? styles.stageHighlight : ""} ${active ? styles.stageSelected : ""}`} key={stage} onClick={() => setStageFilter((current) => current === stage ? null : stage)}>
             <span>{copy.stageLabel(stage)}</span>
             <strong>{total ?? loaded}</strong>
             <small>{total == null ? (en ? "Loaded" : "Đã tải" ) : (en ? "Overall" : "Tổng số")}</small>
@@ -551,8 +551,8 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           key={detail.application.application_id} candidateId={detail.application.candidate_id} applicationId={detail.application.application_id}
           jobId={job.id} en={en} onSessionLost={onSessionLost} onClose={() => setEditingCandidate(false)}
           onSave={(name) => candidateSaved(detail.application, name)} />
-          : <PipelineCandidateProfile key={detail.application.candidate_id}
-            candidateId={canManageApplications ? detail.application.candidate_id : undefined}
+          : <PipelineCandidateProfile key={detail.application.application_id}
+            candidateId={detail.application.candidate_id} jobId={job.id}
             fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />
       )}
       {detail && candidateTab === "overview" && <section className={detailsStyles.match}>

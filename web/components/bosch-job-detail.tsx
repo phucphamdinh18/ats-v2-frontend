@@ -3,7 +3,7 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { readViewState, writeViewState } from "@/lib/view-state";
 import { useLanguage } from "./language";
-import JobTeamAccess from "./job-team-access";
+import JobTeamAccess, { JobTeamDirectory } from "./job-team-access";
 import BoschOffersWorkspace from "./bosch-offers-workspace";
 import BoschJobInterviews from "./bosch-job-interviews";
 import BoschInterviewTemplates from "./bosch-interview-templates";
@@ -54,11 +54,15 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   const { locale } = useLanguage();
   const en = locale === "en";
   const copy = getCopy(locale);
-  const [tab, setTab] = useState<Tab>(() => {
+  const canViewAnalysis = canAdmin || canManageApplications;
+  const canReadTeam = canManageApplications || roles.includes("HIRING_MANAGER") || roles.includes("INTERVIEWER");
+  const [requestedTab, setTab] = useState<Tab>(() => {
     const saved = readViewState<Tab | "templates">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
     if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return "analysis";
     return saved === "templates" ? "interviews" : saved;
   });
+  const tab = (requestedTab === "analysis" && !canViewAnalysis) || (requestedTab === "offers" && !canViewOffers)
+    ? "pipeline" : requestedTab;
   const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
   const [actionsOpen, setActionsOpen] = useState(false);
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
@@ -110,7 +114,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       <span><Target size={16}/>{en ? "SLA target" : "Mục tiêu SLA"}: {job.sla_target_workdays == null ? "—" : `${job.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}`}</span>
     </div>
     <nav className={styles.tabs} aria-label={en ? "Job sections" : "Các tab của Job"}>
-      {tabs.filter(({ id }) => id !== "offers" || canViewOffers).map((item) =>
+      {tabs.filter(({ id }) => (id !== "offers" || canViewOffers) && (id !== "analysis" || canViewAnalysis)).map((item) =>
         <button type="button" key={item.id} className={tab === item.id ? styles.active : ""}
           aria-current={tab === item.id ? "page" : undefined} onClick={() => setTab(item.id)}>{item[locale]}</button>
       )}
@@ -157,7 +161,9 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
     {tab === "analysis" && <div className={styles.interviewWorkspace}>
       <BoschJobInterviewReport key={job.id} jobId={job.id} view="analysis" onAccessLost={onAccessLost || NOOP_ACCESS}/>
     </div>}
-    {tab === "team" && (canAdmin ? <JobTeamAccess key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS}/> : <section className={styles.aux} aria-label={en ? "Team & Access" : "Nhóm & Phân quyền"}>
+    {tab === "team" && (canAdmin ? <JobTeamAccess key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS}/>
+      : canReadTeam ? <JobTeamDirectory key={job.id} jobId={job.id} onAccessLost={onAccessLost || NOOP_ACCESS}/>
+      : <section className={styles.aux} aria-label={en ? "Team & Access" : "Nhóm & Phân quyền"}>
       <div className={styles.sectionHead}><div><h2>{en ? "Team & Access" : "Nhóm & Phân quyền"}</h2><p>{en ? "Your current permissions for this Job." : "Quyền truy cập của tài khoản hiện tại đối với Job này."}</p></div></div>
       <div className={styles.detailsGrid}>
         <section className={styles.detailPane}><h3>{en ? "Your roles on this Job" : "Vai trò trên Job này"}</h3>

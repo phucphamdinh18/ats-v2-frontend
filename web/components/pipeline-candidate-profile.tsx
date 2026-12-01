@@ -20,8 +20,9 @@ function drivePreviewUrl(link: string | null) {
   return preview.href;
 }
 
-export default function PipelineCandidateProfile({ candidateId, en, onSessionLost, fullPage = false }: {
-  candidateId?: string;
+export default function PipelineCandidateProfile({ candidateId, jobId, en, onSessionLost, fullPage = false }: {
+  candidateId: string;
+  jobId: string;
   en: boolean;
   onSessionLost: () => void;
   fullPage?: boolean;
@@ -31,13 +32,8 @@ export default function PipelineCandidateProfile({ candidateId, en, onSessionLos
   const [attempt, setAttempt] = useState(0);
   const [selectedPreview, setSelectedPreview] = useState<string>();
   useEffect(() => {
-    if (!candidateId) {
-      setProfile(null);
-      setError("");
-      return;
-    }
     let active = true;
-    void candidateProfile(candidateId).then((result) => {
+    void candidateProfile(candidateId, jobId).then((result) => {
       if (!active) return;
       if (result.candidate.id !== candidateId) throw new Error(en ? "Could not load the right candidate." : "Chưa tải được hồ sơ ứng viên đã chọn.");
       setProfile(result);
@@ -48,12 +44,10 @@ export default function PipelineCandidateProfile({ candidateId, en, onSessionLos
       setError(cause instanceof Error ? cause.message : en ? "Could not load the candidate profile." : "Chưa tải được hồ sơ ứng viên.");
     });
     return () => { active = false; };
-  }, [candidateId, en, onSessionLost, attempt]);
+  }, [candidateId, jobId, en, onSessionLost, attempt]);
 
-  const candidate = candidateId ? profile?.candidate : undefined;
-  const info = !candidateId ? <p className={styles.profileMuted}>
-    {en ? "Contact details and CV are available to Admins and TAs assigned to this job." : "Chỉ Admin và TA phụ trách Job này có quyền xem thông tin liên hệ và CV."}</p>
-    : error ? <div className={`${styles.notice} ${styles.error}`} role="alert">
+  const candidate = profile?.candidate;
+  const info = error ? <div className={`${styles.notice} ${styles.error}`} role="alert">
       {error}<button type="button" className={styles.retry} onClick={() => { setError(""); setAttempt(attempt + 1); }}>{en ? "Try again" : "Thử lại"}</button>
     </div> : !candidate ? <p role="status">{en ? "Loading candidate profile…" : "Đang tải hồ sơ ứng viên…"}</p> : null;
 

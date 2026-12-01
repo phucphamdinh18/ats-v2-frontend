@@ -72,8 +72,8 @@ export async function listCandidates(query: string, limit: number, offset: numbe
   });
 }
 
-export async function candidateProfile(candidateId: string) {
-  return candidateCall<CandidateProfile>({ action: "detail", candidate_id: candidateId });
+export async function candidateProfile(candidateId: string, jobId?: string) {
+  return candidateCall<CandidateProfile>({ action: "detail", candidate_id: candidateId, job_id: jobId });
 }
 
 export type CandidateEditFields = Record<"full_name" | "email" | "phone" | "current_title" | "current_company", string>;

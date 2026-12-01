@@ -3,10 +3,15 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import BoschJobDetail from "../components/bosch-job-detail";
 import type { Job } from "../lib/policy";
 import { LanguageProvider, useLanguage } from "../components/language";
+const { listRecruitingTeam } = vi.hoisted(() => ({ listRecruitingTeam: vi.fn() }));
+vi.mock("../lib/admin-jobs", async (original) => ({
+ ...await original<typeof import("../lib/admin-jobs")>(), listRecruitingTeam,
+}));
 afterEach(() => {
  cleanup();
  sessionStorage.clear();
  localStorage.removeItem("ats.locale");
+ listRecruitingTeam.mockReset();
 });
 const job = {id:"job-1", job_code:"JOB-1001", title:"Senior Embedded Software Engineer (EPC)", status:"OPEN", location:"Ho Chi Minh City",business_unit:"EPC – Embedded Systems",req_date:"2026-10-10"};
 const next = {id:"job-2",job_code:"JOB-1002",title:"Software Tester",status:"DRAFT"};
@@ -81,21 +86,33 @@ it("opens the main Analysis tab when restoring an old Interviews Analysis sessio
  const subtabKey = "ats-v2:job-interview-view:job-1";
  sessionStorage.setItem(tabKey, JSON.stringify("interviews"));
  sessionStorage.setItem(subtabKey, JSON.stringify("analysis"));
- render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false}><span>Pipeline fixture</span></BoschJobDetail>);
+ render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications><span>Pipeline fixture</span></BoschJobDetail>);
  expect(screen.getByRole("button", { name: "Phân tích tuyển dụng" }).getAttribute("aria-current")).toBe("page");
  expect(screen.getByRole("heading", { name: "Phân tích tuyển dụng" })).toBeTruthy();
  expect(sessionStorage.getItem(tabKey)).toBe(JSON.stringify("analysis"));
  fireEvent.click(screen.getByRole("button", { name: "Phỏng vấn" }));
  expect(screen.getByRole("tabpanel", { name: "Lịch nội bộ" })).toBeTruthy();
 });
-it("Team and Access only exposes the current role's verified permissions, not a fabricated team list", () => {
+it.each(["HIRING_MANAGER", "INTERVIEWER"])("shows %s the recruiting roster and Activity while hiding Offer and Analysis", async (role) => {
+ sessionStorage.setItem("ats-v2:job-detail-tab:job-1", JSON.stringify("analysis"));
+ listRecruitingTeam.mockResolvedValue({ members: [
+   { user_id: "team-1", display_name: "Test Recruiter", role: "TA_RECRUITER", ta_assignment: "PRIMARY" },
+   { user_id: "team-2", display_name: "Test Reviewer", role: "INTERVIEWER" },
+ ] });
  render(<BoschJobDetail job={job} onBack={vi.fn()} onModule={vi.fn()}
-   canViewOffers={false} canManageApplications={false} roles={["HIRING_MANAGER"]} canAdmin={false}><span>Pipeline</span></BoschJobDetail>);
+   canViewOffers={false} canManageApplications={false} roles={[role]} canAdmin={false}><span>Pipeline</span></BoschJobDetail>);
+ expect(screen.getByRole("button",{name:"Pipeline"}).getAttribute("aria-current")).toBe("page");
+ expect(screen.getByRole("button",{name:"Hoạt động"})).toBeTruthy();
+ expect(screen.queryByRole("button",{name:"Offers"})).toBeNull();
+ expect(screen.queryByRole("button",{name:"Phân tích tuyển dụng"})).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Nhóm & Quyền"}));
- expect(screen.getByText("Quản lý tuyển dụng")).toBeTruthy();
- expect(screen.getByText("Chỉ xem")).toBeTruthy();
+ const team = within(await screen.findByRole("table"));
+ expect(team.getByText("Test Recruiter")).toBeTruthy();
+ expect(team.getByText("TA chính")).toBeTruthy();
+ expect(team.getByText("Interviewer")).toBeTruthy();
+ expect(listRecruitingTeam).toHaveBeenCalledWith(job.id);
  expect(screen.queryByRole("button",{name:"Quản lý phân quyền"})).toBeNull();
- expect(screen.getByText(/Liên hệ Admin để thay đổi phân công/)).toBeTruthy();
+ expect(team.queryByRole("button")).toBeNull();
 });
 
 
@@ -111,7 +128,7 @@ it("switches Job Detail metadata, tabs and permission labels from VI to EN", () 
  expect(screen.getByRole("button", { name: "Chi tiết Job" })).toBeTruthy();
  fireEvent.click(screen.getByRole("button", { name: "Switch English" }));
  expect(screen.getByRole("button", { name: "Job Details" })).toBeTruthy();
- expect(screen.getByRole("button", { name: "Recruitment Analysis" })).toBeTruthy();
+ expect(screen.queryByRole("button", { name: "Recruitment Analysis" })).toBeNull();
  expect(screen.queryByRole("button", { name: "Sourcing" })).toBeNull();
  expect(screen.getByText("Open")).toBeTruthy();
  fireEvent.click(screen.getByRole("button", { name: "Job Details" }));
