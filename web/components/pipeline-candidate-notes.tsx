@@ -1,12 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { addApplicationNote, APPLICATION_NOTE_LIMIT, listApplicationNotes, type ApplicationNote, type ApplicationNoteScope } from "@/lib/applications";
+import { addApplicationNote, APPLICATION_NOTE_LIMIT, deleteApplicationNote, editApplicationNote, listApplicationNotes, type ApplicationNote, type ApplicationNoteScope } from "@/lib/applications";
 import { ApiError } from "@/lib/supabase";
 import styles from "./bosch-v2-pipeline.module.css";
 import details from "./application-details.module.css";
 
 const phoneScreenPrefix = "Phone Screen\n\n";
+
+type NoteAction = { type: "add" } | { type: "edit" | "delete"; note: ApplicationNote };
+
+function displayedBody(note: ApplicationNote) {
+  return note.body.startsWith(phoneScreenPrefix) ? note.body.slice(phoneScreenPrefix.length) : note.body;
+}
 
 export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, canWriteShared, fullPage = false }: {
   jobId: string;
@@ -20,20 +26,24 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   const [notes, setNotes] = useState<ApplicationNote[] | null>(null);
   const [nextBeforeId, setNextBeforeId] = useState<string>();
   const [draft, setDraft] = useState("");
-  const [composer, setComposer] = useState(false);
+  const [action, setAction] = useState<NoteAction | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [result, setResult] = useState<"saved" | "deleted" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
   const ticket = useRef(0);
   const request = useRef<{ id: string; body: string } | null>(null);
   const scopeGroup = useId();
+  const canWrite = scope === "PRIVATE" || canWriteShared;
+  const preservedPrefix = action?.type === "edit" && action.note.body.startsWith(phoneScreenPrefix) ? phoneScreenPrefix : "";
 
   const showError = useCallback((cause: unknown) => {
     if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403 || cause.status === 404)) {
       setNotes(null);
       setNextBeforeId(undefined);
       setDraft("");
+      setAction(null);
       request.current = null;
       if (cause.status === 401) onSessionLost();
     }
@@ -44,6 +54,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
     const current = ++ticket.current;
     setLoading(true);
     setError(null);
+    setConflict(false);
     try {
       const page = await listApplicationNotes(jobId, applicationId, beforeId, scope);
       if (ticket.current !== current) return;
@@ -60,31 +71,57 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
     setNotes(null);
     setNextBeforeId(undefined);
     setDraft("");
+    setAction(null);
+    setSaving(false);
+    setResult(null);
     request.current = null;
     void load();
     return () => { ticket.current += 1; };
   }, [load]);
 
+  function resetAction() {
+    setAction(null);
+    setDraft("");
+    setConflict(false);
+    setError(null);
+    request.current = null;
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const body = draft.trim();
-    if (!composer || !body || body.length > APPLICATION_NOTE_LIMIT || saving || loading || !notes || (scope === "SHARED" && !canWriteShared)) return;
-    const retry = request.current?.body === body ? request.current : { id: crypto.randomUUID(), body };
-    request.current = retry;
+    if (!action || saving || loading || conflict || !notes || !canWrite) return;
+    const body = preservedPrefix + draft.trim();
+    if (action.type !== "delete" && (!draft.trim() || body.length > APPLICATION_NOTE_LIMIT)) return;
     const current = ticket.current;
     setSaving(true);
     setError(null);
-    setSaved(false);
+    setResult(null);
     try {
-      const note = await addApplicationNote(jobId, applicationId, retry.id, body, scope);
-      if (ticket.current !== current) return;
-      setNotes((previous) => [note, ...(previous ?? []).filter((item) => item.id !== note.id)]);
-      setDraft("");
-      setComposer(false);
-      request.current = null;
-      setSaved(true);
+      if (action.type === "add") {
+        const retry = request.current?.body === body ? request.current : { id: crypto.randomUUID(), body };
+        request.current = retry;
+        const note = await addApplicationNote(jobId, applicationId, retry.id, body, scope);
+        if (ticket.current !== current) return;
+        setNotes((previous) => [note, ...(previous ?? []).filter((item) => item.id !== note.id)]);
+      } else if (action.type === "edit") {
+        const note = await editApplicationNote(jobId, applicationId, action.note, body);
+        if (ticket.current !== current) return;
+        setNotes((previous) => previous?.map((item) => item.id === note.id ? note : item) ?? null);
+      } else {
+        await deleteApplicationNote(jobId, applicationId, action.note);
+        if (ticket.current !== current) return;
+        setNotes((previous) => previous?.filter((item) => item.id !== action.note.id) ?? null);
+      }
+      resetAction();
+      setResult(action.type === "delete" ? "deleted" : "saved");
     } catch (cause) {
-      if (ticket.current === current) showError(cause);
+      if (ticket.current !== current) return;
+      if (action.type !== "add" && cause instanceof ApiError && cause.status === 409) {
+        setConflict(true);
+        setError(en ? "This note has changed. Reload the notes and try again." : "Ghi chú đã thay đổi. Hãy tải lại danh sách và thử lại.");
+      } else {
+        showError(cause);
+      }
     } finally {
       if (ticket.current === current) setSaving(false);
     }
@@ -93,26 +130,43 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   function changeScope(next: ApplicationNoteScope) {
     if (next === scope || saving) return;
     setNotes(null);
-    setDraft("");
-    setComposer(false);
-    setSaved(false);
-    request.current = null;
+    resetAction();
+    setResult(null);
     setScope(next);
   }
 
-  function startNote() {
-    if (saving) return;
-    setDraft("");
-    setSaved(false);
-    setComposer(true);
-    request.current = null;
+  function startNote(next: NoteAction) {
+    if (saving || loading || action) return;
+    resetAction();
+    setDraft(next.type === "edit" ? displayedBody(next.note) : "");
+    setResult(null);
+    setAction(next);
   }
+
+  const form = action && <form className={styles.noteForm} onSubmit={(event) => void save(event)}>
+    {action.type === "delete"
+      ? <p className={styles.noteConfirmation}>{en ? "Delete this note?" : "Xóa ghi chú này?"}</p>
+      : <label>{action.type === "add" ? (en ? "New note" : "Ghi chú mới") : (en ? "Edit note" : "Sửa ghi chú")}
+          <textarea rows={4} maxLength={APPLICATION_NOTE_LIMIT - preservedPrefix.length} value={draft} disabled={saving}
+            onChange={(event) => setDraft(event.target.value)}/>
+        </label>}
+    <div className={styles.noteHeader}>
+      <button type="button" className={styles.actionSecondary} disabled={saving} onClick={resetAction}>
+        {en ? "Cancel" : "Hủy"}
+      </button>
+      <button type="submit" className={styles.actionPrimary} disabled={loading || saving || conflict || !canWrite || (action.type !== "delete" && !draft.trim())}>
+        {action.type === "delete"
+          ? (saving ? (en ? "Deleting…" : "Đang xóa…") : (en ? "Delete note" : "Xóa ghi chú"))
+          : (saving ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save note" : "Lưu ghi chú"))}
+      </button>
+    </div>
+  </form>;
 
   return <section className={`${styles.profileCard}${fullPage ? ` ${details.notes}` : ""}`}>
     <div className={styles.noteHeader}>
       <h3>{en ? (fullPage ? "Job notes" : "Notes") : (fullPage ? "Ghi chú theo Job" : "Ghi chú")}</h3>
-      {notes && !composer && (scope === "PRIVATE" || canWriteShared) && <button type="button" className={styles.actionSecondary}
-        onClick={startNote}>{en ? "Add note" : "Thêm ghi chú"}</button>}
+      {notes && !action && canWrite && <button type="button" className={styles.actionSecondary} disabled={loading}
+        onClick={() => startNote({ type: "add" })}>{en ? "Add note" : "Thêm ghi chú"}</button>}
     </div>
     <div className={styles.noteVisibility} role="group" aria-label={en ? "Note visibility" : "Phạm vi ghi chú"}>
       <label><input name={scopeGroup} type="radio" checked={scope === "SHARED"} disabled={saving}
@@ -120,31 +174,31 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       <label><input name={scopeGroup} type="radio" checked={scope === "PRIVATE"} disabled={saving}
         onChange={() => changeScope("PRIVATE")}/>{en ? "Only me" : "Chỉ mình tôi"}</label>
     </div>
-    {notes && composer && <form className={styles.noteForm} onSubmit={(event) => void save(event)}>
-      <label>{en ? "New note" : "Ghi chú mới"}
-        <textarea rows={4} maxLength={APPLICATION_NOTE_LIMIT} value={draft} disabled={saving}
-          onChange={(event) => { setDraft(event.target.value); setSaved(false); }}/>
-      </label>
-      <div className={styles.noteHeader}>
-        <button type="button" className={styles.actionSecondary} disabled={saving} onClick={() => { setComposer(false); setDraft(""); request.current = null; }}>
-          {en ? "Cancel" : "Hủy"}
-        </button>
-        <button type="submit" className={styles.actionPrimary} disabled={!draft.trim() || loading || saving || (scope === "SHARED" && !canWriteShared)}>
-          {saving ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save note" : "Lưu ghi chú")}
-        </button>
-      </div>
-    </form>}
-    {saved && <p role="status">{en ? "Note saved." : "Đã lưu ghi chú."}</p>}
+    {notes && action?.type === "add" && form}
+    {result && <p role="status">{result === "deleted" ? (en ? "Note deleted." : "Đã xóa ghi chú.") : (en ? "Note saved." : "Đã lưu ghi chú.")}</p>}
     {error !== null && <div className={`${styles.notice} ${styles.error}`} role="alert">{error || (en ? "Could not process the notes." : "Chưa xử lý được ghi chú.")}
       {!notes && <button type="button" className={styles.retry} onClick={() => void load()}>{en ? "Try again" : "Thử lại"}</button>}
+      {conflict && <button type="button" className={styles.retry} onClick={() => { resetAction(); void load(); }}>
+        {en ? "Reload notes" : "Tải lại ghi chú"}</button>}
     </div>}
     {loading && <p role="status">{en ? "Loading notes…" : "Đang tải ghi chú…"}</p>}
     {notes && (notes.length ? <ul className={styles.noteList}>
       {notes.map((note) => <li key={note.id}>
-        <p>{note.body.startsWith(phoneScreenPrefix) ? note.body.slice(phoneScreenPrefix.length) : note.body}</p>
-        <small>{note.author_name || (en ? "ATS user" : "Người dùng ATS")} · <time dateTime={note.created_at}>{new Date(note.created_at).toLocaleString(en ? "en-GB" : "vi-VN")}</time></small>
+        <div className={styles.noteRow}>
+          <div className={styles.noteContent}>
+            <p>{displayedBody(note)}</p>
+            <small>{note.author_name || (en ? "ATS user" : "Người dùng ATS")} · <time dateTime={note.created_at}>{new Date(note.created_at).toLocaleString(en ? "en-GB" : "vi-VN")}</time></small>
+          </div>
+          {note.can_manage && canWrite && <div className={styles.noteActions}>
+            <button type="button" className={styles.actionSecondary} disabled={loading || !!action}
+              onClick={() => startNote({ type: "edit", note })}>{en ? "Edit" : "Sửa"}</button>
+            <button type="button" className={styles.actionSecondary} disabled={loading || !!action}
+              onClick={() => startNote({ type: "delete", note })}>{en ? "Delete" : "Xóa"}</button>
+          </div>}
+        </div>
+        {action && action.type !== "add" && action.note.id === note.id && form}
       </li>)}
     </ul> : <p>{en ? "No notes yet." : "Chưa có ghi chú."}</p>)}
-    {nextBeforeId && <button type="button" className={styles.actionSecondary} disabled={loading || saving} onClick={() => void load(nextBeforeId)}>{en ? "Load older notes" : "Xem ghi chú cũ hơn"}</button>}
+    {nextBeforeId && <button type="button" className={styles.actionSecondary} disabled={loading || !!action} onClick={() => void load(nextBeforeId)}>{en ? "Load older notes" : "Xem ghi chú cũ hơn"}</button>}
   </section>;
 }

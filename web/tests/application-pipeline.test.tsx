@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import ApplicationPipeline from "../components/application-pipeline";
 import { ApiError } from "../lib/supabase";
 
-const api = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn(), detail: vi.fn(), screen: vi.fn(), interview: vi.fn(), back: vi.fn(), rounds: vi.fn(), worklist: vi.fn(), feedback: vi.fn(), invoke: vi.fn(), profile: vi.fn(), saveProfile: vi.fn(), notes: vi.fn(), addNote: vi.fn() }));
+const api = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn(), detail: vi.fn(), screen: vi.fn(), interview: vi.fn(), back: vi.fn(), rounds: vi.fn(), worklist: vi.fn(), feedback: vi.fn(), invoke: vi.fn(), profile: vi.fn(), saveProfile: vi.fn(), notes: vi.fn(), addNote: vi.fn(), editNote: vi.fn(), deleteNote: vi.fn() }));
 const confirmMock = vi.hoisted(() => vi.fn());
 const randomUuidMock = vi.hoisted(() => vi.fn());
 vi.mock("../lib/applications", () => ({
@@ -14,6 +14,8 @@ vi.mock("../lib/applications", () => ({
   APPLICATION_NOTE_LIMIT: 1000,
   listApplicationNotes: api.notes,
   addApplicationNote: api.addNote,
+  editApplicationNote: api.editNote,
+  deleteApplicationNote: api.deleteNote,
   screenApplication: api.screen,
   interviewApplication: api.interview,
   moveApplicationBack: api.back,
@@ -298,6 +300,47 @@ describe("Bosch list-only hiring pipeline", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Chỉ mình tôi" }));
     expect(screen.queryByText("Verify RTOS")).toBeNull();
     await waitFor(() => expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE"));
+  });
+
+  it("edits and confirms deletion of the user's own note across both views", async () => {
+    const original = { id: requestId, body: "My note", visibility: "SHARED", author_name: "Linh",
+      created_at: "2026-11-24T10:00:00Z", updated_at: null, can_manage: true };
+    const other = { ...original, id: "another-note", body: "Other person's note", can_manage: false };
+    const revised = { ...original, body: "Updated note", updated_at: "2026-12-01T08:00:00Z" };
+    api.list.mockResolvedValue({ applications: [application("Ada")] });
+    api.detail.mockResolvedValue(detail("Ada"));
+    api.notes.mockResolvedValue({ notes: [original, other] });
+    api.editNote.mockResolvedValue(revised);
+    api.deleteNote.mockResolvedValue(undefined);
+    renderPipeline();
+    await selectCandidate();
+    fireEvent.click(screen.getByRole("button", { name: "Ghi chú" }));
+
+    const ownRow = within((await screen.findByText("My note")).closest("li")!);
+    const otherRow = within(screen.getByText("Other person's note").closest("li")!);
+    expect(otherRow.queryByRole("button", { name: "Sửa" })).toBeNull();
+    expect(otherRow.queryByRole("button", { name: "Xóa" })).toBeNull();
+    fireEvent.click(ownRow.getByRole("button", { name: "Sửa" }));
+    expect(ownRow.getByRole<HTMLInputElement>("textbox").value).toBe("My note");
+    fireEvent.change(ownRow.getByRole("textbox"), { target: { value: "Updated note" } });
+    fireEvent.click(ownRow.getByRole("button", { name: "Lưu ghi chú" }));
+    await ownRow.findByText("Updated note");
+    expect(api.editNote).toHaveBeenCalledWith(job.id, "Ada", original, revised.body);
+    api.notes.mockResolvedValue({ notes: [revised, other] });
+
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng Snapshot" }));
+    const expanded = within(screen.getByRole("region", { name: "Chi tiết hồ sơ" }));
+    await expanded.findByText("Updated note");
+    fireEvent.click(expanded.getByRole("button", { name: "Xóa" }));
+    expect(expanded.getByText("Xóa ghi chú này?")).toBeTruthy();
+    fireEvent.click(expanded.getByRole("button", { name: "Hủy" }));
+    expect(api.deleteNote).not.toHaveBeenCalled();
+    fireEvent.click(expanded.getByRole("button", { name: "Xóa" }));
+    fireEvent.click(expanded.getByRole("button", { name: "Xóa ghi chú" }));
+    await expanded.findByText("Đã xóa ghi chú.");
+    expect(api.deleteNote).toHaveBeenCalledWith(job.id, "Ada", revised);
+    expect(expanded.queryByText("Updated note")).toBeNull();
+    expect(expanded.getByText("Other person's note")).toBeTruthy();
   });
 
   it("opens the four-tab Application Details from the active Snapshot tab and restores the same Pipeline selection", async () => {

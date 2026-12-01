@@ -199,6 +199,12 @@
 .noteList{list-style:none;padding:0;margin:16px 0 0}
 .noteList li{padding:12px 0;border-top:1px solid #e5e7eb}
 .noteList li p{white-space:pre-wrap;margin:0 0 5px}
+.noteRow{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 12px}
+.noteContent{display:flex;flex:1 1 160px;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.noteActions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.noteActions button{min-height:32px;padding:4px 9px}
+.noteList .noteForm{margin-top:10px}
+.noteList .noteConfirmation{margin-bottom:8px}
 @media(max-width:560px){.professionalFacts dt{gap:7px}}
 
 /* Readable, unboxed Candidate detail sections, matching the approved right rail. */
@@ -322,4 +328,5 @@ p>.feedbackLink{margin-left:8px}
   display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid #dce4ec;border-radius:7px;background:#f7f9fc;
 }
 .applicationPage .noteList li small{order:-1;margin:0;color:#4d5d73}
+.applicationPage .noteContent{gap:6px}
 .applicationPage .noteList li p{margin:0;font-size:var(--ats-font-body);color:#14213a;overflow-wrap:anywhere}

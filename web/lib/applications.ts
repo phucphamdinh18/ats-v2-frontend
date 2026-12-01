@@ -77,7 +77,15 @@ export function applicationDetail(jobId: string, applicationId: string) {
 }
 
 export type ApplicationNoteScope = "SHARED" | "PRIVATE";
-export type ApplicationNote = { id: string; body: string; visibility: ApplicationNoteScope; author_name: string | null; created_at: string };
+export type ApplicationNote = {
+  id: string;
+  body: string;
+  visibility: ApplicationNoteScope;
+  author_name: string | null;
+  created_at: string;
+  updated_at?: string | null;
+  can_manage?: boolean;
+};
 export const APPLICATION_NOTE_LIMIT = 1000;
 const NOTES_PAGE_SIZE = 25;
 
@@ -96,6 +104,21 @@ export async function addApplicationNote(jobId: string, applicationId: string, r
     action: "add_note", job_id: jobId, application_id: applicationId, request_id: requestId, note: body, scope,
   });
   return note;
+}
+
+export async function editApplicationNote(jobId: string, applicationId: string, note: ApplicationNote, body: string) {
+  const response = await call<{ note: ApplicationNote }>({
+    action: "edit_note", job_id: jobId, application_id: applicationId, note_id: note.id,
+    scope: note.visibility, expected_updated_at: note.updated_at ?? null, note: body,
+  });
+  return response.note;
+}
+
+export async function deleteApplicationNote(jobId: string, applicationId: string, note: ApplicationNote) {
+  await call<{ deleted: true }>({
+    action: "delete_note", job_id: jobId, application_id: applicationId, note_id: note.id,
+    scope: note.visibility, expected_updated_at: note.updated_at ?? null,
+  });
 }
 
 export type ApplicationInterviewRound = {
