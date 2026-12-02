@@ -7,7 +7,7 @@ import { TableKit } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Italic, Link2, List, ListOrdered, Star, Table2 } from "lucide-react";
 import type { InterviewFeedback } from "@/lib/interviews";
-import { encodeFeedbackSummary, FEEDBACK_SUMMARY_LIMIT, feedbackLink } from "./feedback-summary";
+import { encodeFeedbackSummary, FEEDBACK_SUMMARY_LIMIT, feedbackLink, feedbackSummaryEditorContent } from "./feedback-summary";
 import { feedbackRatings, feedbackRecommendations } from "./interview-feedback-labels";
 import styles from "./interview-feedback.module.css";
 
@@ -37,8 +37,8 @@ function ToolbarButton({ label, children, onClick, disabled, pressed, expanded }
     disabled={disabled} onMouseDown={preserveSelection} onClick={onClick}>{children}</button>;
 }
 
-function SummaryEditor({ en, disabled, onChange, length }: {
-  en: boolean; disabled: boolean; onChange: (value: string) => void; length: number;
+function SummaryEditor({ en, disabled, onChange, length, initialSummary }: {
+  en: boolean; disabled: boolean; onChange: (value: string) => void; length: number; initialSummary?: string;
 }) {
   const editorLabel = en ? "Summary" : "Nhận xét";
   const summaryId = useId();
@@ -48,6 +48,7 @@ function SummaryEditor({ en, disabled, onChange, length }: {
   const [invalidLink, setInvalidLink] = useState(false);
   const editor = useEditor({
     extensions,
+    content: initialSummary ? feedbackSummaryEditorContent(initialSummary) : undefined,
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
     editorProps: { attributes: { role: "textbox", "aria-multiline": "true", "aria-labelledby": summaryId } },
@@ -162,12 +163,13 @@ function SummaryEditor({ en, disabled, onChange, length }: {
 }
 
 export default function InterviewFeedbackFields({
-  en, score, recommendation, summaryLength, disabled, onScore, onRecommendation, onSummary,
+  en, score, recommendation, summaryLength, disabled, onScore, onRecommendation, onSummary, initialSummary,
 }: {
   en: boolean;
   score: number;
   recommendation: Recommendation;
   summaryLength: number;
+  initialSummary?: string;
   disabled: boolean;
   onScore: (score: number) => void;
   onRecommendation: (recommendation: Recommendation) => void;
@@ -194,6 +196,6 @@ export default function InterviewFeedbackFields({
         </select>
       </label>
     </div>
-    <SummaryEditor en={en} disabled={disabled} onChange={onSummary} length={summaryLength}/>
+    <SummaryEditor en={en} disabled={disabled} onChange={onSummary} length={summaryLength} initialSummary={initialSummary}/>
   </div>;
 }

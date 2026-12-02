@@ -12,7 +12,7 @@ import {
   type JobInterviewFeedbackReport,
 } from "@/lib/interviews";
 import { useLanguage } from "./language";
-import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
+import HomeWorkDialog, { type DialogInterview, type FeedbackChange } from "./home-work-dialog";
 import FeedbackSummary from "./feedback-summary";
 import { feedbackRecommendations } from "./interview-feedback-labels";
 import styles from "./bosch-v2-interview-report.module.css";
@@ -121,7 +121,7 @@ function FeedbackView({ report, selected, locale, jobTitle, viewerId, refreshing
   jobTitle?: string;
   viewerId?: string;
   refreshing: boolean;
-  onSubmitted: () => void;
+  onSubmitted: (change?: FeedbackChange) => void;
   onAccessLost: () => void;
 }) {
   const en = locale === "en";
@@ -286,7 +286,7 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
   const [requested, setRequested] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [feedbackSaved, setFeedbackSaved] = useState(false);
+  const [feedbackSaved, setFeedbackSaved] = useState<FeedbackChange>();
   const feedback = view === "feedback";
   const heading = feedback ? (en ? "Interview feedback" : "Feedback phỏng vấn") : (en ? "Recruitment analysis" : "Phân tích tuyển dụng");
 
@@ -320,7 +320,7 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
     setReport(null);
     setError("");
     setLoading(true);
-    setFeedbackSaved(false);
+    setFeedbackSaved(undefined);
   };
   const refresh = () => {
     setError("");
@@ -358,11 +358,15 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
       <span>{error}</span>
       <button type="button" onClick={refresh}>{en ? "Retry" : "Thử lại"}</button>
     </div>}
-    {feedbackSaved && <p className={styles.success} role="status">{en ? "Feedback submitted." : "Đã gửi feedback."}</p>}
+    {feedbackSaved && <p className={styles.success} role="status">{
+      feedbackSaved === "updated" ? (en ? "Feedback updated." : "Đã cập nhật feedback.")
+        : feedbackSaved === "deleted" ? (en ? "Feedback deleted." : "Đã xóa feedback.")
+        : (en ? "Feedback submitted." : "Đã gửi feedback.")
+    }</p>}
     {loading && <p className={styles.empty} role="status">{en ? "Loading report…" : "Đang tải báo cáo…"}</p>}
     {!error && report && selected && (feedback
       ? <FeedbackView key={selected.period_start} report={report} selected={selected} locale={locale} jobTitle={jobTitle} viewerId={viewerId}
-        refreshing={loading} onSubmitted={() => { setFeedbackSaved(true); refresh(); }} onAccessLost={onAccessLost}/>
+        refreshing={loading} onSubmitted={(change) => { setFeedbackSaved(change); refresh(); }} onAccessLost={onAccessLost}/>
       : !loading && <AnalysisView buckets={buckets} selected={selected} period={period} locale={locale}/>)}
   </section>;
 }

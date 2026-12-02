@@ -212,6 +212,54 @@ it("shows each submitted review with its reviewer, independent recommendation an
   expect(invoke.mock.calls.map(([, request]) => request.body.action)).toEqual(["feedback_list"]);
 });
 
+it("lets the interviewer edit their own feedback with the original score and formatting", async () => {
+  const own = { ...report.feedback[0], can_manage: true, updated_at: null,
+    summary: encodeFeedbackSummary("Existing summary", "<p><strong>Existing summary</strong></p>") };
+  const another = { ...own, id: "feedback-2", interviewer_id: "someone-else" };
+  const appointment: DialogInterview = { ...report.interviews[0], status: "COMPLETED",
+    is_participant: true, feedback_submitted: true, participants: [] };
+  const onChanged = vi.fn();
+  invoke.mockResolvedValueOnce({ data: { feedback: [own, another] } })
+    .mockResolvedValueOnce({ data: { feedback: { feedback_id: own.id } } });
+  render(<HomeWorkDialog interview={appointment} readOnly userId={own.interviewer_id} en
+    onClose={vi.fn()} onChanged={onChanged} onAccessLost={vi.fn()}/>);
+  const dialog = within(screen.getByRole("dialog", { name: "Interview feedback" }));
+  fireEvent.click(await dialog.findByRole("button", { name: "Edit feedback" }));
+  expect(dialog.getByRole<HTMLInputElement>("radio", { name: "4/5 stars" }).checked).toBe(true);
+  const textbox = await dialog.findByRole<HTMLElement & { editor: Editor }>("textbox", { name: "Summary" });
+  expect(textbox.querySelector("strong")?.textContent).toBe("Existing summary");
+  fireEvent.click(dialog.getByRole("radio", { name: "5/5 stars" }));
+  act(() => { textbox.editor.commands.setContent("<p>Updated summary</p>"); });
+  fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(onChanged).toHaveBeenCalledWith("updated"));
+  expect(invoke.mock.calls[1][1].body).toMatchObject({
+    action: "feedback_edit", feedback_id: own.id, interview_id: own.interview_id,
+    expected_updated_at: null, score: 5, summary: "Updated summary",
+  });
+});
+
+it("only deletes the author's feedback after confirmation", async () => {
+  const own = { ...report.feedback[0], can_manage: true, updated_at: "2026-12-02T10:00:00Z" };
+  const appointment: DialogInterview = { ...report.interviews[0], status: "COMPLETED",
+    is_participant: true, feedback_submitted: true, participants: [] };
+  const onChanged = vi.fn();
+  invoke.mockResolvedValueOnce({ data: { feedback: { feedback_id: own.id } } });
+  render(<HomeWorkDialog interview={appointment} readOnly reportedFeedback={[own]} userId={own.interviewer_id} en
+    onClose={vi.fn()} onChanged={onChanged} onAccessLost={vi.fn()}/>);
+  const dialog = within(screen.getByRole("dialog", { name: "Interview feedback" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Delete feedback" }));
+  expect(dialog.getByRole("heading", { name: "Delete your feedback?" })).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(invoke).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Delete feedback" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Confirm delete" }));
+  await waitFor(() => expect(onChanged).toHaveBeenCalledWith("deleted"));
+  expect(invoke.mock.calls[0][1].body).toMatchObject({
+    action: "feedback_delete", interview_id: own.interview_id, feedback_id: own.id,
+    expected_updated_at: own.updated_at,
+  });
+});
+
 it("uses candidate counts in the funnel, outcomes and comparison rather than round totals", async () => {
   const monthly = {
     ...bucket, period_start: "2026-11-01",

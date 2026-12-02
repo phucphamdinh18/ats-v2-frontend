@@ -179,6 +179,8 @@ export type InterviewFeedback = {
   concerns: string | null;
   summary: string | null;
   submitted_at: string;
+  updated_at?: string | null;
+  can_manage?: boolean;
 };
 export type InterviewReportPeriod = "WEEK" | "MONTH";
 export type InterviewOutcome = "PASSED" | "FAILED" | "MIXED" | "AWAITING";

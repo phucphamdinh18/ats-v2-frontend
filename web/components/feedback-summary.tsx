@@ -62,6 +62,18 @@ export function encodeFeedbackSummary(text: string, html?: string) {
   return html ? formatPrefix + cleanSummaryHtml(html) : text.trim();
 }
 
+export function feedbackSummaryEditorContent(value: string) {
+  if (typeof document === "undefined") return "";
+  if (value.startsWith(formatPrefix)) return cleanSummaryHtml(value.slice(formatPrefix.length));
+  const container = document.createElement("div");
+  for (const line of value.split(/\r?\n/)) {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = line;
+    container.appendChild(paragraph);
+  }
+  return container.innerHTML;
+}
+
 export default function FeedbackSummary({ value }: { value: string }) {
   const formatted = value.startsWith(formatPrefix);
   const html = useMemo(() => formatted && typeof window !== "undefined"

@@ -536,6 +536,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       {detail && candidateTab === "feedback" && (applicationDetails
         ? <ApplicationDetailsFeedback key={detail.application.application_id} data={candidateInterviews}
           viewerId={viewerId} en={en} onWrite={(round) => openRoundFeedback(round, false)}
+          onManage={(round) => openRoundFeedback(round, true)}
           onRetry={() => setFeedbackRevision((value) => value + 1)}/>
         : <section className={`${styles.profileCard} ${styles.feedbackHistory}`} aria-label={en ? "Interview rounds" : "Các vòng phỏng vấn"}>
         <h3>{en ? "Interview rounds" : "Các vòng phỏng vấn"}</h3>

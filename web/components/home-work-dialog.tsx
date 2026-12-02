@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, UserRound, CalendarClock, BriefcaseBusiness, Video, MapPin } from "lucide-react";
+import { X, UserRound, CalendarClock, BriefcaseBusiness, Video, MapPin, Pencil, Trash2 } from "lucide-react";
 import { ApiError, getClient } from "@/lib/supabase";
 import {
   taskCall,
@@ -27,6 +27,7 @@ export type DialogInterview = Pick<InterviewWorklistItem,
   meeting_url?: string | null;
   participants: FeedbackReviewer[];
 };
+export type FeedbackChange = "submitted" | "updated" | "deleted";
 type Props = {
   taskId?: string;
   interview?: DialogInterview;
@@ -36,7 +37,7 @@ type Props = {
   roles?: string[];
   en: boolean;
   onClose: () => void;
-  onChanged: () => void;
+  onChanged: (feedbackChange?: FeedbackChange) => void;
   onAccessLost: () => void;
 };
 export default function HomeWorkDialog({
@@ -61,11 +62,16 @@ export default function HomeWorkDialog({
   const [score, setScore] = useState(3),
     [recommendation, setRecommendation] = useState<InterviewFeedback["recommendation"]>("YES"),
     [summary, setSummary] = useState("");
+  const [management, setManagement] = useState<{ mode: "edit" | "delete"; review: SubmittedInterviewFeedback }>();
+  const [strengths, setStrengths] = useState("");
+  const [concerns, setConcerns] = useState("");
   const [memberError, setMemberError] = useState(false);
   const pending = useRef<Record<string, unknown> | null>(null),
     active = useRef(true),
     closeButton = useRef<HTMLButtonElement>(null),
-    dialog = useRef<HTMLDivElement>(null);
+    dialog = useRef<HTMLDivElement>(null),
+    managementHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (management) managementHeading.current?.focus(); }, [management]);
   useEffect(() => {
     active.current = true;
     const previous = document.activeElement as HTMLElement | null;
@@ -127,6 +133,8 @@ export default function HomeWorkDialog({
   }, [taskId, interview, reportedFeedback, en, onAccessLost]);
   async function mutate(body: Record<string, unknown>, task: boolean) {
     if (saving) return;
+    const change = body.action === "feedback_edit" ? "updated" : body.action === "feedback_delete" ? "deleted"
+      : body.action === "feedback_submit" ? "submitted" : undefined;
     const command = pending.current || {
       ...body,
       request_id: crypto.randomUUID(),
@@ -147,13 +155,21 @@ export default function HomeWorkDialog({
       }
       pending.current = null;
       if (active.current) {
-        onChanged();
+        onChanged(change);
         onClose();
       }
     } catch (e) {
       if (active.current) {
-        setError(
-          en
+        const rejected = (change === "updated" || change === "deleted") && e instanceof ApiError && e.status != null &&
+          e.status >= 400 && e.status < 500;
+        if (rejected) {
+          pending.current = null;
+          setManagement(undefined);
+        }
+        setError(rejected
+          ? (en ? "This feedback could not be changed. Reopen it to load the latest version and permissions."
+            : "Chưa cập nhật được feedback. Hãy mở lại để tải nội dung và quyền mới nhất.")
+          : en
             ? "Could not confirm this update. Retry retains the same request."
             : "Chưa xác nhận được cập nhật. Thử lại sẽ giữ nguyên yêu cầu.",
         );
@@ -162,6 +178,27 @@ export default function HomeWorkDialog({
     } finally {
       if (active.current) setSaving(false);
     }
+  }
+  function startManagement(mode: "edit" | "delete", review: SubmittedInterviewFeedback) {
+    if (saving || pending.current) return;
+    setError("");
+    setScore(review.score);
+    setRecommendation(review.recommendation);
+    setSummary(review.summary ?? "");
+    setStrengths(review.strengths ?? "");
+    setConcerns(review.concerns ?? "");
+    setManagement({ mode, review });
+  }
+
+  function saveManagement() {
+    if (!management || pending.current) return;
+    const { mode, review } = management;
+    const fields = mode === "edit" ? { score, recommendation, summary: summary.trim(), strengths, concerns } : {};
+    void mutate({
+      action: mode === "edit" ? "feedback_edit" : "feedback_delete",
+      interview_id: review.interview_id, feedback_id: review.id,
+      expected_updated_at: review.updated_at ?? null, ...fields,
+    }, false);
   }
   const canReassign =
     !!detail &&
@@ -371,14 +408,33 @@ export default function HomeWorkDialog({
                 {en ? "Join meeting" : "Mở cuộc họp"}
               </a>
             )}
-            {!loading && !error && (reviews.length > 0 || (showReview && !mine)) &&
-              <InterviewFeedbackReviews reviews={reviews} participants={interview.participants} en={en}/>}
-            {mine && (
+            {!loading && (!error || management) && (reviews.length > 0 || (showReview && !mine)) &&
+              <InterviewFeedbackReviews reviews={reviews} participants={interview.participants} en={en}
+                reviewActions={(review) => !management && interview.status === "COMPLETED" && review.can_manage &&
+                  review.interviewer_id === userId && <div className={feedbackStyles.reviewActions}>
+                    <button type="button" className={styles.outlineAction} onClick={() => startManagement("edit", review)}>
+                      <Pencil size={16} aria-hidden="true"/>{en ? "Edit feedback" : "Sửa feedback"}
+                    </button>
+                    <button type="button" className={`${styles.outlineAction} ${feedbackStyles.deleteAction}`} onClick={() => startManagement("delete", review)}>
+                      <Trash2 size={16} aria-hidden="true"/>{en ? "Delete feedback" : "Xóa feedback"}
+                    </button>
+                  </div>}/>}
+            {management?.mode === "delete" && <section className={feedbackStyles.form} aria-labelledby="delete-interview-feedback">
+              <h3 id="delete-interview-feedback" ref={managementHeading} tabIndex={-1}>{en ? "Delete your feedback?" : "Xóa feedback của bạn?"}</h3>
+              <p>{en ? "Your feedback will be removed from this interview round." : "Feedback của bạn sẽ được gỡ khỏi vòng phỏng vấn này."}</p>
+              <div className={feedbackStyles.footer}>
+                <button type="button" className={styles.outlineAction} disabled={saving || !!pending.current} onClick={() => setManagement(undefined)}>{en ? "Cancel" : "Hủy"}</button>
+                <button type="button" className={`${styles.outlineAction} ${feedbackStyles.deleteAction}`} disabled={saving || !!pending.current}
+                  onClick={saveManagement}>{en ? "Confirm delete" : "Xác nhận xóa"}</button>
+              </div>
+            </section>}
+            {(mine || management?.mode === "edit") && (
               <form
                 className={feedbackStyles.form}
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (summary.length > FEEDBACK_SUMMARY_LIMIT || loading || pending.current) return;
+                  if (management) { saveManagement(); return; }
                   void mutate(
                     {
                       action: "feedback_submit",
@@ -391,16 +447,26 @@ export default function HomeWorkDialog({
                   );
                 }}
               >
+                {management && <h3 ref={managementHeading} tabIndex={-1}>{en ? "Edit your feedback" : "Sửa feedback của bạn"}</h3>}
                 <InterviewFeedbackFields en={en} score={score} recommendation={recommendation}
                   summaryLength={summary.length} onSummary={setSummary} onScore={setScore} onRecommendation={setRecommendation}
-                  disabled={saving || !!pending.current}/>
+                  disabled={saving || !!pending.current} initialSummary={management?.review.summary ?? undefined}/>
+                {management?.review.strengths != null && <label className={feedbackStyles.legacyField}>
+                  {en ? "Strengths" : "Điểm mạnh"}<textarea rows={3} maxLength={4000} value={strengths}
+                    disabled={saving || !!pending.current} onChange={(event) => setStrengths(event.target.value)}/>
+                </label>}
+                {management?.review.concerns != null && <label className={feedbackStyles.legacyField}>
+                  {en ? "Concerns" : "Điểm cần cân nhắc"}<textarea rows={3} maxLength={4000} value={concerns}
+                    disabled={saving || !!pending.current} onChange={(event) => setConcerns(event.target.value)}/>
+                </label>}
                 <div className={feedbackStyles.footer}>
-                  <button type="button" className={styles.outlineAction} disabled={saving} onClick={onClose}>
+                  <button type="button" className={styles.outlineAction} disabled={saving || (!!management && !!pending.current)}
+                    onClick={() => management ? setManagement(undefined) : onClose()}>
                     {en ? "Cancel" : "Hủy"}
                   </button>
                   <button className={styles.primaryAction}
                     disabled={saving || loading || !!pending.current || summary.length > FEEDBACK_SUMMARY_LIMIT} type="submit">
-                    {en ? "Submit feedback" : "Gửi feedback"}
+                    {management ? (en ? "Save changes" : "Lưu thay đổi") : (en ? "Submit feedback" : "Gửi feedback")}
                   </button>
                 </div>
               </form>

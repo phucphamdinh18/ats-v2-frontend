@@ -8,11 +8,12 @@ import InterviewFeedbackReviews from "./interview-feedback-reviews";
 import styles from "./application-details.module.css";
 import pipeline from "./bosch-v2-pipeline.module.css";
 
-export default function ApplicationDetailsFeedback({ data, viewerId, en, onWrite, onRetry }: {
+export default function ApplicationDetailsFeedback({ data, viewerId, en, onWrite, onManage, onRetry }: {
   data: ReturnType<typeof useCandidateInterviewRounds>;
   viewerId?: string;
   en: boolean;
   onWrite: (round: InterviewWorklistItem) => void;
+  onManage: (round: InterviewWorklistItem) => void;
   onRetry: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<string>();
@@ -58,7 +59,11 @@ export default function ApplicationDetailsFeedback({ data, viewerId, en, onWrite
         : feedbackError ? <p role="alert">{en ? "Could not load feedback for this round." : "Chưa tải được feedback của vòng này."} {retry}</p>
         : hasFeedback && !reviews ? <p role="status">{en ? "Loading feedback…" : "Đang tải feedback…"}</p>
         : hasFeedback && !reviews?.length ? <p>{en ? "No feedback is available to view for this round." : "Chưa có feedback nào có thể xem ở vòng này."}</p>
-        : <InterviewFeedbackReviews reviews={reviews ?? []} participants={selected.participants} en={en} inline/>}
+        : <InterviewFeedbackReviews reviews={reviews ?? []} participants={selected.participants} en={en} inline
+          reviewActions={(review) => review.can_manage && review.interviewer_id === viewerId &&
+            <button type="button" className={pipeline.actionSecondary} onClick={() => onManage(selected)}>
+              {en ? "Manage my feedback" : "Quản lý feedback của tôi"}
+            </button>}/>}
     </section>
   </div>;
 }

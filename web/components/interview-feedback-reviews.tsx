@@ -1,4 +1,5 @@
 import { Star } from "lucide-react";
+import type { ReactNode } from "react";
 import type { InterviewFeedback } from "@/lib/interviews";
 import FeedbackSummary from "./feedback-summary";
 import { feedbackRatings, feedbackRecommendations, interviewTeamRole } from "./interview-feedback-labels";
@@ -7,11 +8,12 @@ import styles from "./interview-feedback.module.css";
 export type FeedbackReviewer = { id: string; display_name: string; role?: string };
 export type SubmittedInterviewFeedback = InterviewFeedback & { interviewer_name?: string };
 
-export default function InterviewFeedbackReviews({ reviews, participants, en, inline = false }: {
+export default function InterviewFeedbackReviews({ reviews, participants, en, inline = false, reviewActions }: {
   reviews: SubmittedInterviewFeedback[];
   participants: FeedbackReviewer[];
   en: boolean;
   inline?: boolean;
+  reviewActions?: (review: SubmittedInterviewFeedback) => ReactNode;
 }) {
   return <section className={`${styles.reviews}${inline ? ` ${styles.inlineReviews}` : ""}`} aria-label={en ? "Submitted feedback" : "Feedback đã gửi"}>
     {!inline && <h3>{en ? "Submitted feedback" : "Feedback đã gửi"}</h3>}
@@ -57,6 +59,7 @@ export default function InterviewFeedbackReviews({ reviews, participants, en, in
           {review.strengths && <div><h5>{en ? "Strengths" : "Điểm mạnh"}</h5><div className={styles.plainSummary}>{review.strengths}</div></div>}
           {review.concerns && <div><h5>{en ? "Concerns" : "Điểm cần cân nhắc"}</h5><div className={styles.plainSummary}>{review.concerns}</div></div>}
         </div>
+        {reviewActions?.(review)}
       </article>;
     })}
   </section>;

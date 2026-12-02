@@ -46,6 +46,11 @@ div.readDialog { width: min(100%, 1040px); padding: clamp(20px, 3vw, 32px); }
 .dialog .noReviews { margin: 0; color: #52677f; }
 .reviewBody a:focus-visible { outline: 2px solid #176aaf; outline-offset: 2px; }
 .reviewBody .content :is(td, th) { font-size: inherit; }
+.reviewActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.dialog .deleteAction { color: #a22332; border-color: #dbbac1; }
+.dialog .deleteAction:hover:not(:disabled) { background: #fff0f3; }
+.legacyField { display: grid; gap: 6px; }
+.legacyField textarea { width: 100%; min-width: 0; font: inherit; }
 .inlineReviews{gap:0;margin-top:12px;padding-top:0;border-top:0}
 .inlineReviews .reviewCard{border:0;border-bottom:1px solid #dce4ee;border-radius:0;padding:16px 0 18px}
 .inlineReviews .reviewCard:last-child{border-bottom:0}
