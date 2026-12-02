@@ -9,7 +9,7 @@ import {
   type InterviewFeedback,
   type InterviewWorklistItem,
 } from "@/lib/interviews";
-import type { WorkflowOffer } from "@/lib/offer-approval";
+import type { TeamDecision, WorkflowOffer } from "@/lib/offer-approval";
 import styles from "./offer-approval-workspace.module.css";
 
 type FeedbackSource = {
@@ -91,14 +91,30 @@ const recommendsProceed = (f: InterviewFeedback) =>
 const recommendsAgainst = (f: InterviewFeedback) =>
   ["NO", "STRONG_NO"].includes(f.recommendation);
 
+export function teamDecisionLabel(
+  decision: TeamDecision | undefined,
+  en: boolean,
+) {
+  const labels = en
+    ? { PROCEED: "Proceed to offer", HOLD: "Hold", DECLINE: "Do not proceed" }
+    : {
+        PROCEED: "Tiếp tục làm offer",
+        HOLD: "Tạm giữ",
+        DECLINE: "Không tiếp tục",
+      };
+  return decision ? labels[decision] : en ? "Not confirmed" : "Chưa xác nhận";
+}
+
 export function OfferAssessment({
   sources,
   onReview,
   disabled,
+  decision,
 }: {
   sources: FeedbackSource[] | null | undefined;
   onReview?: () => void;
   disabled?: boolean;
+  decision?: TeamDecision;
 }) {
   const { locale } = useLanguage();
   const en = locale === "en";
@@ -272,7 +288,7 @@ export function OfferAssessment({
       {onReview && (
         <p className={styles.finalLabel}>
           <strong>{tr("Quyết định cuối", "Final team decision")}</strong> ·{" "}
-          {tr("Chưa có dữ liệu", "Unavailable")}
+          {teamDecisionLabel(decision, en)}
         </p>
       )}
     </section>

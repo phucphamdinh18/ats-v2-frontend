@@ -332,7 +332,7 @@ describe("Offer approval workflow", () => {
     expect(body.application_id).toBe(offerId);
     expect(body.fields).toMatchObject(fields);
     expect(body.request_id).toMatch(/^[a-f0-9-]{36}$/);
-    await screen.findByRole("button", { name: "Gửi đề xuất cho người duyệt" });
+    await screen.findByRole("button", { name: "Rà soát đề xuất" });
     expect(screen.queryByLabelText("Application UUID")).toBeNull();
   });
   it("logout removes the proposal and all write controls", async () => {
@@ -547,22 +547,37 @@ describe("Job Offer proposals and review", () => {
         submitted_at: round.starts_at,
       },
     ]);
-    mock.api.mockImplementation(async ({ action }) =>
-      action === "setup"
-        ? {
-            approvers: [{ id: offerId, display_name: "TEST DH" }],
-            templates: [{ id: offerId, name: "TEST Letter", version: 1 }],
-          }
-        : action === "draft"
-          ? { offer_id: offerId }
-          : [
-              {
-                ...proposal("DRAFT"),
-                approver_id: null,
-                fields: { ...fields, benefits: "Private benefits" },
-              },
-            ],
-    );
+    let persistedDecision: string | undefined;
+    let revision = 1;
+    let state = "DRAFT";
+    mock.api.mockImplementation(async ({ action, fields: input }) => {
+      if (action === "setup")
+        return {
+          approvers: [{ id: offerId, display_name: "TEST DH" }],
+          templates: [{ id: offerId, name: "TEST Letter", version: 1 }],
+        };
+      if (action === "draft") {
+        persistedDecision = input.team_decision;
+        revision += 1;
+        return { offer_id: offerId };
+      }
+      if (action === "submit") {
+        state = "PENDING";
+        return { offer_id: offerId };
+      }
+      return [
+        {
+          ...proposal(state),
+          approver_id: state === "DRAFT" ? null : offerId,
+          revision,
+          fields: {
+            ...fields,
+            benefits: "Private benefits",
+            team_decision: persistedDecision,
+          },
+        },
+      ];
+    });
     renderPage(true);
     const viewAssessment = await screen.findByRole("button", {
       name: "Xem đánh giá",
@@ -587,21 +602,53 @@ describe("Job Offer proposals and review", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
     expect(screen.getByRole("alert").textContent).toContain(
-      "chưa lưu được quyết định",
+      "Lưu quyết định Tiếp tục làm offer",
     );
     expect(
       mock.api.mock.calls.some(([command]) => command.action === "submit"),
     ).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "Tạm giữ" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+    await screen.findByText("Đã lưu kết quả.");
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Gửi duyệt" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
+    expect(screen.getByRole("alert").textContent).toContain("Lưu quyết định");
+    fireEvent.click(screen.getByRole("radio", { name: "Tiếp tục làm offer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Gửi duyệt" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    expect(
+      mock.api.mock.calls.some(
+        ([command]) =>
+          command.action === "draft" &&
+          command.expected_revision === 2 &&
+          command.fields.team_decision === "PROCEED" &&
+          command.fields.benefits === "Private benefits",
+      ),
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
     await waitFor(() =>
       expect(
         mock.api.mock.calls.some(
           ([command]) =>
-            command.action === "draft" &&
-            command.expected_revision === 1 &&
-            command.fields.benefits === "Private benefits",
+            command.action === "submit" &&
+            command.expected_revision === 3 &&
+            command.approver_id === offerId,
         ),
       ).toBe(true),
+    );
+    await screen.findByRole("heading", { name: "Phê duyệt" });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Gửi duyệt" })).toBeNull(),
     );
   });
 });

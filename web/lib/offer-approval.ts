@@ -1,4 +1,5 @@
 import { ApiError, getClient } from "./supabase";
+export type TeamDecision = "PROCEED" | "HOLD" | "DECLINE";
 export type ProposalFields = {
   level: string;
   department: string;
@@ -9,6 +10,7 @@ export type ProposalFields = {
   start_date: string;
   benefits?: string;
   notes?: string;
+  team_decision?: TeamDecision;
 };
 export type WorkflowOffer = {
   id: string;

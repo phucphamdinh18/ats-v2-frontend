@@ -1,9 +1,17 @@
 import { ApiError, getClient } from "./supabase";
 import type { Application } from "./applications";
 
+export const offerLaneStatuses = [
+  "DRAFT",
+  "PENDING",
+  "APPROVED",
+  "SENT",
+  "ACCEPTED",
+] as const;
+
 export type OfferBoardItem = {
   application_id: string;
-  offer_status: "PENDING" | "APPROVED";
+  offer_status: (typeof offerLaneStatuses)[number];
   application: Application;
 };
 

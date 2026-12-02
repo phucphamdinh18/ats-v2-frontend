@@ -26,13 +26,16 @@ import {
   offerUuid,
   OFFER_RETURN_KEY,
   type ProposalFields,
+  type TeamDecision,
   type WorkflowOffer,
   type OfferSetup,
 } from "@/lib/offer-approval";
+import { offerLaneStatuses } from "@/lib/offers";
 import type { Job } from "@/lib/policy";
 import {
   OfferAssessment,
   ProposalProgress,
+  teamDecisionLabel,
   useOfferAssessment,
 } from "./offer-proposal-assessment";
 import styles from "./offer-approval-workspace.module.css";
@@ -58,6 +61,7 @@ export default function OfferApprovalWorkspace({
   const en = locale === "en";
   const tr = (vi: string, english: string) => (en ? english : vi);
   const [reviewId, setReviewId] = useState<string | null>(null);
+  const [teamDecision, setTeamDecision] = useState<TeamDecision | "">("");
   const [reviewError, setReviewError] = useState("");
   const [stage, setStage] = useState<{
     applicationId: string;
@@ -106,12 +110,9 @@ export default function OfferApprovalWorkspace({
     !!identity?.active &&
     identity.roles.some((r) => r === "ADMIN" || r === "TA_RECRUITER");
   const admin = !!identity?.active && identity.roles.includes("ADMIN");
-  const reviewing = embedded && !!reviewId && selected?.id === reviewId;
-  const assessment = useOfferAssessment(embedded ? selected : null, embedded);
-  const reviewApplicationId =
-    embedded && reviewId === selected?.id
-      ? selected?.application_id
-      : undefined;
+  const reviewing = !!reviewId && selected?.id === reviewId;
+  const assessment = useOfferAssessment(selected, embedded || reviewing);
+  const reviewApplicationId = reviewing ? selected?.application_id : undefined;
   const reviewJobId = reviewApplicationId ? selected?.job_id : undefined;
   useEffect(() => {
     setStage(null);
@@ -523,6 +524,7 @@ export default function OfferApprovalWorkspace({
     setShowComposer(false);
     setReviewError("");
     setApproverId(offer.approver_id || "");
+    setTeamDecision(offer.fields.team_decision || "");
     setReviewId(offer.id);
   }
   function saveDraft(
@@ -534,7 +536,18 @@ export default function OfferApprovalWorkspace({
       action: "draft",
       request_id: crypto.randomUUID(),
       application_id: id,
-      fields,
+      fields: {
+        level: fields.level,
+        department: fields.department,
+        function: fields.function,
+        salary: fields.salary,
+        currency: fields.currency,
+        salary_period: fields.salary_period,
+        start_date: fields.start_date,
+        ...(fields.benefits !== undefined ? { benefits: fields.benefits } : {}),
+        ...(fields.notes !== undefined ? { notes: fields.notes } : {}),
+        ...(draft && teamDecision ? { team_decision: teamDecision } : {}),
+      },
       ...(draft
         ? { offer_id: draft.id, expected_revision: draft.revision }
         : {}),
@@ -563,14 +576,16 @@ export default function OfferApprovalWorkspace({
       selected.deliveries.some(
         (d) => d.kind === "OFFER_LETTER" && d.state === "SENT",
       ));
+  const inOfferLane =
+    selected && offerLaneStatuses.some((status) => selected.status === status);
   const stageNote = !letterSent &&
     selected &&
     ["DRAFT", "PENDING", "APPROVED"].includes(selected.status) && (
       <p className={styles.stageNote}>
         <CircleAlert size={16} aria-hidden="true" />
         {tr(
-          "Ứng viên vẫn ở vòng Phỏng vấn trong lúc chờ duyệt và gửi Offer Letter.",
-          "The candidate remains in Interview while the proposal is being approved and the Offer Letter is being sent.",
+          "Bản nháp đưa ứng viên vào cột Offer. Offer Letter chỉ được gửi sau khi DH/CEO duyệt.",
+          "Saving a draft puts the candidate in Offer. The Offer Letter is sent after DH/CEO approval.",
         )}
       </p>
     );
@@ -594,8 +609,8 @@ export default function OfferApprovalWorkspace({
         </div>
         <p className={styles.small}>
           {tr(
-            "Lưu bản nháp trước, kiểm tra thông tin rồi chọn người duyệt ở phần chi tiết.",
-            "Save a draft first, then review the details and select an approver.",
+            "Lưu bản nháp để đưa ứng viên vào cột Offer, sau đó rà soát và chọn người duyệt.",
+            "Save a draft to place the candidate in Offer, then review it and select an approver.",
           )}
         </p>
         {scopedJob ? (
@@ -972,7 +987,9 @@ export default function OfferApprovalWorkspace({
                       <dd>
                         {stage?.applicationId === selected.application_id
                           ? stage.value === "INTERVIEW"
-                            ? tr("Phỏng vấn", "Interview")
+                            ? inOfferLane
+                              ? "Offer"
+                              : tr("Phỏng vấn", "Interview")
                             : (stage.value ??
                               tr("Không có dữ liệu", "Unavailable"))
                           : tr("Đang tải…", "Loading…")}
@@ -1026,7 +1043,10 @@ export default function OfferApprovalWorkspace({
                 <section className={styles.panel}>
                   <OfferAssessment sources={assessment} />
                   {manager && selected.can_edit ? (
-                    <fieldset className={styles.finalDecision} disabled>
+                    <fieldset
+                      className={styles.finalDecision}
+                      disabled={frozen}
+                    >
                       <legend>
                         {tr(
                           "Quyết định cuối của hiring team",
@@ -1047,6 +1067,11 @@ export default function OfferApprovalWorkspace({
                               type="radio"
                               name="final-team-decision"
                               value={value}
+                              checked={teamDecision === value}
+                              onChange={() => {
+                                setTeamDecision(value as TeamDecision);
+                                setReviewError("");
+                              }}
                             />
                             {label}
                           </label>
@@ -1061,12 +1086,18 @@ export default function OfferApprovalWorkspace({
                       )}
                     </h4>
                   )}
-                  <p className={styles.small}>
-                    {tr(
-                      "Chưa có quyết định được lưu cho proposal này.",
-                      "No final team decision is recorded for this proposal.",
-                    )}
-                  </p>
+                  {selected.can_edit ? (
+                    <p className={styles.small}>
+                      {tr(
+                        "Lưu nháp để xác nhận quyết định. Chỉ quyết định Tiếp tục làm offer mới đủ điều kiện gửi duyệt.",
+                        "Save the draft to confirm the decision. Submission requires a saved Proceed to offer decision.",
+                      )}
+                    </p>
+                  ) : (
+                    <p className={styles.small}>
+                      {teamDecisionLabel(selectedFields?.team_decision, en)}
+                    </p>
+                  )}
                 </section>
               </div>
               <aside className={`${styles.panel} ${styles.approvalPanel}`}>
@@ -1165,13 +1196,26 @@ export default function OfferApprovalWorkspace({
                                 "Select a registered Offer Letter template.",
                               ),
                             );
-                          } else {
+                          } else if (
+                            showComposer ||
+                            teamDecision !== "PROCEED" ||
+                            selected.fields.team_decision !== "PROCEED"
+                          ) {
                             setReviewError(
                               tr(
-                                "Chưa thể gửi duyệt vì hệ thống chưa lưu được quyết định cuối của hiring team.",
-                                "Submission requires a saved final team decision.",
+                                "Lưu quyết định Tiếp tục làm offer trong bản nháp trước khi gửi.",
+                                "Save a Proceed to offer decision in the draft before submitting.",
                               ),
                             );
+                          } else {
+                            void mutate({
+                              action: "submit",
+                              request_id: crypto.randomUUID(),
+                              offer_id: selected.id,
+                              expected_revision: selected.revision,
+                              approver_id: approverId,
+                              template_id: templateId,
+                            });
                           }
                         }}
                       >
@@ -1449,6 +1493,7 @@ export default function OfferApprovalWorkspace({
                           ))}
                         </dl>
                         <OfferAssessment
+                          decision={selectedFields?.team_decision}
                           sources={assessment}
                           onReview={() => openReview(selected)}
                           disabled={frozen}
@@ -1567,90 +1612,13 @@ export default function OfferApprovalWorkspace({
                           <p>{selected.fields.notes}</p>
                         )}
                         {selected.can_edit && manager && (
-                          <>
-                            <button
-                              disabled={frozen}
-                              onClick={() => edit(selected)}
-                            >
-                              {tr("Chỉnh bản nháp", "Edit draft")}
-                            </button>
-                            <div className={styles.bar}>
-                              <label>
-                                {tr(
-                                  "Người duyệt DH / CEO",
-                                  "DH / CEO approver",
-                                )}
-                                <select
-                                  disabled={frozen}
-                                  value={approverId}
-                                  onChange={(e) =>
-                                    setApproverId(e.target.value)
-                                  }
-                                >
-                                  <option value="">
-                                    {tr("Chọn người duyệt", "Select approver")}
-                                  </option>
-                                  {setup.approvers
-                                    .filter((a) => a.id !== identity.id)
-                                    .map((a) => (
-                                      <option key={a.id} value={a.id}>
-                                        {a.display_name ||
-                                          tr(
-                                            "Người duyệt chưa có tên",
-                                            "Unnamed approver",
-                                          )}
-                                      </option>
-                                    ))}
-                                </select>
-                              </label>
-                              <label>
-                                {tr(
-                                  "Mẫu Offer Letter",
-                                  "Offer Letter template",
-                                )}
-                                <select
-                                  disabled={frozen}
-                                  value={templateId}
-                                  onChange={(e) =>
-                                    setTemplateId(e.target.value)
-                                  }
-                                >
-                                  <option value="">
-                                    {tr("Chọn mẫu", "Select template")}
-                                  </option>
-                                  {setup.templates.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                      {t.name} · v{t.version}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            </div>
-                            <button
-                              className={styles.primary}
-                              disabled={
-                                frozen ||
-                                !approverId ||
-                                !templateId ||
-                                editing !== null
-                              }
-                              onClick={() =>
-                                void mutate({
-                                  action: "submit",
-                                  request_id: crypto.randomUUID(),
-                                  offer_id: selected.id,
-                                  expected_revision: selected.revision,
-                                  approver_id: approverId,
-                                  template_id: templateId,
-                                })
-                              }
-                            >
-                              {tr(
-                                "Gửi đề xuất cho người duyệt",
-                                "Submit proposal for approval",
-                              )}
-                            </button>
-                          </>
+                          <button
+                            className={styles.primary}
+                            disabled={frozen}
+                            onClick={() => openReview(selected)}
+                          >
+                            {tr("Rà soát đề xuất", "Review proposal")}
+                          </button>
                         )}
                       </>
                     )}
