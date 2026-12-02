@@ -195,8 +195,12 @@
 .profileDocuments svg{flex:none}
 .profileDocuments :is(a,button){margin:0;text-decoration:none}
 .profileDocuments a{color:#0756bd}
-.noteForm label{display:grid;gap:6px;font-weight:650}
-.noteForm textarea{width:100%;padding:8px 10px;border:1px solid #bdc9d7;border-radius:5px;background:#fff;color:inherit;font:inherit;resize:vertical}
+.noteForm label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;font-weight:650}
+.noteForm textarea{display:block;width:100%;min-width:0;padding:8px 10px;border:1px solid #bdc9d7;border-radius:5px;background:#fff;color:inherit;font:inherit;resize:vertical}
+.noteForm .noteHeader{align-items:center;margin-top:8px}
+.noteForm .noteHeader>button{margin:0}
+/* Keep the focus ring inside the control at the Snapshot scroll edge. */
+.noteForm :is(textarea,button):focus-visible{outline:2px solid #1d5fa8;outline-offset:-2px}
 .noteList{list-style:none;padding:0;margin:16px 0 0}
 .noteList li{padding:12px 0;border-top:1px solid #e5e7eb}
 .noteList li p{white-space:pre-wrap;margin:0 0 5px}
