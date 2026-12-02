@@ -112,6 +112,12 @@ export default function AddJobTeamMemberDialog({
   }
 
   return <dialog ref={dialog} className={styles.addDialog} aria-labelledby={id + "-title"} aria-describedby={id + "-description"}
+    onKeyDown={event => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!busy) onClose();
+    }}
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <form className={styles.addForm} onSubmit={submit} aria-busy={busy}>
       <header className={styles.addHeader}>

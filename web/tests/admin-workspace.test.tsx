@@ -270,7 +270,7 @@ it("searches ATS accounts and keeps duplicate role, inactive and existing Primar
   fireEvent.click(await modal.findByRole("button", { name: /Assigned reviewer/ }));
   expect(modal.getByRole("alert").textContent).toContain("đã có trong đội ngũ");
   expect(modal.getByRole<HTMLButtonElement>("button", { name: "Gán quyền" }).disabled).toBe(true);
-  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+  fireEvent.keyDown(search, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(api.recruiter).not.toHaveBeenCalled();
   expect(api.assign).not.toHaveBeenCalled();
