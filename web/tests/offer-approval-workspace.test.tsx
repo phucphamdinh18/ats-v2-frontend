@@ -5,6 +5,7 @@ import {
   fireEvent,
   waitFor,
   cleanup,
+  within,
 } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language";
 import OfferApprovalWorkspace from "@/components/offer-approval-workspace";
@@ -13,6 +14,8 @@ const mock = vi.hoisted(() => ({
   roles: [] as string[],
   active: true,
   api: vi.fn(),
+  rounds: vi.fn(),
+  feedback: vi.fn(),
   authEvent: null as null | ((e: string) => void),
   session: true,
 }));
@@ -118,7 +121,14 @@ vi.mock("@/lib/offer-approval", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   offerWorkflow: (body: unknown) => mock.api(body),
 }));
+vi.mock("@/lib/interviews", () => ({
+  listInterviewWorklist: (...args: unknown[]) => mock.rounds(...args),
+  listInterviewFeedback: (...args: unknown[]) => mock.feedback(...args),
+}));
 vi.mock("@/lib/applications", () => ({
+  applicationDetail: async (_jobId: string, applicationId: string) => ({
+    application: { application_id: applicationId, stage: "INTERVIEW" },
+  }),
   listApplications: async () => ({
     applications: [
       {
@@ -144,10 +154,17 @@ vi.mock("@/lib/applications", () => ({
     };
   },
 }));
-function renderPage() {
+function renderPage(embedded = false) {
   return render(
     <LanguageProvider>
-      <OfferApprovalWorkspace />
+      <OfferApprovalWorkspace
+        embedded={embedded}
+        scopedJob={
+          embedded
+            ? { id: jobId, job_code: "TEST", title: "TEST Job", status: "OPEN" }
+            : undefined
+        }
+      />
     </LanguageProvider>,
   );
 }
@@ -157,6 +174,8 @@ beforeEach(() => {
   mock.active = true;
   mock.session = true;
   mock.api.mockReset();
+  mock.rounds.mockReset().mockResolvedValue([]);
+  mock.feedback.mockReset().mockResolvedValue([]);
   window.history.replaceState(null, "", "/offer-approval/?offer=" + offerId);
   mock.api.mockImplementation(async (body: { action: string }) =>
     body.action === "list" || body.action === "detail"
@@ -451,4 +470,138 @@ it("rejects a detail belonging to another Job even when its offer id is in a lin
   await screen.findByRole("alert");
   expect(screen.queryByText("Other private candidate")).toBeNull();
   expect(screen.queryByRole("button", { name: "Phê duyệt" })).toBeNull();
+});
+
+describe("Job Offer proposals and review", () => {
+  it.each([
+    ["PENDING", "Chờ duyệt"],
+    ["APPROVED", "Đã duyệt"],
+  ])(
+    "shows the %s milestone and leaves the candidate letter and response unsent",
+    async (status, milestone) => {
+      mock.api.mockResolvedValue([proposal(status)]);
+      renderPage(true);
+      const plan = await screen.findByRole("list", {
+        name: "Tiến trình đề xuất",
+      });
+      expect(
+        within(plan)
+          .getByText(milestone)
+          .closest("li")
+          ?.getAttribute("aria-current"),
+      ).toBe("step");
+      expect(screen.getAllByText("Chưa gửi")).toHaveLength(2);
+    },
+  );
+
+  it("reviews only submitted feedback in the current application, flags disagreement, and blocks incomplete submission", async () => {
+    mock.roles = ["ADMIN"];
+    const round = {
+      id: "round1",
+      application_id: offerId,
+      job_id: jobId,
+      status: "COMPLETED",
+      round_number: 2,
+      starts_at: "2026-11-25T03:00:00Z",
+      participants: [
+        { id: "author1", role: "HIRING_MANAGER" },
+        { id: "author2", role: "INTERVIEWER" },
+      ],
+    };
+    mock.rounds.mockResolvedValue([
+      round,
+      { ...round, id: "other-job-round", job_id: "other-job" },
+    ]);
+    mock.feedback.mockResolvedValue([
+      {
+        id: "f1",
+        interview_id: round.id,
+        interviewer_id: "author1",
+        interviewer_name: "Reviewer A",
+        score: 4,
+        recommendation: "YES",
+        summary: "Supports next step",
+        strengths: "Evidence from round two",
+        submitted_at: round.starts_at,
+      },
+      {
+        id: "f2",
+        interview_id: round.id,
+        interviewer_id: "author2",
+        interviewer_name: "Reviewer B",
+        score: 3,
+        recommendation: "NO",
+        concerns: "Concern from round two",
+        summary: "Recommends stopping",
+        submitted_at: round.starts_at,
+      },
+      {
+        id: "draft-feedback",
+        interview_id: round.id,
+        interviewer_name: "Draft reviewer",
+      },
+      {
+        id: "wrong-round",
+        interview_id: "other-round",
+        interviewer_name: "Wrong reviewer",
+        submitted_at: round.starts_at,
+      },
+    ]);
+    mock.api.mockImplementation(async ({ action }) =>
+      action === "setup"
+        ? {
+            approvers: [{ id: offerId, display_name: "TEST DH" }],
+            templates: [{ id: offerId, name: "TEST Letter", version: 1 }],
+          }
+        : action === "draft"
+          ? { offer_id: offerId }
+          : [
+              {
+                ...proposal("DRAFT"),
+                approver_id: null,
+                fields: { ...fields, benefits: "Private benefits" },
+              },
+            ],
+    );
+    renderPage(true);
+    const viewAssessment = await screen.findByRole("button", {
+      name: "Xem đánh giá",
+    });
+    expect(screen.queryByText("Supports next step")).toBeNull();
+    fireEvent.click(viewAssessment);
+    await screen.findByText("Supports next step");
+    expect(screen.getByText("Recommends stopping")).toBeTruthy();
+    expect(
+      screen.getByText("Có cả đề xuất tiếp tục và đề xuất dừng."),
+    ).toBeTruthy();
+    expect(screen.getByText(/Hiring Manager · Vòng 2/)).toBeTruthy();
+    expect(screen.queryByText("Draft reviewer")).toBeNull();
+    expect(screen.queryByText("Wrong reviewer")).toBeNull();
+    expect(screen.queryByText("Private benefits")).toBeNull();
+    expect(mock.rounds).toHaveBeenCalledWith("COMPLETED", 25, 0, offerId);
+    expect(mock.feedback).toHaveBeenCalledExactlyOnceWith(round.id);
+    fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
+    expect(screen.getByRole("alert").textContent).toContain("Chọn DH/CEO");
+    fireEvent.change(screen.getByLabelText("Người duyệt DH / CEO"), {
+      target: { value: offerId },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
+    expect(screen.getByRole("alert").textContent).toContain(
+      "chưa lưu được quyết định",
+    );
+    expect(
+      mock.api.mock.calls.some(([command]) => command.action === "submit"),
+    ).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+    await waitFor(() =>
+      expect(
+        mock.api.mock.calls.some(
+          ([command]) =>
+            command.action === "draft" &&
+            command.expected_revision === 1 &&
+            command.fields.benefits === "Private benefits",
+        ),
+      ).toBe(true),
+    );
+  });
 });

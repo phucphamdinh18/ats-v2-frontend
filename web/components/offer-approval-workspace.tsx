@@ -9,10 +9,13 @@ import {
   X,
   SlidersHorizontal,
   ChevronRight,
+  ArrowLeft,
+  CircleAlert,
 } from "lucide-react";
 import { useLanguage } from "./language";
 import { ApiError, getClient } from "@/lib/supabase";
 import {
+  applicationDetail,
   listApplications,
   searchApplications,
   type Application,
@@ -27,6 +30,11 @@ import {
   type OfferSetup,
 } from "@/lib/offer-approval";
 import type { Job } from "@/lib/policy";
+import {
+  OfferAssessment,
+  ProposalProgress,
+  useOfferAssessment,
+} from "./offer-proposal-assessment";
 import styles from "./offer-approval-workspace.module.css";
 const emptyFields = {
   level: "",
@@ -49,6 +57,12 @@ export default function OfferApprovalWorkspace({
   const { locale, setLocale } = useLanguage();
   const en = locale === "en";
   const tr = (vi: string, english: string) => (en ? english : vi);
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState("");
+  const [stage, setStage] = useState<{
+    applicationId: string;
+    value: string | null;
+  } | null>(null);
   const [showComposer, setShowComposer] = useState(false);
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -92,12 +106,41 @@ export default function OfferApprovalWorkspace({
     !!identity?.active &&
     identity.roles.some((r) => r === "ADMIN" || r === "TA_RECRUITER");
   const admin = !!identity?.active && identity.roles.includes("ADMIN");
+  const reviewing = embedded && !!reviewId && selected?.id === reviewId;
+  const assessment = useOfferAssessment(embedded ? selected : null, embedded);
+  const reviewApplicationId =
+    embedded && reviewId === selected?.id
+      ? selected?.application_id
+      : undefined;
+  const reviewJobId = reviewApplicationId ? selected?.job_id : undefined;
+  useEffect(() => {
+    setStage(null);
+    if (!reviewApplicationId || !reviewJobId) return;
+    let current = true;
+    void applicationDetail(reviewJobId, reviewApplicationId)
+      .then(({ application }) => {
+        if (current && application.application_id === reviewApplicationId)
+          setStage({
+            applicationId: reviewApplicationId,
+            value: application.stage,
+          });
+      })
+      .catch(() => {
+        if (current)
+          setStage({ applicationId: reviewApplicationId, value: null });
+      });
+    return () => {
+      current = false;
+    };
+  }, [reviewApplicationId, reviewJobId]);
   const clearProtectedOfferData = useCallback(() => {
     epoch.current++;
     candidateTicket.current++;
     detailTicket.current++;
     setRows([]);
     setSelected(null);
+    setReviewId(null);
+    setReviewError("");
     setJobs([]);
     setCandidates([]);
     setSetup({ approvers: [], templates: [] });
@@ -110,6 +153,8 @@ export default function OfferApprovalWorkspace({
     detailTicket.current++;
     setRows([]);
     setSelected(null);
+    setReviewId(null);
+    setReviewError("");
     setJobs([]);
     setCandidates([]);
     setSetup({ approvers: [], templates: [] });
@@ -224,7 +269,8 @@ export default function OfferApprovalWorkspace({
       } catch (e) {
         if (mounted) {
           if (e instanceof ApiError && e.status === 401) loseAccess();
-          else if (e instanceof ApiError && e.status === 403) clearProtectedOfferData();
+          else if (e instanceof ApiError && e.status === 403)
+            clearProtectedOfferData();
           setError(offerError(e, en));
         }
       } finally {
@@ -278,7 +324,9 @@ export default function OfferApprovalWorkspace({
         if (ticket !== candidateTicket.current) return;
         setSetup(config);
         setApproverId(
-          config.approvers.find((a) => a.id !== identity?.id)?.id || "",
+          embedded
+            ? ""
+            : config.approvers.find((a) => a.id !== identity?.id)?.id || "",
         );
         setTemplateId(config.templates[0]?.id || "");
         setCandidatePageFull(result.applications.length === 25);
@@ -291,11 +339,12 @@ export default function OfferApprovalWorkspace({
       .catch((e) => {
         if (ticket === candidateTicket.current) {
           if (e instanceof ApiError && e.status === 401) loseAccess();
-          else if (e instanceof ApiError && e.status === 403) clearProtectedOfferData();
+          else if (e instanceof ApiError && e.status === 403)
+            clearProtectedOfferData();
           setError(e instanceof Error ? e.message : "Không tải được Job.");
         }
       });
-  }, [jobId, manager, loseAccess, identity?.id]);
+  }, [jobId, manager, loseAccess, identity?.id, embedded]);
   useEffect(() => {
     if (manager && selected?.can_edit && selected.job_id)
       setJobId(selected.job_id);
@@ -304,6 +353,7 @@ export default function OfferApprovalWorkspace({
     const ticket = epoch.current;
     const seq = ++detailTicket.current;
     setSelected(null);
+    setReviewId(null);
     setDecisionNote("");
     setWithdrawNote("");
     try {
@@ -319,7 +369,8 @@ export default function OfferApprovalWorkspace({
     } catch (e) {
       if (ticket !== epoch.current) return;
       if (e instanceof ApiError && e.status === 401) loseAccess();
-      else if (e instanceof ApiError && e.status === 403) clearProtectedOfferData();
+      else if (e instanceof ApiError && e.status === 403)
+        clearProtectedOfferData();
       setError(offerError(e, en));
     }
   }
@@ -334,7 +385,7 @@ export default function OfferApprovalWorkspace({
       const result = await offerWorkflow<{ offer_id?: string }>(command);
       if (ticket !== epoch.current) return;
       setPending(null);
-      setSelected(null);
+      if (!embedded) setSelected(null);
       if (command.action === "draft") {
         setShowComposer(false);
         setEditing(null);
@@ -359,7 +410,8 @@ export default function OfferApprovalWorkspace({
           loseAccess();
           return;
         }
-        if (e instanceof ApiError && e.status === 403) clearProtectedOfferData();
+        if (e instanceof ApiError && e.status === 403)
+          clearProtectedOfferData();
         if (ticket === epoch.current)
           setError(
             tr(
@@ -386,7 +438,8 @@ export default function OfferApprovalWorkspace({
       await refreshRows(offset, selected?.id);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) loseAccess();
-      else if (e instanceof ApiError && e.status === 403) clearProtectedOfferData();
+      else if (e instanceof ApiError && e.status === 403)
+        clearProtectedOfferData();
       setError(offerError(e, en));
     }
   }
@@ -409,7 +462,8 @@ export default function OfferApprovalWorkspace({
     } catch (e) {
       if (ticket === candidateTicket.current) {
         if (e instanceof ApiError && e.status === 401) loseAccess();
-        else if (e instanceof ApiError && e.status === 403) clearProtectedOfferData();
+        else if (e instanceof ApiError && e.status === 403)
+          clearProtectedOfferData();
         setError(offerError(e, en));
       }
     }
@@ -461,7 +515,30 @@ export default function OfferApprovalWorkspace({
     return `${new Intl.NumberFormat(en ? "en-GB" : "vi-VN").format(f.salary)} ${f.currency} / ${f.salary_period === "YEAR" ? tr("năm", "year") : tr("tháng", "month")}`;
   }
   function openComposer() {
+    setReviewId(null);
     setShowComposer(true);
+  }
+  function openReview(offer: WorkflowOffer) {
+    setEditing(null);
+    setShowComposer(false);
+    setReviewError("");
+    setApproverId(offer.approver_id || "");
+    setReviewId(offer.id);
+  }
+  function saveDraft(
+    fields: ProposalFields,
+    id: string,
+    draft: WorkflowOffer | null,
+  ) {
+    void mutate({
+      action: "draft",
+      request_id: crypto.randomUUID(),
+      application_id: id,
+      fields,
+      ...(draft
+        ? { offer_id: draft.id, expected_revision: draft.revision }
+        : {}),
+    });
   }
   useEffect(() => {
     if (showComposer)
@@ -470,54 +547,320 @@ export default function OfferApprovalWorkspace({
         block: "start",
       });
   }, [showComposer]);
+  const selectedFields = selected?.snapshot || selected?.fields;
+  const approverName =
+    setup.approvers.find((a) => a.id === selected?.approver_id)?.display_name ||
+    (selected?.can_approve
+      ? tr("Bạn được chỉ định duyệt", "Assigned to you")
+      : selected?.approver_id
+        ? tr("Đã chỉ định", "Assigned approver")
+        : tr("Chưa chỉ định", "Not assigned"));
+  const letterSent =
+    selected &&
+    !["DRAFT", "PENDING"].includes(selected.status) &&
+    (!!selected.sent_at ||
+      ["SENT", "ACCEPTED", "DECLINED"].includes(selected.status) ||
+      selected.deliveries.some(
+        (d) => d.kind === "OFFER_LETTER" && d.state === "SENT",
+      ));
+  const stageNote = !letterSent &&
+    selected &&
+    ["DRAFT", "PENDING", "APPROVED"].includes(selected.status) && (
+      <p className={styles.stageNote}>
+        <CircleAlert size={16} aria-hidden="true" />
+        {tr(
+          "Ứng viên vẫn ở vòng Phỏng vấn trong lúc chờ duyệt và gửi Offer Letter.",
+          "The candidate remains in Interview while the proposal is being approved and the Offer Letter is being sent.",
+        )}
+      </p>
+    );
+  const composer =
+    manager && showComposer ? (
+      <div ref={composerRef} className={styles.composer}>
+        <div className={styles.panelHeading}>
+          <h2>
+            {editing
+              ? tr("Chỉnh bản nháp", "Edit draft")
+              : tr("Tạo Offer Proposal", "Create Offer Proposal")}
+          </h2>
+          <button
+            type="button"
+            aria-label={tr("Đóng form đề xuất", "Close proposal form")}
+            disabled={frozen}
+            onClick={() => setShowComposer(false)}
+          >
+            <X size={17} />
+          </button>
+        </div>
+        <p className={styles.small}>
+          {tr(
+            "Lưu bản nháp trước, kiểm tra thông tin rồi chọn người duyệt ở phần chi tiết.",
+            "Save a draft first, then review the details and select an approver.",
+          )}
+        </p>
+        {scopedJob ? (
+          <div className={styles.packageSummary}>
+            <small>Job</small>
+            <strong>{scopedJob.title}</strong>
+            <span>{scopedJob.job_code || "—"}</span>
+          </div>
+        ) : (
+          <label>
+            Job
+            <select
+              value={jobId}
+              disabled={frozen || !!editing}
+              onChange={(e) => setJobId(e.target.value)}
+            >
+              <option value="">{tr("Chọn Job", "Select Job")}</option>
+              {jobs.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.job_code} · {j.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!editing && (
+          <>
+            <div className={styles.bar}>
+              <label>
+                {tr("Tìm ứng viên trong Job", "Find candidate in Job")}
+                <input
+                  value={candidateQuery}
+                  disabled={frozen}
+                  onChange={(e) => setCandidateQuery(e.target.value)}
+                />
+              </label>
+              <button
+                disabled={frozen || !jobId}
+                onClick={() => void findCandidates(0)}
+              >
+                {tr("Tìm", "Search")}
+              </button>
+            </div>
+            <label>
+              {tr(
+                "Ứng viên đang ở vòng Phỏng vấn",
+                "Active Interview application",
+              )}
+              <select
+                disabled={frozen}
+                required
+                value={applicationId}
+                onChange={(e) => setApplicationId(e.target.value)}
+              >
+                <option value="">
+                  {tr("Chọn ứng viên", "Select candidate")}
+                </option>
+                {candidates.map((a) => (
+                  <option key={a.application_id} value={a.application_id}>
+                    {a.candidate_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className={styles.bar}>
+              <button
+                disabled={frozen || candidateOffset === 0}
+                onClick={() =>
+                  void findCandidates(Math.max(0, candidateOffset - 25))
+                }
+              >
+                {tr("Trang ứng viên trước", "Previous candidates")}
+              </button>
+              <button
+                disabled={frozen || !candidatePageFull}
+                onClick={() => void findCandidates(candidateOffset + 25)}
+              >
+                {tr("Trang ứng viên tiếp", "Next candidates")}
+              </button>
+            </div>
+          </>
+        )}
+        <form
+          id={reviewing ? "review-offer-draft-form" : undefined}
+          className={styles.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fields: ProposalFields = {
+              ...form,
+              salary: Number(form.salary),
+              salary_period: form.salary_period as "MONTH" | "YEAR",
+            };
+            saveDraft(fields, applicationId, editing);
+          }}
+        >
+          {(
+            [
+              "level",
+              "department",
+              "function",
+              "salary",
+              "currency",
+              "start_date",
+            ] as const
+          ).map((key) => (
+            <label key={key}>
+              {
+                {
+                  level: "Level",
+                  department: tr("Bộ phận", "Department"),
+                  function: "Function",
+                  salary: tr("Mức lương", "Salary"),
+                  currency: tr("Tiền tệ", "Currency"),
+                  start_date: tr(
+                    "Ngày dự kiến onboard",
+                    "Expected onboarding date",
+                  ),
+                }[key]
+              }
+              <input
+                required
+                disabled={frozen}
+                type={
+                  key === "salary"
+                    ? "number"
+                    : key === "start_date"
+                      ? "date"
+                      : "text"
+                }
+                min={key === "salary" ? "0.01" : undefined}
+                step={key === "salary" ? "0.01" : undefined}
+                maxLength={key === "currency" ? 3 : 160}
+                value={form[key]}
+                onChange={(e) =>
+                  setForm((v) => ({
+                    ...v,
+                    [key]:
+                      key === "currency"
+                        ? e.target.value.toUpperCase()
+                        : e.target.value,
+                  }))
+                }
+              />
+            </label>
+          ))}
+          <label>
+            {tr("Kỳ lương", "Salary period")}
+            <select
+              disabled={frozen}
+              value={form.salary_period}
+              onChange={(e) =>
+                setForm((v) => ({
+                  ...v,
+                  salary_period: e.target.value,
+                }))
+              }
+            >
+              <option value="MONTH">{tr("Tháng", "Month")}</option>
+              <option value="YEAR">{tr("Năm", "Year")}</option>
+            </select>
+          </label>
+          {!reviewing && (
+            <label>
+              {tr("Phúc lợi", "Benefits")}
+              <textarea
+                disabled={frozen}
+                maxLength={4000}
+                value={form.benefits}
+                onChange={(e) =>
+                  setForm((v) => ({ ...v, benefits: e.target.value }))
+                }
+              />
+            </label>
+          )}
+          <label className={styles.wide}>
+            {tr("Lý do đề xuất / Ghi chú", "Proposal rationale / Notes")}
+            <textarea
+              disabled={frozen}
+              maxLength={4000}
+              value={form.notes}
+              onChange={(e) =>
+                setForm((v) => ({ ...v, notes: e.target.value }))
+              }
+            />
+          </label>
+          {!reviewing && (
+            <button
+              className={styles.primary}
+              disabled={frozen || !applicationId}
+              type="submit"
+            >
+              {tr("Lưu nháp", "Save draft")}
+            </button>
+          )}
+          {editing && (
+            <button
+              disabled={frozen}
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                if (reviewing) setShowComposer(false);
+                setForm(emptyFields);
+                setApplicationId("");
+              }}
+            >
+              {tr("Đóng chỉnh sửa", "Close editor")}
+            </button>
+          )}
+        </form>
+      </div>
+    ) : null;
   return (
     <Container className={`${styles.root} ${embedded ? styles.embedded : ""}`}>
-      <header className={styles.header}>
-        <div>
-          {!embedded && (
-            <a className={styles.back} href={`${base}/`}>
-              {tr("Offers", "Offers")} /{" "}
-              {tr("Đề xuất Offer", "Offer proposals")}
-            </a>
-          )}
-          <span className={styles.eyebrow}>
-            {tr("PHÊ DUYỆT NỘI BỘ", "INTERNAL APPROVAL")}
-          </span>
-          <h2>{tr("Đề xuất Offer", "Offer proposals")}</h2>
+      {!reviewing && (
+        <header className={styles.header}>
+          <div>
+            {!embedded && (
+              <a className={styles.back} href={`${base}/`}>
+                {tr("Offers", "Offers")} /{" "}
+                {tr("Đề xuất Offer", "Offer proposals")}
+              </a>
+            )}
+            {!embedded && (
+              <span className={styles.eyebrow}>
+                {tr("PHÊ DUYỆT NỘI BỘ", "INTERNAL APPROVAL")}
+              </span>
+            )}
+            <h2>{tr("Đề xuất Offer", "Offer proposals")}</h2>
+            <p>
+              {tr(
+                "Chuẩn bị level và lương để DH / CEO duyệt trước khi gửi Offer Letter cho ứng viên.",
+                "Prepare the level and compensation for DH / CEO approval before sending the candidate’s Offer Letter.",
+              )}
+            </p>
+          </div>
+          <div className={styles.headerActions}>
+            {!embedded && (
+              <button type="button" onClick={() => setLocale(en ? "vi" : "en")}>
+                {en ? "Tiếng Việt" : "English"}
+              </button>
+            )}
+            {manager && !loading && (
+              <button
+                className={styles.primary}
+                disabled={frozen}
+                onClick={openComposer}
+              >
+                <Plus size={17} />
+                {tr("Tạo đề xuất", "New proposal")}
+              </button>
+            )}
+          </div>
+        </header>
+      )}
+      {!embedded && (
+        <div className={styles.flowNote} role="note">
+          <strong>{tr("Cách hoạt động", "How it works")}</strong>
           <p>
             {tr(
-              "Chuẩn bị level và lương để DH / CEO duyệt trước khi gửi Offer Letter cho ứng viên.",
-              "Prepare the level and compensation for DH / CEO approval before sending the candidate’s Offer Letter.",
+              "TA gửi Offer Proposal nội bộ để DH / CEO phê duyệt. Sau khi được duyệt, hệ thống gửi Offer Letter cho ứng viên. ATS chỉ ghi Accepted khi ứng viên đồng ý.",
+              "TA submits an internal Offer Proposal for DH / CEO approval. After approval, the system sends the Offer Letter. ATS shows Accepted only when the candidate agrees.",
             )}
           </p>
         </div>
-        <div className={styles.headerActions}>
-          {!embedded && (
-            <button type="button" onClick={() => setLocale(en ? "vi" : "en")}>
-              {en ? "Tiếng Việt" : "English"}
-            </button>
-          )}
-          {manager && !loading && (
-            <button
-              className={styles.primary}
-              disabled={frozen}
-              onClick={openComposer}
-            >
-              <Plus size={17} />
-              {tr("Tạo đề xuất", "New proposal")}
-            </button>
-          )}
-        </div>
-      </header>
-      <div className={styles.flowNote} role="note">
-        <strong>{tr("Cách hoạt động", "How it works")}</strong>
-        <p>
-          {tr(
-            "TA gửi Offer Proposal nội bộ để DH / CEO phê duyệt. Sau khi được duyệt, hệ thống gửi Offer Letter cho ứng viên. ATS chỉ ghi Accepted khi ứng viên đồng ý.",
-            "TA submits an internal Offer Proposal for DH / CEO approval. After approval, the system sends the Offer Letter. ATS shows Accepted only when the candidate agrees.",
-          )}
-        </p>
-      </div>
+      )}
       {error && (
         <p role="alert" className={`${styles.notice} ${styles.error}`}>
           {error}
@@ -554,20 +897,22 @@ export default function OfferApprovalWorkspace({
         </p>
       ) : (
         <>
-          <div className={styles.toolbar}>
-            <button disabled={frozen} onClick={() => void reload()}>
-              <RefreshCw size={15} />
-              {tr("Tải lại danh sách", "Refresh list")}
-            </button>
-            {!embedded && (
-              <button
-                disabled={frozen}
-                onClick={() => void getClient().auth.signOut()}
-              >
-                {tr("Đăng xuất", "Sign out")}
+          {!reviewing && (
+            <div className={styles.toolbar}>
+              <button disabled={frozen} onClick={() => void reload()}>
+                <RefreshCw size={15} />
+                {tr("Tải lại danh sách", "Refresh list")}
               </button>
-            )}
-          </div>
+              {!embedded && (
+                <button
+                  disabled={frozen}
+                  onClick={() => void getClient().auth.signOut()}
+                >
+                  {tr("Đăng xuất", "Sign out")}
+                </button>
+              )}
+            </div>
+          )}
           {pending && (
             <div role="status" className={styles.notice}>
               {tr(
@@ -579,726 +924,901 @@ export default function OfferApprovalWorkspace({
               </button>
             </div>
           )}
-          <div className={styles.grid}>
-            <section className={styles.panel}>
-              <div className={styles.panelHeading}>
-                <div>
-                  <h3>{tr("Danh sách đề xuất", "Proposals")}</h3>
+          {reviewing && selected ? (
+            <div className={styles.reviewGrid}>
+              <div className={styles.reviewContent}>
+                <button
+                  type="button"
+                  className={styles.link}
+                  disabled={frozen}
+                  onClick={() => {
+                    setReviewId(null);
+                    setShowComposer(false);
+                    setEditing(null);
+                  }}
+                >
+                  <ArrowLeft size={15} />
+                  {tr("Quay lại danh sách", "Back to proposals")}
+                </button>
+                <header className={styles.reviewHeading}>
                   <p className={styles.small}>
-                    {rows.length} {tr("đề xuất trên trang này", "proposals on this page")}
+                    {selected.candidate_name} · v{selected.version}
                   </p>
-                </div>
-                <span className={styles.count}>{filteredRows.length}</span>
-              </div>
-              <div className={styles.filters}>
-                <label className={styles.search}>
-                  <Search size={16} />
-                  <input
-                    aria-label={tr(
-                      "Tìm đề xuất trong trang",
-                      "Search proposals in page",
-                    )}
-                    placeholder={tr(
-                      "Tên ứng viên, Job hoặc bộ phận…",
-                      "Candidate, Job or department…",
-                    )}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-                <select
-                  aria-label={tr(
-                    "Lọc trạng thái đề xuất",
-                    "Filter proposal status",
-                  )}
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                >
-                  <option value="ALL">
-                    {tr("Tất cả trạng thái", "All statuses")}
-                  </option>
-                  {[
-                    "DRAFT",
-                    "PENDING",
-                    "APPROVED",
-                    "REJECTED",
-                    "SENT",
-                    "ACCEPTED",
-                    "DECLINED",
-                    "WITHDRAWN",
-                    "EXPIRED",
-                  ].map((s) => (
-                    <option key={s} value={s}>
-                      {status(s)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className={styles.scroll}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{tr("Ứng viên", "Candidate")}</th>
-                      <th>{tr("Gói lương", "Compensation")}</th>
-                      <th>Level</th>
-                      <th>{tr("Trạng thái", "Status")}</th>
-                      <th>{tr("Phiên bản", "Version")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredRows.map((o) => (
-                      <tr
-                        key={o.id}
-                        className={
-                          selected?.id === o.id ? styles.selectedRow : ""
-                        }
-                      >
-                        <td>
-                          <button
-                            className={styles.link}
-                            disabled={frozen}
-                            onClick={() => void choose(o.id)}
-                          >
-                            {o.snapshot?.candidate_name || o.candidate_name}
-                          </button>
-                          <small className={styles.jobName}>
-                            {o.snapshot?.job_title || o.job_title}
-                          </small>
-                        </td>
-                        <td className={styles.compensation}>
-                          {formatSalary(o)}
-                        </td>
-                        <td>{o.fields.level}</td>
-                        <td>
-                          <span className={styles.badge} data-status={o.status}>
-                            {status(o.status)}
-                          </span>
-                        </td>
-                        <td>{o.version}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {!filteredRows.length && (
-                <div className={styles.empty} role="status">
-                  <strong>
-                    {rows.length === 0
-                      ? tr("Job này chưa có Offer Proposal.", "This Job has no Offer Proposals yet.")
-                      : tr("Không tìm thấy đề xuất theo bộ lọc này.", "No proposals match this filter.")}
-                  </strong>
-                  <p>
-                    {rows.length === 0
-                      ? manager
-                        ? tr("Nhấn “Tạo đề xuất” để bắt đầu.", "Select “New proposal” to get started.")
-                        : tr("Đề xuất sẽ xuất hiện tại đây sau khi được gửi.", "Proposals will appear here after submission.")
-                      : tr("Thử chọn “Tất cả trạng thái” hoặc xóa nội dung tìm kiếm.", "Choose “All statuses” or clear the search.")}
-                  </p>
-                  {rows.length > 0 && (filter !== "ALL" || search.trim()) && (
-                    <button
-                      type="button"
-                      className={styles.clearFilter}
-                      onClick={() => { setFilter("ALL"); setSearch(""); }}
-                    >
-                      {tr("Xóa bộ lọc", "Clear filters")}
-                    </button>
-                  )}
-                </div>
-              )}
-              <div className={styles.bar}>
-                <button
-                  disabled={frozen || offset === 0}
-                  onClick={() => {
-                    const n = Math.max(0, offset - 25);
-                    setOffset(n);
-                    void refreshRows(n).catch((e) => setError(String(e)));
-                  }}
-                >
-                  {tr("Trước", "Previous")}
-                </button>
-                <span>{offset / 25 + 1}</span>
-                <button
-                  disabled={frozen || rows.length < 25}
-                  onClick={() => {
-                    const n = offset + 25;
-                    setOffset(n);
-                    void refreshRows(n).catch((e) => setError(String(e)));
-                  }}
-                >
-                  {tr("Tiếp", "Next")}
-                </button>
-              </div>
-              {manager && showComposer && (
-                <div ref={composerRef} className={styles.composer}>
-                  <div className={styles.panelHeading}>
+                  <div className={styles.sectionTitle}>
                     <h2>
-                      {editing
-                        ? tr("Chỉnh bản nháp", "Edit draft")
-                        : tr("Tạo Offer Proposal", "Create Offer Proposal")}
+                      {tr("Rà soát đề xuất Offer", "Review offer proposal")}
                     </h2>
-                    <button
-                      type="button"
-                      aria-label={tr(
-                        "Đóng form đề xuất",
-                        "Close proposal form",
-                      )}
-                      disabled={frozen}
-                      onClick={() => setShowComposer(false)}
+                    <span
+                      className={styles.badge}
+                      data-status={selected.status}
                     >
-                      <X size={17} />
-                    </button>
+                      {status(selected.status)}
+                    </span>
                   </div>
+                </header>
+                {stageNote}
+                <section className={styles.panel}>
+                  <h3>{tr("Ứng viên", "Candidate")}</h3>
+                  <dl className={styles.factRows}>
+                    <div>
+                      <dt>{tr("Ứng viên", "Candidate")}</dt>
+                      <dd>
+                        {selected.snapshot?.candidate_name ||
+                          selected.candidate_name}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{tr("Giai đoạn hiện tại", "Current stage")}</dt>
+                      <dd>
+                        {stage?.applicationId === selected.application_id
+                          ? stage.value === "INTERVIEW"
+                            ? tr("Phỏng vấn", "Interview")
+                            : (stage.value ??
+                              tr("Không có dữ liệu", "Unavailable"))
+                          : tr("Đang tải…", "Loading…")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Job</dt>
+                      <dd>
+                        {selected.snapshot?.job_title || selected.job_title}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+                <section className={styles.panel}>
+                  <div className={styles.sectionTitle}>
+                    <h3>{tr("Vị trí và đãi ngộ", "Role & compensation")}</h3>
+                    {selected.can_edit && !showComposer && (
+                      <button
+                        type="button"
+                        className={styles.link}
+                        disabled={frozen}
+                        onClick={() => edit(selected)}
+                      >
+                        {tr("Chỉnh sửa", "Edit")}
+                      </button>
+                    )}
+                  </div>
+                  {composer ?? (
+                    <dl className={styles.factRows}>
+                      {[
+                        ["Level", selectedFields?.level],
+                        [
+                          tr("Bộ phận", "Department"),
+                          selectedFields?.department,
+                        ],
+                        ["Function", selectedFields?.function],
+                        [tr("Mức lương", "Salary"), formatSalary(selected)],
+                        [
+                          tr("Ngày dự kiến onboard", "Expected onboarding"),
+                          selectedFields?.start_date,
+                        ],
+                      ].map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{value || "—"}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </section>
+                <section className={styles.panel}>
+                  <OfferAssessment sources={assessment} />
+                  {manager && selected.can_edit ? (
+                    <fieldset className={styles.finalDecision} disabled>
+                      <legend>
+                        {tr(
+                          "Quyết định cuối của hiring team",
+                          "Final team decision",
+                        )}
+                      </legend>
+                      <div>
+                        {[
+                          [
+                            "PROCEED",
+                            tr("Tiếp tục làm offer", "Proceed to offer"),
+                          ],
+                          ["HOLD", tr("Tạm giữ", "Hold")],
+                          ["DECLINE", tr("Không tiếp tục", "Do not proceed")],
+                        ].map(([value, label]) => (
+                          <label key={value}>
+                            <input
+                              type="radio"
+                              name="final-team-decision"
+                              value={value}
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ) : (
+                    <h4 className={styles.finalLabel}>
+                      {tr(
+                        "Quyết định cuối của hiring team",
+                        "Final team decision",
+                      )}
+                    </h4>
+                  )}
                   <p className={styles.small}>
                     {tr(
-                      "Lưu bản nháp trước, kiểm tra thông tin rồi chọn người duyệt ở phần chi tiết.",
-                      "Save a draft first, then review the details and select an approver.",
+                      "Chưa có quyết định được lưu cho proposal này.",
+                      "No final team decision is recorded for this proposal.",
                     )}
                   </p>
-                  {scopedJob ? (
-                    <div className={styles.packageSummary}>
-                      <small>Job</small>
-                      <strong>{scopedJob.title}</strong>
-                      <span>{scopedJob.job_code || "—"}</span>
-                    </div>
-                  ) : (
+                </section>
+              </div>
+              <aside className={`${styles.panel} ${styles.approvalPanel}`}>
+                <ProposalProgress offer={selected} />
+                <h3>{tr("Phê duyệt", "Approval")}</h3>
+                {manager && selected.can_edit ? (
+                  <>
                     <label>
-                      Job
+                      {tr("Người duyệt DH / CEO", "DH / CEO approver")}
                       <select
-                        value={jobId}
-                        disabled={frozen || !!editing}
-                        onChange={(e) => setJobId(e.target.value)}
+                        value={approverId}
+                        disabled={frozen}
+                        onChange={(e) => {
+                          setApproverId(e.target.value);
+                          setReviewError("");
+                        }}
                       >
-                        <option value="">{tr("Chọn Job", "Select Job")}</option>
-                        {jobs.map((j) => (
-                          <option key={j.id} value={j.id}>
-                            {j.job_code} · {j.title}
+                        <option value="">
+                          {tr("Chọn người duyệt", "Select approver")}
+                        </option>
+                        {setup.approvers
+                          .filter((a) => a.id !== identity.id)
+                          .map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.display_name ||
+                                tr(
+                                  "Người duyệt chưa có tên",
+                                  "Unnamed approver",
+                                )}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    {!setup.approvers.some((a) => a.id !== identity.id) && (
+                      <p className={styles.small}>
+                        {tr(
+                          "Job chưa có người duyệt DH/CEO đủ điều kiện.",
+                          "This Job has no eligible DH/CEO approver.",
+                        )}
+                      </p>
+                    )}
+                    <label>
+                      {tr("Mẫu Offer Letter", "Offer Letter template")}
+                      <select
+                        value={templateId}
+                        disabled={frozen}
+                        onChange={(e) => {
+                          setTemplateId(e.target.value);
+                          setReviewError("");
+                        }}
+                      >
+                        <option value="">
+                          {tr("Chọn mẫu", "Select template")}
+                        </option>
+                        {setup.templates.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} · v{t.version}
                           </option>
                         ))}
                       </select>
                     </label>
-                  )}
-                  {!editing && (
-                    <>
-                      <div className={styles.bar}>
-                        <label>
-                          {tr(
-                            "Tìm ứng viên trong Job",
-                            "Find candidate in Job",
-                          )}
-                          <input
-                            value={candidateQuery}
-                            disabled={frozen}
-                            onChange={(e) => setCandidateQuery(e.target.value)}
-                          />
-                        </label>
-                        <button
-                          disabled={frozen || !jobId}
-                          onClick={() => void findCandidates(0)}
+                    <div className={styles.approvalActions}>
+                      {reviewError && (
+                        <p
+                          role="alert"
+                          className={`${styles.notice} ${styles.error}`}
                         >
-                          {tr("Tìm", "Search")}
-                        </button>
-                      </div>
-                      <label>
-                        {tr(
-                          "Ứng viên đang ở vòng Phỏng vấn",
-                          "Active Interview application",
-                        )}
-                        <select
+                          {reviewError}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        className={styles.primary}
+                        disabled={frozen}
+                        onClick={() => {
+                          if (
+                            !setup.approvers.some(
+                              (a) =>
+                                a.id === approverId && a.id !== identity.id,
+                            )
+                          ) {
+                            setReviewError(
+                              tr(
+                                "Chọn DH/CEO được cấp quyền duyệt cho Job này.",
+                                "Select an eligible DH/CEO approver assigned to this Job.",
+                              ),
+                            );
+                          } else if (
+                            !setup.templates.some(
+                              (template) => template.id === templateId,
+                            )
+                          ) {
+                            setReviewError(
+                              tr(
+                                "Chọn mẫu Offer Letter đã đăng ký.",
+                                "Select a registered Offer Letter template.",
+                              ),
+                            );
+                          } else {
+                            setReviewError(
+                              tr(
+                                "Chưa thể gửi duyệt vì hệ thống chưa lưu được quyết định cuối của hiring team.",
+                                "Submission requires a saved final team decision.",
+                              ),
+                            );
+                          }
+                        }}
+                      >
+                        {tr("Gửi duyệt", "Submit for approval")}
+                      </button>
+                      {showComposer ? (
+                        <button
+                          type="submit"
+                          form="review-offer-draft-form"
                           disabled={frozen}
-                          required
-                          value={applicationId}
-                          onChange={(e) => setApplicationId(e.target.value)}
                         >
-                          <option value="">
-                            {tr("Chọn ứng viên", "Select candidate")}
-                          </option>
-                          {candidates.map((a) => (
-                            <option
-                              key={a.application_id}
-                              value={a.application_id}
-                            >
-                              {a.candidate_name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className={styles.bar}>
+                          {tr("Lưu nháp", "Save draft")}
+                        </button>
+                      ) : (
                         <button
-                          disabled={frozen || candidateOffset === 0}
+                          type="button"
+                          disabled={frozen}
                           onClick={() =>
-                            void findCandidates(
-                              Math.max(0, candidateOffset - 25),
+                            saveDraft(
+                              selected.fields,
+                              selected.application_id,
+                              selected,
                             )
                           }
                         >
-                          {tr("Trang ứng viên trước", "Previous candidates")}
+                          {tr("Lưu nháp", "Save draft")}
                         </button>
-                        <button
-                          disabled={frozen || !candidatePageFull}
-                          onClick={() =>
-                            void findCandidates(candidateOffset + 25)
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <dl className={styles.factRows}>
+                    <div>
+                      <dt>{tr("Trạng thái", "Status")}</dt>
+                      <dd>{status(selected.status)}</dd>
+                    </div>
+                    <div>
+                      <dt>{tr("Người duyệt", "Approver")}</dt>
+                      <dd>{approverName}</dd>
+                    </div>
+                  </dl>
+                )}
+              </aside>
+            </div>
+          ) : (
+            <div className={styles.grid}>
+              <section className={styles.panel}>
+                <div className={styles.panelHeading}>
+                  <div>
+                    <h3>{tr("Danh sách đề xuất", "Proposals")}</h3>
+                    <p className={styles.small}>
+                      {rows.length}{" "}
+                      {tr("đề xuất trên trang này", "proposals on this page")}
+                    </p>
+                  </div>
+                  <span className={styles.count}>{filteredRows.length}</span>
+                </div>
+                <div className={styles.filters}>
+                  <label className={styles.search}>
+                    <Search size={16} />
+                    <input
+                      aria-label={tr(
+                        "Tìm đề xuất trong trang",
+                        "Search proposals in page",
+                      )}
+                      placeholder={tr(
+                        "Tên ứng viên, Job hoặc bộ phận…",
+                        "Candidate, Job or department…",
+                      )}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </label>
+                  <select
+                    aria-label={tr(
+                      "Lọc trạng thái đề xuất",
+                      "Filter proposal status",
+                    )}
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  >
+                    <option value="ALL">
+                      {tr("Tất cả trạng thái", "All statuses")}
+                    </option>
+                    {[
+                      "DRAFT",
+                      "PENDING",
+                      "APPROVED",
+                      "REJECTED",
+                      "SENT",
+                      "ACCEPTED",
+                      "DECLINED",
+                      "WITHDRAWN",
+                      "EXPIRED",
+                    ].map((s) => (
+                      <option key={s} value={s}>
+                        {status(s)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className={styles.scroll}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{tr("Ứng viên", "Candidate")}</th>
+                        <th>{tr("Gói lương", "Compensation")}</th>
+                        <th>Level</th>
+                        <th>{tr("Trạng thái", "Status")}</th>
+                        <th>{tr("Phiên bản", "Version")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRows.map((o) => (
+                        <tr
+                          key={o.id}
+                          className={
+                            selected?.id === o.id ? styles.selectedRow : ""
                           }
                         >
-                          {tr("Trang ứng viên tiếp", "Next candidates")}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                  <form
-                    className={styles.form}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const fields: ProposalFields = {
-                        ...form,
-                        salary: Number(form.salary),
-                        salary_period: form.salary_period as "MONTH" | "YEAR",
-                      };
-                      void mutate({
-                        action: "draft",
-                        request_id: crypto.randomUUID(),
-                        application_id: applicationId,
-                        fields,
-                        ...(editing
-                          ? {
-                              offer_id: editing.id,
-                              expected_revision: editing.revision,
-                            }
-                          : {}),
-                      });
-                    }}
-                  >
-                    {(
-                      [
-                        "level",
-                        "department",
-                        "function",
-                        "salary",
-                        "currency",
-                        "start_date",
-                      ] as const
-                    ).map((key) => (
-                      <label key={key}>
-                        {
-                          {
-                            level: "Level",
-                            department: tr("Bộ phận", "Department"),
-                            function: "Function",
-                            salary: tr("Mức lương", "Salary"),
-                            currency: tr("Tiền tệ", "Currency"),
-                            start_date: tr(
-                              "Ngày dự kiến onboard",
-                              "Expected onboarding date",
-                            ),
-                          }[key]
-                        }
-                        <input
-                          required
-                          disabled={frozen}
-                          type={
-                            key === "salary"
-                              ? "number"
-                              : key === "start_date"
-                                ? "date"
-                                : "text"
-                          }
-                          min={key === "salary" ? "0.01" : undefined}
-                          step={key === "salary" ? "0.01" : undefined}
-                          maxLength={key === "currency" ? 3 : 160}
-                          value={form[key]}
-                          onChange={(e) =>
-                            setForm((v) => ({
-                              ...v,
-                              [key]:
-                                key === "currency"
-                                  ? e.target.value.toUpperCase()
-                                  : e.target.value,
-                            }))
-                          }
-                        />
-                      </label>
-                    ))}
-                    <label>
-                      {tr("Kỳ lương", "Salary period")}
-                      <select
-                        disabled={frozen}
-                        value={form.salary_period}
-                        onChange={(e) =>
-                          setForm((v) => ({
-                            ...v,
-                            salary_period: e.target.value,
-                          }))
-                        }
-                      >
-                        <option value="MONTH">{tr("Tháng", "Month")}</option>
-                        <option value="YEAR">{tr("Năm", "Year")}</option>
-                      </select>
-                    </label>
-                    <label>
-                      {tr("Phúc lợi", "Benefits")}
-                      <textarea
-                        disabled={frozen}
-                        maxLength={4000}
-                        value={form.benefits}
-                        onChange={(e) =>
-                          setForm((v) => ({ ...v, benefits: e.target.value }))
-                        }
-                      />
-                    </label>
-                    <label className={styles.wide}>
-                      {tr(
-                        "Lý do đề xuất / Ghi chú",
-                        "Proposal rationale / Notes",
-                      )}
-                      <textarea
-                        disabled={frozen}
-                        maxLength={4000}
-                        value={form.notes}
-                        onChange={(e) =>
-                          setForm((v) => ({ ...v, notes: e.target.value }))
-                        }
-                      />
-                    </label>
-                    <button
-                      className={styles.primary}
-                      disabled={frozen || !applicationId}
-                      type="submit"
-                    >
-                      {tr("Lưu nháp", "Save draft")}
-                    </button>
-                    {editing && (
+                          <td>
+                            <button
+                              className={styles.link}
+                              disabled={frozen}
+                              onClick={() => void choose(o.id)}
+                            >
+                              {o.snapshot?.candidate_name || o.candidate_name}
+                            </button>
+                            <small className={styles.jobName}>
+                              {o.snapshot?.job_title || o.job_title}
+                            </small>
+                          </td>
+                          <td className={styles.compensation}>
+                            {formatSalary(o)}
+                          </td>
+                          <td>{o.fields.level}</td>
+                          <td>
+                            <span
+                              className={styles.badge}
+                              data-status={o.status}
+                            >
+                              {status(o.status)}
+                            </span>
+                          </td>
+                          <td>{embedded ? `v${o.version}` : o.version}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {!filteredRows.length && (
+                  <div className={styles.empty} role="status">
+                    <strong>
+                      {rows.length === 0
+                        ? tr(
+                            "Job này chưa có Offer Proposal.",
+                            "This Job has no Offer Proposals yet.",
+                          )
+                        : tr(
+                            "Không tìm thấy đề xuất theo bộ lọc này.",
+                            "No proposals match this filter.",
+                          )}
+                    </strong>
+                    <p>
+                      {rows.length === 0
+                        ? manager
+                          ? tr(
+                              "Nhấn “Tạo đề xuất” để bắt đầu.",
+                              "Select “New proposal” to get started.",
+                            )
+                          : tr(
+                              "Đề xuất sẽ xuất hiện tại đây sau khi được gửi.",
+                              "Proposals will appear here after submission.",
+                            )
+                        : tr(
+                            "Thử chọn “Tất cả trạng thái” hoặc xóa nội dung tìm kiếm.",
+                            "Choose “All statuses” or clear the search.",
+                          )}
+                    </p>
+                    {rows.length > 0 && (filter !== "ALL" || search.trim()) && (
                       <button
-                        disabled={frozen}
                         type="button"
+                        className={styles.clearFilter}
                         onClick={() => {
-                          setEditing(null);
-                          setForm(emptyFields);
-                          setApplicationId("");
+                          setFilter("ALL");
+                          setSearch("");
                         }}
                       >
-                        {tr("Đóng chỉnh sửa", "Close editor")}
+                        {tr("Xóa bộ lọc", "Clear filters")}
                       </button>
                     )}
-                  </form>
-                </div>
-              )}
-            </section>
-            <aside className={`${styles.panel} ${styles.detailPanel}`}>
-              <h2>
-                {selected?.snapshot?.candidate_name ||
-                  selected?.candidate_name ||
-                  tr("Chi tiết đề xuất", "Proposal details")}
-              </h2>
-              {!selected ? (
-                <div className={styles.detailEmpty}>
-                  <ShieldCheck size={34} />
-                  <h3>{tr("Chọn một đề xuất", "Select a proposal")}</h3>
-                  <p>
-                    {tr(
-                      "Chọn tên ứng viên trong danh sách bên trái để xem chi tiết.",
-                      "Select a candidate in the list to view its details.",
-                    )}
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <p className={styles.badge} data-status={selected.status}>
-                    {status(selected.status)} · v{selected.version}
-                  </p>
-                  <div className={styles.packageSummary}>
-                    <small>
-                      {tr("GÓI LƯƠNG ĐỀ XUẤT", "PROPOSED COMPENSATION")}
-                    </small>
-                    <strong>{formatSalary(selected)}</strong>
-                    <span>
-                      {selected.snapshot?.job_title || selected.job_title} ·{" "}
-                      {selected.fields.level}
-                    </span>
                   </div>
-                  <div className={styles.approver}>
-                    <ShieldCheck size={17} />
-                    <div>
-                      <small>
-                        {tr("Người duyệt DH / CEO", "DH / CEO approver")}
-                      </small>
-                      <strong>
-                        {setup.approvers.find(
-                          (a) => a.id === selected.approver_id,
-                        )?.display_name ||
-                          (selected.can_approve
-                            ? tr("Bạn được chỉ định duyệt", "Assigned to you")
-                            : selected.approver_id
-                              ? tr(
-                                  "Người duyệt đã được chỉ định",
-                                  "Assigned approver",
-                                )
-                              : tr(
-                                  "Chưa chọn người duyệt",
-                                  "Not yet assigned",
-                                ))}
-                      </strong>
-                    </div>
-                  </div>
-                  <dl className={styles.facts}>
-                    {[
-                      [
-                        tr("Bộ phận", "Department"),
-                        (selected.snapshot || selected.fields).department,
-                      ],
-                      [
-                        "Function",
-                        (selected.snapshot || selected.fields).function,
-                      ],
-                      ["Level", (selected.snapshot || selected.fields).level],
-                      [
-                        tr("Ngày dự kiến onboard", "Expected onboarding"),
-                        (selected.snapshot || selected.fields).start_date,
-                      ],
-                      [
-                        tr("Phúc lợi", "Benefits"),
-                        (selected.snapshot || selected.fields).benefits || "—",
-                      ],
-                    ].map(([label, value]) => (
-                      <div key={label}>
-                        <dt>{label}</dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {selected.fields.notes && <p>{selected.fields.notes}</p>}
-                  {selected.can_edit && manager && (
-                    <>
-                      <button disabled={frozen} onClick={() => edit(selected)}>
-                        {tr("Chỉnh bản nháp", "Edit draft")}
-                      </button>
-                      <div className={styles.bar}>
-                        <label>
-                          {tr("Người duyệt DH / CEO", "DH / CEO approver")}
-                          <select
-                            disabled={frozen}
-                            value={approverId}
-                            onChange={(e) => setApproverId(e.target.value)}
-                          >
-                            <option value="">
-                              {tr("Chọn người duyệt", "Select approver")}
-                            </option>
-                            {setup.approvers
-                              .filter((a) => a.id !== identity.id)
-                              .map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.display_name ||
-                                    tr(
-                                      "Người duyệt chưa có tên",
-                                      "Unnamed approver",
-                                    )}
-                                </option>
-                              ))}
-                          </select>
-                        </label>
-                        <label>
-                          {tr("Mẫu Offer Letter", "Offer Letter template")}
-                          <select
-                            disabled={frozen}
-                            value={templateId}
-                            onChange={(e) => setTemplateId(e.target.value)}
-                          >
-                            <option value="">
-                              {tr("Chọn mẫu", "Select template")}
-                            </option>
-                            {setup.templates.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.name} · v{t.version}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
-                      <button
-                        className={styles.primary}
-                        disabled={
-                          frozen ||
-                          !approverId ||
-                          !templateId ||
-                          editing !== null
-                        }
-                        onClick={() =>
-                          void mutate({
-                            action: "submit",
-                            request_id: crypto.randomUUID(),
-                            offer_id: selected.id,
-                            expected_revision: selected.revision,
-                            approver_id: approverId,
-                            template_id: templateId,
-                          })
-                        }
-                      >
-                        {tr(
-                          "Gửi đề xuất cho người duyệt",
-                          "Submit proposal for approval",
-                        )}
-                      </button>
-                    </>
-                  )}
-                  {manager &&
-                    ["DRAFT", "PENDING", "APPROVED"].includes(
-                      selected.status,
-                    ) && (
-                      <section>
-                        <label>
-                          {tr(
-                            "Lý do rút đề xuất để sửa",
-                            "Reason to withdraw and revise",
-                          )}
-                          <textarea
-                            disabled={frozen}
-                            maxLength={4000}
-                            value={withdrawNote}
-                            onChange={(e) => setWithdrawNote(e.target.value)}
-                          />
-                        </label>
-                        <button
-                          disabled={frozen || !withdrawNote.trim()}
-                          onClick={() =>
-                            void mutate({
-                              action: "withdraw",
-                              request_id: crypto.randomUUID(),
-                              offer_id: selected.id,
-                              note: withdrawNote,
-                            })
-                          }
-                        >
-                          {tr(
-                            "Rút đề xuất để lập bản mới",
-                            "Withdraw to create a revised proposal",
-                          )}
-                        </button>
-                      </section>
-                    )}
-                  {selected.can_approve && (
-                    <>
-                      <label>
-                        {tr(
-                          "Nhận xét; bắt buộc khi từ chối",
-                          "Comment; required for rejection",
-                        )}
-                        <textarea
-                          maxLength={4000}
-                          disabled={frozen}
-                          value={decisionNote}
-                          onChange={(e) => setDecisionNote(e.target.value)}
-                        />
-                      </label>
-                      <p className={styles.small}>
-                        {tr(
-                          "Duyệt sẽ tự xếp hàng gửi Offer Letter cho ứng viên.",
-                          "Approval automatically queues the Offer Letter to the candidate.",
-                        )}
-                      </p>
-                      <div className={styles.bar}>
-                        <button
-                          className={styles.primary}
-                          disabled={frozen}
-                          onClick={() =>
-                            void mutate({
-                              action: "decide",
-                              request_id: crypto.randomUUID(),
-                              offer_id: selected.id,
-                              approve: true,
-                              note: decisionNote,
-                            })
-                          }
-                        >
-                          {tr("Phê duyệt", "Approve")}
-                        </button>
-                        <button
-                          disabled={frozen || !decisionNote.trim()}
-                          onClick={() =>
-                            void mutate({
-                              action: "decide",
-                              request_id: crypto.randomUUID(),
-                              offer_id: selected.id,
-                              approve: false,
-                              note: decisionNote,
-                            })
-                          }
-                        >
-                          {tr("Từ chối", "Reject")}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                  {selected.decision_note && (
+                )}
+                <div className={styles.bar}>
+                  <button
+                    disabled={frozen || offset === 0}
+                    onClick={() => {
+                      const n = Math.max(0, offset - 25);
+                      setOffset(n);
+                      void refreshRows(n).catch((e) => setError(String(e)));
+                    }}
+                  >
+                    {tr("Trước", "Previous")}
+                  </button>
+                  <span>{offset / 25 + 1}</span>
+                  <button
+                    disabled={frozen || rows.length < 25}
+                    onClick={() => {
+                      const n = offset + 25;
+                      setOffset(n);
+                      void refreshRows(n).catch((e) => setError(String(e)));
+                    }}
+                  >
+                    {tr("Tiếp", "Next")}
+                  </button>
+                </div>
+                {composer}
+              </section>
+              <aside className={`${styles.panel} ${styles.detailPanel}`}>
+                <h2>
+                  {(!embedded &&
+                    (selected?.snapshot?.candidate_name ||
+                      selected?.candidate_name)) ||
+                    tr("Chi tiết đề xuất", "Proposal details")}
+                </h2>
+                {!selected ? (
+                  <div className={styles.detailEmpty}>
+                    <ShieldCheck size={34} />
+                    <h3>{tr("Chọn một đề xuất", "Select a proposal")}</h3>
                     <p>
-                      {tr("Nhận xét duyệt", "Decision note")}:{" "}
-                      {selected.decision_note}
+                      {tr(
+                        "Chọn tên ứng viên trong danh sách bên trái để xem chi tiết.",
+                        "Select a candidate in the list to view its details.",
+                      )}
                     </p>
-                  )}
-                  <h3>{tr("Email và tài liệu", "Email and documents")}</h3>
-                  {selected.deliveries.map((d) => (
-                    <div className={styles.notice} key={d.id}>
-                      <strong>
-                        {d.kind === "APPROVAL_REQUEST"
-                          ? tr("Đề xuất nội bộ", "Internal proposal")
-                          : tr(
-                              "Offer Letter cho ứng viên",
-                              "Candidate Offer Letter",
-                            )}
-                      </strong>
-                      <p>{d.state}</p>
-                      {d.state === "UNCERTAIN" && (
-                        <p>
-                          {tr(
-                            "Chưa rõ kết quả gửi. Cần đối soát hộp thư trước khi gửi lại.",
-                            "Send outcome uncertain. Reconcile mailbox evidence before any resend.",
-                          )}
-                        </p>
-                      )}
-                      {manager && d.state === "FAILED" && (
-                        <button
+                  </div>
+                ) : (
+                  <>
+                    {embedded ? (
+                      <>
+                        <div className={styles.sectionTitle}>
+                          <div>
+                            <h3>
+                              {selected.snapshot?.candidate_name ||
+                                selected.candidate_name}
+                            </h3>
+                            <p className={styles.small}>
+                              {selected.snapshot?.job_title ||
+                                selected.job_title}{" "}
+                              · v{selected.version}
+                            </p>
+                          </div>
+                          <span
+                            className={styles.badge}
+                            data-status={selected.status}
+                          >
+                            {status(selected.status)}
+                          </span>
+                        </div>
+                        <ProposalProgress offer={selected} includeResponse />
+                        <dl className={styles.factRows}>
+                          {[
+                            [tr("Mức lương", "Salary"), formatSalary(selected)],
+                            ["Level", selectedFields?.level],
+                            [
+                              tr("Ngày dự kiến onboard", "Expected onboarding"),
+                              selectedFields?.start_date,
+                            ],
+                            [tr("Người duyệt", "Approver"), approverName],
+                          ].map(([label, value]) => (
+                            <div key={label}>
+                              <dt>{label}</dt>
+                              <dd>{value || "—"}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <OfferAssessment
+                          sources={assessment}
+                          onReview={() => openReview(selected)}
                           disabled={frozen}
-                          onClick={() =>
-                            void mutate({
-                              action: "retry_delivery",
-                              delivery_id: d.id,
-                            })
-                          }
+                        />
+                        <dl className={styles.factRows}>
+                          <div>
+                            <dt>Offer Letter</dt>
+                            <dd>
+                              {letterSent
+                                ? tr("Đã gửi", "Sent")
+                                : tr("Chưa gửi", "Not sent")}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>
+                              {tr("Phản hồi ứng viên", "Candidate response")}
+                            </dt>
+                            <dd>
+                              {!letterSent
+                                ? tr("Chưa gửi", "Not sent")
+                                : ["ACCEPTED", "DECLINED", "EXPIRED"].includes(
+                                      selected.status,
+                                    )
+                                  ? status(selected.status)
+                                  : tr("Chờ phản hồi", "Awaiting response")}
+                            </dd>
+                          </div>
+                        </dl>
+                        {stageNote}
+                        {manager && selected.can_edit && (
+                          <button
+                            className={styles.primary}
+                            disabled={frozen}
+                            onClick={() => openReview(selected)}
+                          >
+                            {tr("Rà soát đề xuất", "Review proposal")}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <p
+                          className={styles.badge}
+                          data-status={selected.status}
                         >
-                          {tr("Thử lại tác vụ chưa gửi", "Retry unsent task")}
-                        </button>
-                      )}
-                      {d.drive_pdf_id &&
-                        /^[A-Za-z0-9_-]+$/.test(d.drive_pdf_id) && (
-                          <a
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            href={`https://drive.google.com/file/d/${d.drive_pdf_id}/view`}
+                          {status(selected.status)} · v{selected.version}
+                        </p>
+                        <div className={styles.packageSummary}>
+                          <small>
+                            {tr("GÓI LƯƠNG ĐỀ XUẤT", "PROPOSED COMPENSATION")}
+                          </small>
+                          <strong>{formatSalary(selected)}</strong>
+                          <span>
+                            {selected.snapshot?.job_title || selected.job_title}{" "}
+                            · {selected.fields.level}
+                          </span>
+                        </div>
+                        <div className={styles.approver}>
+                          <ShieldCheck size={17} />
+                          <div>
+                            <small>
+                              {tr("Người duyệt DH / CEO", "DH / CEO approver")}
+                            </small>
+                            <strong>
+                              {setup.approvers.find(
+                                (a) => a.id === selected.approver_id,
+                              )?.display_name ||
+                                (selected.can_approve
+                                  ? tr(
+                                      "Bạn được chỉ định duyệt",
+                                      "Assigned to you",
+                                    )
+                                  : selected.approver_id
+                                    ? tr(
+                                        "Người duyệt đã được chỉ định",
+                                        "Assigned approver",
+                                      )
+                                    : tr(
+                                        "Chưa chọn người duyệt",
+                                        "Not yet assigned",
+                                      ))}
+                            </strong>
+                          </div>
+                        </div>
+                        <dl className={styles.facts}>
+                          {[
+                            [
+                              tr("Bộ phận", "Department"),
+                              (selected.snapshot || selected.fields).department,
+                            ],
+                            [
+                              "Function",
+                              (selected.snapshot || selected.fields).function,
+                            ],
+                            [
+                              "Level",
+                              (selected.snapshot || selected.fields).level,
+                            ],
+                            [
+                              tr("Ngày dự kiến onboard", "Expected onboarding"),
+                              (selected.snapshot || selected.fields).start_date,
+                            ],
+                            [
+                              tr("Phúc lợi", "Benefits"),
+                              (selected.snapshot || selected.fields).benefits ||
+                                "—",
+                            ],
+                          ].map(([label, value]) => (
+                            <div key={label}>
+                              <dt>{label}</dt>
+                              <dd>{value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        {selected.fields.notes && (
+                          <p>{selected.fields.notes}</p>
+                        )}
+                        {selected.can_edit && manager && (
+                          <>
+                            <button
+                              disabled={frozen}
+                              onClick={() => edit(selected)}
+                            >
+                              {tr("Chỉnh bản nháp", "Edit draft")}
+                            </button>
+                            <div className={styles.bar}>
+                              <label>
+                                {tr(
+                                  "Người duyệt DH / CEO",
+                                  "DH / CEO approver",
+                                )}
+                                <select
+                                  disabled={frozen}
+                                  value={approverId}
+                                  onChange={(e) =>
+                                    setApproverId(e.target.value)
+                                  }
+                                >
+                                  <option value="">
+                                    {tr("Chọn người duyệt", "Select approver")}
+                                  </option>
+                                  {setup.approvers
+                                    .filter((a) => a.id !== identity.id)
+                                    .map((a) => (
+                                      <option key={a.id} value={a.id}>
+                                        {a.display_name ||
+                                          tr(
+                                            "Người duyệt chưa có tên",
+                                            "Unnamed approver",
+                                          )}
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                              <label>
+                                {tr(
+                                  "Mẫu Offer Letter",
+                                  "Offer Letter template",
+                                )}
+                                <select
+                                  disabled={frozen}
+                                  value={templateId}
+                                  onChange={(e) =>
+                                    setTemplateId(e.target.value)
+                                  }
+                                >
+                                  <option value="">
+                                    {tr("Chọn mẫu", "Select template")}
+                                  </option>
+                                  {setup.templates.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                      {t.name} · v{t.version}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </div>
+                            <button
+                              className={styles.primary}
+                              disabled={
+                                frozen ||
+                                !approverId ||
+                                !templateId ||
+                                editing !== null
+                              }
+                              onClick={() =>
+                                void mutate({
+                                  action: "submit",
+                                  request_id: crypto.randomUUID(),
+                                  offer_id: selected.id,
+                                  expected_revision: selected.revision,
+                                  approver_id: approverId,
+                                  template_id: templateId,
+                                })
+                              }
+                            >
+                              {tr(
+                                "Gửi đề xuất cho người duyệt",
+                                "Submit proposal for approval",
+                              )}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
+                    {manager &&
+                      ["DRAFT", "PENDING", "APPROVED"].includes(
+                        selected.status,
+                      ) && (
+                        <section>
+                          <label>
+                            {tr(
+                              "Lý do rút đề xuất để sửa",
+                              "Reason to withdraw and revise",
+                            )}
+                            <textarea
+                              disabled={frozen}
+                              maxLength={4000}
+                              value={withdrawNote}
+                              onChange={(e) => setWithdrawNote(e.target.value)}
+                            />
+                          </label>
+                          <button
+                            disabled={frozen || !withdrawNote.trim()}
+                            onClick={() =>
+                              void mutate({
+                                action: "withdraw",
+                                request_id: crypto.randomUUID(),
+                                offer_id: selected.id,
+                                note: withdrawNote,
+                              })
+                            }
                           >
                             {tr(
-                              "Mở Offer Letter trên Drive",
-                              "Open Offer Letter in Drive",
+                              "Rút đề xuất để lập bản mới",
+                              "Withdraw to create a revised proposal",
                             )}
-                          </a>
+                          </button>
+                        </section>
+                      )}
+                    {selected.can_approve && (
+                      <>
+                        <label>
+                          {tr(
+                            "Nhận xét; bắt buộc khi từ chối",
+                            "Comment; required for rejection",
+                          )}
+                          <textarea
+                            maxLength={4000}
+                            disabled={frozen}
+                            value={decisionNote}
+                            onChange={(e) => setDecisionNote(e.target.value)}
+                          />
+                        </label>
+                        <p className={styles.small}>
+                          {tr(
+                            "Duyệt sẽ tự xếp hàng gửi Offer Letter cho ứng viên.",
+                            "Approval automatically queues the Offer Letter to the candidate.",
+                          )}
+                        </p>
+                        <div className={styles.bar}>
+                          <button
+                            className={styles.primary}
+                            disabled={frozen}
+                            onClick={() =>
+                              void mutate({
+                                action: "decide",
+                                request_id: crypto.randomUUID(),
+                                offer_id: selected.id,
+                                approve: true,
+                                note: decisionNote,
+                              })
+                            }
+                          >
+                            {tr("Phê duyệt", "Approve")}
+                          </button>
+                          <button
+                            disabled={frozen || !decisionNote.trim()}
+                            onClick={() =>
+                              void mutate({
+                                action: "decide",
+                                request_id: crypto.randomUUID(),
+                                offer_id: selected.id,
+                                approve: false,
+                                note: decisionNote,
+                              })
+                            }
+                          >
+                            {tr("Từ chối", "Reject")}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {selected.decision_note && (
+                      <p>
+                        {tr("Nhận xét duyệt", "Decision note")}:{" "}
+                        {selected.decision_note}
+                      </p>
+                    )}
+                    <h3>{tr("Email và tài liệu", "Email and documents")}</h3>
+                    {selected.deliveries.map((d) => (
+                      <div className={styles.notice} key={d.id}>
+                        <strong>
+                          {d.kind === "APPROVAL_REQUEST"
+                            ? tr("Đề xuất nội bộ", "Internal proposal")
+                            : tr(
+                                "Offer Letter cho ứng viên",
+                                "Candidate Offer Letter",
+                              )}
+                        </strong>
+                        <p>{d.state}</p>
+                        {d.state === "UNCERTAIN" && (
+                          <p>
+                            {tr(
+                              "Chưa rõ kết quả gửi. Cần đối soát hộp thư trước khi gửi lại.",
+                              "Send outcome uncertain. Reconcile mailbox evidence before any resend.",
+                            )}
+                          </p>
                         )}
-                    </div>
-                  ))}
-                  <h3>
-                    {tr("Lịch sử", "History")}{" "}
-                    <span className={styles.small}>GMT+7</span>
-                  </h3>
-                  <ol className={styles.events}>
-                    {selected.events.map((e, i) => (
-                      <li key={`${e.at}-${i}`}>
-                        {e.type} · {e.actor_name || "—"} ·{" "}
-                        {new Date(e.at).toLocaleString(en ? "en-GB" : "vi-VN", {
-                          timeZone: "Asia/Ho_Chi_Minh",
-                        })}
-                      </li>
+                        {manager && d.state === "FAILED" && (
+                          <button
+                            disabled={frozen}
+                            onClick={() =>
+                              void mutate({
+                                action: "retry_delivery",
+                                delivery_id: d.id,
+                              })
+                            }
+                          >
+                            {tr("Thử lại tác vụ chưa gửi", "Retry unsent task")}
+                          </button>
+                        )}
+                        {d.drive_pdf_id &&
+                          /^[A-Za-z0-9_-]+$/.test(d.drive_pdf_id) && (
+                            <a
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              href={`https://drive.google.com/file/d/${d.drive_pdf_id}/view`}
+                            >
+                              {tr(
+                                "Mở Offer Letter trên Drive",
+                                "Open Offer Letter in Drive",
+                              )}
+                            </a>
+                          )}
+                      </div>
                     ))}
-                  </ol>
-                </>
-              )}
-            </aside>
-          </div>
-          {admin && (
+                    <h3>
+                      {tr("Lịch sử", "History")}{" "}
+                      <span className={styles.small}>GMT+7</span>
+                    </h3>
+                    <ol className={styles.events}>
+                      {selected.events.map((e, i) => (
+                        <li key={`${e.at}-${i}`}>
+                          {e.type} · {e.actor_name || "—"} ·{" "}
+                          {new Date(e.at).toLocaleString(
+                            en ? "en-GB" : "vi-VN",
+                            {
+                              timeZone: "Asia/Ho_Chi_Minh",
+                            },
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                )}
+              </aside>
+            </div>
+          )}
+          {admin && !reviewing && (
             <details className={`${styles.panel} ${styles.admin}`}>
               <summary>
                 <SlidersHorizontal size={18} />
