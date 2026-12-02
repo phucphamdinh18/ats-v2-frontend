@@ -18,7 +18,7 @@ import {
   type ApplicationStage,
 } from "@/lib/applications";
 import { ApiError } from "@/lib/supabase";
-import { listOfferBoard, type OfferBoardItem } from "@/lib/offers";
+import { listOfferBoard, moveApplicationToOffer, type OfferBoardItem } from "@/lib/offers";
 import ManualCandidateForm from "./manual-candidate-form";
 import { CandidateFeedbackRound, useCandidateInterviewRounds } from "./candidate-interview-progress";
 import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
@@ -33,14 +33,14 @@ import detailsStyles from "./application-details.module.css";
 
 const PAGE_SIZE = 25;
 const PIPELINE_STAGES = ["NEW", "SCREEN", "INTERVIEW", "HIRED", "REJECTED"] as const;
-const NEXT_STAGE: Record<string, "SCREEN" | "INTERVIEW" | undefined> = { NEW: "SCREEN", SCREEN: "INTERVIEW" };
+const NEXT_STAGE: Record<string, "SCREEN" | "INTERVIEW" | "OFFER" | undefined> = { NEW: "SCREEN", SCREEN: "INTERVIEW", INTERVIEW: "OFFER" };
 const PREVIOUS_STAGE: Record<string, "NEW" | "SCREEN" | undefined> = { SCREEN: "NEW", INTERVIEW: "SCREEN" };
 const candidateTabs = ["overview", "profile", "feedback", "notes"] as const;
 const stageBadges: Record<string, string> = {
   NEW: styles.badgeNew, SCREEN: styles.badgeScreen, INTERVIEW: styles.badgeInterview,
   OFFER: styles.badgeOffer, HIRED: styles.badgeHired, REJECTED: styles.badgeRejected,
 };
-type TransitionStage = "NEW" | "SCREEN" | "INTERVIEW";
+type TransitionStage = "NEW" | "SCREEN" | "INTERVIEW" | "OFFER";
 type State = "loading" | "ready" | "empty" | "forbidden" | "error";
 type CandidateTab = (typeof candidateTabs)[number];
 type PipelineFilter = ApplicationStage | "OFFER";
@@ -235,10 +235,12 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       if (result.application.application_id !== application.application_id) {
         throw new Error(en ? "Could not load the selected application." : "Chưa tải được hồ sơ đã chọn.");
       }
-      setDetail(result);
-      // Detail is the authoritative post-action state; the screen RPC returns only ID + changed.
-      setSelected(result.application);
-      onSelectionChange?.(result.application);
+      const updated = application.stage === "OFFER" && result.application.stage === "INTERVIEW" && result.application.status === "ACTIVE"
+        ? { ...result.application, stage: "OFFER" }
+        : result.application;
+      setDetail({ ...result, application: updated });
+      setSelected(updated);
+      onSelectionChange?.(updated);
     } catch (cause) {
       if (ticket !== detailTicket.current) return;
       const apiError = cause instanceof ApiError ? cause : undefined;
@@ -292,14 +294,20 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     try {
       if (isBackward) await moveApplicationBack(application.application_id, targetStage as "NEW" | "SCREEN", requestId);
       else if (targetStage === "SCREEN") await screenApplication(application.application_id, requestId);
+      else if (targetStage === "OFFER") await moveApplicationToOffer(application.application_id, requestId);
       else await interviewApplication(application.application_id, requestId);
       transitionRequestIds.current.delete(requestKey);
       if (selectedId.current === application.application_id) {
         setTransitionRequestId(null);
         setTransitionRequestTarget(null);
-        await openDetail(application, applicationDetails ? candidateTab : undefined);
+        await openDetail(targetStage === "OFFER" ? { ...application, stage: "OFFER" } : application, applicationDetails ? candidateTab : undefined);
       }
-      await load(offset, query);
+      if (targetStage === "OFFER" && !applicationDetails) {
+        if (stageFilter === "OFFER") await load(0, query, "OFFER");
+        else setStageFilter("OFFER");
+      } else {
+        await load(offset, query);
+      }
     } catch (cause) {
       const apiError = cause instanceof ApiError ? cause : undefined;
       if (apiError?.status === 401 || apiError?.status === 403) {
@@ -384,7 +392,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const filteredTotal = stageFilter === "OFFER" ? offerItems.length
     : stageFilter === "NEW" ? job.metrics?.new_count
     : stageFilter === "SCREEN" ? job.metrics?.screening_count
-    : stageFilter === "INTERVIEW" ? job.metrics?.interview_count
+    : stageFilter === "INTERVIEW" ? (job.metrics?.interview_count == null ? undefined : Math.max(0, job.metrics.interview_count - offerItems.length))
     : stageFilter === "HIRED" ? job.metrics?.hired_count
     : stageFilter === "REJECTED" ? job.metrics?.rejected_count
     : job.metrics?.total_candidates;
@@ -431,7 +439,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       <div className={styles.stageSummary} data-offers={canViewOffers} role="group" aria-label={copy.counts}>
         {(["NEW", "SCREEN", "INTERVIEW", "OFFER", "HIRED"] as const).filter((stage) => stage !== "OFFER" || canViewOffers).map((stage) => {
           const loaded = stages.find(([value]) => value === stage)?.[1].length ?? 0;
-          const total = stage === "NEW" ? job.metrics?.new_count : stage === "SCREEN" ? job.metrics?.screening_count : stage === "INTERVIEW" ? job.metrics?.interview_count : stage === "HIRED" ? job.metrics?.hired_count : undefined;
+          const total = stage === "NEW" ? job.metrics?.new_count : stage === "SCREEN" ? job.metrics?.screening_count : stage === "INTERVIEW" ? (job.metrics?.interview_count == null ? undefined : Math.max(0, job.metrics.interview_count - offerItems.length)) : stage === "HIRED" ? job.metrics?.hired_count : undefined;
           const active = stageFilter === stage;
           return <button type="button" aria-pressed={active} aria-label={copy.filterStage(copy.stageLabel(stage))} title={copy.filterStage(copy.stageLabel(stage))} className={`${styles.stageCell} ${stage === "INTERVIEW" && !stageFilter ? styles.stageHighlight : ""} ${active ? styles.stageSelected : ""}`} key={stage} onClick={() => setStageFilter((current) => current === stage ? null : stage)}>
             <span>{copy.stageLabel(stage)}</span>

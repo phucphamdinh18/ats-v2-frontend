@@ -126,8 +126,8 @@ export function offerError(error: unknown, en = false) {
       "This application already has an open proposal.",
     ],
     APPLICATION_NOT_READY: [
-      "Hồ sơ phải đang hoạt động ở vòng Phỏng vấn.",
-      "The application must be active at Interview.",
+      "Hồ sơ phải đang hoạt động và đã được chuyển sang Offer từ Pipeline.",
+      "The application must be active and moved to Offer in Pipeline.",
     ],
     DELIVERY_CONFLICT: [
       "Trạng thái gửi đã thay đổi. Hãy tải lại; không gửi lại thư khi chưa đối soát.",

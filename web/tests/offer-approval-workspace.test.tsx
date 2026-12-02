@@ -129,30 +129,22 @@ vi.mock("@/lib/applications", () => ({
   applicationDetail: async (_jobId: string, applicationId: string) => ({
     application: { application_id: applicationId, stage: "INTERVIEW" },
   }),
-  listApplications: async () => ({
+}));
+vi.mock("@/lib/offers", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  listOfferBoard: async () => ({
     applications: [
       {
-        application_id: offerId,
-        candidate_name: "TEST Candidate",
-        stage: "INTERVIEW",
-        status: "ACTIVE",
+        offer_status: "READY",
+        application: {
+          application_id: offerId,
+          candidate_name: "TEST Candidate",
+          stage: "OFFER",
+          status: "ACTIVE",
+        },
       },
     ],
   }),
-  searchApplications: async (_jobId: string, query: string) => {
-    if (!query.trim())
-      throw Error("Blank candidate queries must use the list API");
-    return {
-      applications: [
-        {
-          application_id: offerId,
-          candidate_name: "TEST Candidate",
-          stage: "INTERVIEW",
-          status: "ACTIVE",
-        },
-      ],
-    };
-  },
 }));
 function renderPage(embedded = false) {
   return render(
@@ -306,7 +298,7 @@ describe("Offer approval workflow", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Tạo đề xuất" }));
     const candidate = await screen.findByRole("combobox", {
-      name: "Ứng viên đang ở vòng Phỏng vấn",
+      name: "Ứng viên đang ở cột Offer",
     });
     await screen.findByRole("option", { name: "TEST Candidate" });
     fireEvent.change(candidate, { target: { value: offerId } });

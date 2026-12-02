@@ -14,12 +14,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "./language";
 import { ApiError, getClient } from "@/lib/supabase";
-import {
-  applicationDetail,
-  listApplications,
-  searchApplications,
-  type Application,
-} from "@/lib/applications";
+import { applicationDetail, type Application } from "@/lib/applications";
 import {
   offerWorkflow,
   offerError,
@@ -30,7 +25,7 @@ import {
   type WorkflowOffer,
   type OfferSetup,
 } from "@/lib/offer-approval";
-import { offerLaneStatuses } from "@/lib/offers";
+import { listOfferBoard, offerLaneStatuses } from "@/lib/offers";
 import type { Job } from "@/lib/policy";
 import {
   OfferAssessment,
@@ -319,7 +314,7 @@ export default function OfferApprovalWorkspace({
     if (!manager || !jobId) return;
     void Promise.all([
       offerWorkflow<OfferSetup>({ action: "setup", job_id: jobId }),
-      listApplications(jobId, 25, 0),
+      listOfferBoard(jobId),
     ])
       .then(([config, result]) => {
         if (ticket !== candidateTicket.current) return;
@@ -330,12 +325,11 @@ export default function OfferApprovalWorkspace({
             : config.approvers.find((a) => a.id !== identity?.id)?.id || "",
         );
         setTemplateId(config.templates[0]?.id || "");
-        setCandidatePageFull(result.applications.length === 25);
-        setCandidates(
-          result.applications.filter(
-            (x) => x.status === "ACTIVE" && x.stage === "INTERVIEW",
-          ),
+        const ready = result.applications.filter(
+          (item) => item.offer_status === "READY",
         );
+        setCandidatePageFull(ready.length > 25);
+        setCandidates(ready.slice(0, 25).map((item) => item.application));
       })
       .catch((e) => {
         if (ticket === candidateTicket.current) {
@@ -448,16 +442,19 @@ export default function OfferApprovalWorkspace({
     const ticket = ++candidateTicket.current;
     try {
       const query = candidateQuery.trim();
-      const result = query
-        ? await searchApplications(jobId, query, 25, page)
-        : await listApplications(jobId, 25, page);
+      const result = await listOfferBoard(jobId);
       if (ticket !== candidateTicket.current) return;
+      const ready = result.applications.filter(
+        (item) =>
+          item.offer_status === "READY" &&
+          item.application.candidate_name
+            .toLocaleLowerCase(locale)
+            .includes(query.toLocaleLowerCase(locale)),
+      );
       setCandidateOffset(page);
-      setCandidatePageFull(result.applications.length === 25);
+      setCandidatePageFull(ready.length > page + 25);
       setCandidates(
-        result.applications.filter(
-          (x) => x.status === "ACTIVE" && x.stage === "INTERVIEW",
-        ),
+        ready.slice(page, page + 25).map((item) => item.application),
       );
       setApplicationId("");
     } catch (e) {
@@ -584,8 +581,8 @@ export default function OfferApprovalWorkspace({
       <p className={styles.stageNote}>
         <CircleAlert size={16} aria-hidden="true" />
         {tr(
-          "Bản nháp đưa ứng viên vào cột Offer. Offer Letter chỉ được gửi sau khi DH/CEO duyệt.",
-          "Saving a draft puts the candidate in Offer. The Offer Letter is sent after DH/CEO approval.",
+          "Ứng viên phải được chuyển sang Offer từ Pipeline trước khi tạo và gửi đề xuất. Offer Letter được gửi sau khi DH/CEO duyệt.",
+          "Move the candidate to Offer in Pipeline before creating and submitting a proposal. The Offer Letter is sent after DH/CEO approval.",
         )}
       </p>
     );
@@ -609,8 +606,8 @@ export default function OfferApprovalWorkspace({
         </div>
         <p className={styles.small}>
           {tr(
-            "Lưu bản nháp để đưa ứng viên vào cột Offer, sau đó rà soát và chọn người duyệt.",
-            "Save a draft to place the candidate in Offer, then review it and select an approver.",
+            "Chuyển ứng viên sang Offer từ Pipeline trước. Sau đó tạo bản nháp, rà soát và chọn người duyệt.",
+            "Move the candidate to Offer in Pipeline first. Then create a draft, review it, and select an approver.",
           )}
         </p>
         {scopedJob ? (
@@ -655,10 +652,7 @@ export default function OfferApprovalWorkspace({
               </button>
             </div>
             <label>
-              {tr(
-                "Ứng viên đang ở vòng Phỏng vấn",
-                "Active Interview application",
-              )}
+              {tr("Ứng viên đang ở cột Offer", "Candidate in Offer")}
               <select
                 disabled={frozen}
                 required

@@ -1,7 +1,9 @@
 import { ApiError, getClient } from "./supabase";
+import { offerWorkflow } from "./offer-approval";
 import type { Application } from "./applications";
 
 export const offerLaneStatuses = [
+  "READY",
   "DRAFT",
   "PENDING",
   "APPROVED",
@@ -35,4 +37,15 @@ export async function listOfferBoard(jobId: string) {
     throw new ApiError("API Offer chưa trả đúng dữ liệu Pipeline.");
   }
   return data as { applications: OfferBoardItem[] };
+}
+
+export function moveApplicationToOffer(
+  applicationId: string,
+  requestId: string,
+) {
+  return offerWorkflow<{ application_id: string; changed: boolean }>({
+    action: "move_to_offer",
+    application_id: applicationId,
+    request_id: requestId,
+  });
 }

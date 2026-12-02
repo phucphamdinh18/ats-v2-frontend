@@ -96,6 +96,29 @@ describe("Bosch list-only hiring pipeline", () => {
     expect((await screen.findByLabelText("Chi tiết ứng viên")).textContent).toContain("Ada");
   });
 
+  it("moves an interview candidate to the Offer lane before a proposal exists", async () => {
+    let moved = false;
+    api.list.mockResolvedValue({ applications: [application("Ada", "INTERVIEW")], limit: 25, offset: 0 });
+    api.detail.mockResolvedValue(detail("Ada", "INTERVIEW"));
+    api.invoke.mockImplementation(async (name, { body }) => {
+      if (name === "offers") return { data: { applications: moved
+        ? [{ offer_status: "READY", application_id: "Ada", application: application("Ada", "OFFER") }]
+        : [] } };
+      if (name === "offer-workflow" && body.action === "move_to_offer") {
+        moved = true;
+        return { data: { result: { application_id: "Ada", changed: true } } };
+      }
+      return { data: { feedback: [] } };
+    });
+    render(<ApplicationPipeline job={job} onSessionLost={vi.fn()} canManageApplications canViewOffers />);
+    await selectCandidate();
+    chooseStage("Chuyển sang Offer");
+    await waitFor(() => expect(api.invoke).toHaveBeenCalledWith("offer-workflow", {
+      body: { action: "move_to_offer", application_id: "Ada", request_id: requestId },
+    }));
+    await waitFor(() => expect(within(screen.getByRole("table")).getByRole("cell", { name: "Offer" })).toBeTruthy());
+  });
+
   it("keeps the stage summary and empty message for a Job without applications", async () => {
     api.list.mockResolvedValue({ applications: [], limit: 25, offset: 0 });
     renderPipeline();
