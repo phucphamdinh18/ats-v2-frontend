@@ -150,3 +150,101 @@
   .dropdown summary svg { display: none; }
   .panel { padding-inline: 8px; }
 }
+
+.addDialog {
+  position: fixed;
+  inset: 0;
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  color: var(--team-ink);
+  border: 1px solid var(--team-line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 18px 48px #13223935;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.addDialog::backdrop { background: #16243e48; }
+.addForm { display: grid; gap: 22px; padding: clamp(16px, 4vw, 26px); }
+.addHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.addHeader p { margin-top: 5px; color: #43556e; }
+.closeDialog {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+}
+.closeDialog:hover:not(:disabled) { background: #edf2f8; }
+.addFields, .addField { display: grid; min-width: 0; gap: 8px; }
+.addFields { gap: 18px; }
+.addField > label, .responsibilities legend { font-weight: 700; }
+.userSearch, .addField select {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  color: inherit;
+  font: inherit;
+  background: white;
+  border: 1px solid #aebfd4;
+  border-radius: 6px;
+}
+.userSearch { display: flex; align-items: center; gap: 8px; }
+.userSearch:focus-within { outline: 2px solid #0756bd; outline-offset: 1px; }
+.userSearch input { flex: 1; min-width: 0; color: inherit; font: inherit; border: 0; outline: none; }
+.accountResults {
+  display: grid;
+  gap: 3px;
+  list-style: none;
+  padding: 2px;
+  margin: 0;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.accountOption, .selectedAccount {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  text-align: left;
+  color: inherit;
+  border: 1px solid var(--team-line);
+  border-radius: 6px;
+  background: #fff;
+}
+.selectedAccount, .accountOption:hover:not(:disabled) { background: #e9f3ff; }
+.accountName { display: grid; overflow-wrap: anywhere; }
+.accountName small { color: #43556e; }
+.accountActive, .accountInactive { border-radius: 12px; background: #dcecff; padding: 2px 7px; color: #104f9e; font-size: 12px; font-weight: 650; }
+.accountInactive { background: #edf1f6; color: #43556e; }
+.responsibilities { display: grid; gap: 8px; padding: 0; margin: 0; min-width: 0; border: 0; }
+.responsibilities legend { padding: 0 0 6px; }
+.responsibilities > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.responsibilities label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  min-height: 44px;
+  border: 1px solid #c4d1e2;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.responsibilities label:has(:checked) { background: #e9f3ff; border-color: #4486cc; }
+.responsibilities input { margin: 0; accent-color: var(--team-blue); }
+.responsibilities p { display: flex; align-items: flex-start; gap: 6px; color: #43556e; font-size: var(--ats-font-meta, 14px); }
+.responsibilities p svg { flex: none; }
+.addFooter { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; padding-top: 15px; border-top: 1px solid var(--team-line); }
+.addFooter button { min-height: 38px; }
+@media (max-width: 430px) {
+  .responsibilities > div { grid-template-columns: minmax(0, 1fr); }
+  .accountActive, .accountInactive { max-width: 75px; }
+  .addDialog { max-height: calc(100dvh - 16px); }
+}

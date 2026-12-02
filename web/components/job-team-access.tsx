@@ -21,6 +21,7 @@ import {
 } from "@/lib/admin-jobs";
 import { offerWorkflow, type OfferSetup } from "@/lib/offer-approval";
 import { useLanguage } from "./language";
+import AddJobTeamMemberDialog, { type NewTeamAssignment } from "./add-job-team-member-dialog";
 import styles from "./job-team-access.module.css";
 import { TeamLayout, TeamPanel, type TeamRole, type Group } from "./job-team-layout";
 const names: Record<Group, string> = {
@@ -66,11 +67,11 @@ export function JobTeamDirectory({ jobId, onAccessLost }: { jobId: string; onAcc
   />;
 }
 
-type Editor = { kind: "add" } | { kind: "approver" } | { kind: "change"; member: JobMember };
+type Editor = { kind: "approver" } | { kind: "change"; member: JobMember };
 
 type Command =
   | { kind: "change"; member: JobMember; role: TeamRole }
-  | { kind: "assign"; email: string; role: string }
+  | { kind: "assign"; email: string; role: Group }
   | { kind: "recruiter"; email: string; assignment: "PRIMARY" | "SUPPORT"; expectedPrimary: string | null; requestId: string }
   | { kind: "remove"; member: JobMember }
   | { kind: "removeApprover"; id: string };
@@ -89,7 +90,7 @@ export default function JobTeamAccess({
     [email, setEmail] = useState(""),
     [role, setRole] = useState<TeamRole>("TA_RECRUITER"),
     [editor, setEditor] = useState<Editor | null>(null),
-    [assignment, setAssignment] = useState<"PRIMARY" | "SUPPORT">("SUPPORT"),
+    [addOpen, setAddOpen] = useState(false),
     [error, setError] = useState(""),
     [approvalError, setApprovalError] = useState(""),
     [message, setMessage] = useState(""),
@@ -155,7 +156,7 @@ export default function JobTeamAccess({
   }, [load]);
   const frozen = busy || !!pending;
   const assignable = ["DRAFT", "OPEN", "ON_HOLD"].includes(job.status);
-  async function write(command: Command) {
+  async function write(command: Command, retrying = false) {
     if (lock.current) return;
     lock.current = true;
     const ticket = epoch.current;
@@ -182,8 +183,12 @@ export default function JobTeamAccess({
           email: command.email,
           enabled: true,
         });
-      else if (command.kind === "assign")
-        await assignJobMember(job.id, command.email, command.role);
+      else if (command.kind === "assign") {
+        const { member } = await assignJobMember(job.id, command.email, command.role);
+        if (addOpen && !retrying && member.added === false) {
+          throw new ApiError(tr("Tài khoản này đã có trong đội ngũ của Job. Dùng Đổi vai trò để cập nhật.", "This user is already on the job team. Use Change role to update the assignment."), 409);
+        }
+      }
       else
         await removeJobMember(
           job.id,
@@ -202,6 +207,7 @@ export default function JobTeamAccess({
         ),
       );
       await load();
+      if (ticket === epoch.current) setAddOpen(false);
     } catch (e) {
       if (ticket !== epoch.current) return;
       if (e instanceof ApiError && e.status && e.status < 500) setPending(null);
@@ -245,7 +251,6 @@ export default function JobTeamAccess({
     setMessage("");
     setConfirm(null);
     setEmail("");
-    setAssignment("SUPPORT");
     setRole(next.kind === "change" && next.member.role === "TA_RECRUITER" ? "INTERVIEWER" : "TA_RECRUITER");
     setEditor(next);
   }
@@ -256,9 +261,26 @@ export default function JobTeamAccess({
     if (editor.kind === "change") void write({ kind: "change", member: editor.member, role });
     else if (editor.kind === "approver" && job.status !== "DRAFT") {
       void write({ kind: "assign", email: normalizedEmail, role: "OFFER_APPROVER" });
-    } else if (editor.kind === "add") {
-      if (role === "TA_RECRUITER") changeRecruiter(normalizedEmail, assignment);
-      else void write({ kind: "assign", email: normalizedEmail, role });
+    }
+  }
+
+  function openAddMember() {
+    setEditor(null);
+    setConfirm(null);
+    setError("");
+    setMessage("");
+    setAddOpen(true);
+  }
+
+  function assignNewMember({ email: selectedEmail, role: selectedRole, responsibility }: NewTeamAssignment) {
+    if (frozen || loading || !members || !assignable) return;
+    if (selectedRole === "OFFER_APPROVER" && (job.status === "DRAFT" || approvalError)) return;
+    if (selectedRole === "TA_RECRUITER") {
+      if (responsibility === "PRIMARY" && primary) return;
+      void write({ kind: "recruiter", email: selectedEmail, assignment: responsibility,
+        expectedPrimary: responsibility === "PRIMARY" ? null : primary?.user_id ?? null, requestId: crypto.randomUUID() });
+    } else {
+      void write({ kind: "assign", email: selectedEmail, role: selectedRole });
     }
   }
 
@@ -303,17 +325,22 @@ export default function JobTeamAccess({
       <RefreshCw size={15} aria-hidden="true"/>{tr("Tải lại", "Refresh")}
     </button>}
     notice={<>
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && !addOpen && <p className={styles.error} role="alert">{error}</p>}
       {message && <p className={styles.success} role="status">{message}</p>}
-      {pending && !busy && <div className={styles.notice}>
+      {pending && !busy && !addOpen && <div className={styles.notice}>
         {tr("Chưa xác định kết quả. Chỉ thử lại đúng thao tác này.", "Outcome unknown. Retry the same assignment only.")}{" "}
-        <button className={styles.button} type="button" onClick={() => void write(pending)}>{tr("Thử lại thao tác", "Retry assignment")}</button>
+        <button className={styles.button} type="button" onClick={() => void write(pending, true)}>{tr("Thử lại thao tác", "Retry assignment")}</button>
       </div>}
     </>}
     editor={<>
+      {addOpen && <AddJobTeamMemberDialog tr={tr} members={members} approverIds={new Set(approvers.map(a => a.id))}
+        canAssignOffer={canAddApprover && !approvalError} busy={busy} error={error}
+        retry={pending ? () => void write(pending, true) : undefined}
+        onClose={() => { if (!lock.current) setAddOpen(false); }}
+        onAssign={assignNewMember} onAccessLost={onAccessLost}/>}
       {editor && <form className={styles.editor} onSubmit={assign}>
         <h3>{editor.kind === "change" ? tr("Đổi vai trò", "Change role")
-          : editor.kind === "approver" ? tr("Gán người duyệt Offer", "Assign offer approver") : tr("Thêm thành viên", "Add team member")}</h3>
+          : tr("Gán người duyệt Offer", "Assign offer approver")}</h3>
         <fieldset disabled={frozen || loading || !assignable}>
           {editor.kind === "change" ? <p>{editor.member.display_name || editor.member.email}</p>
             : <label>{tr("Email người dùng", "User email")}
@@ -325,12 +352,6 @@ export default function JobTeamAccess({
               {(["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER"] as const)
                 .filter(value => editor.kind !== "change" || value !== editor.member.role)
                 .map(value => <option key={value} value={value}>{names[value]}</option>)}
-            </select>
-          </label>}
-          {role === "TA_RECRUITER" && editor.kind === "add" && <label>{tr("Trách nhiệm tuyển dụng", "Recruiting responsibility")}
-            <select value={assignment} onChange={e => setAssignment(e.target.value as "PRIMARY" | "SUPPORT")}>
-              <option value="SUPPORT">{tr("TA hỗ trợ", "Support TA")}</option>
-              <option value="PRIMARY">{tr("TA chính", "Primary TA")}</option>
             </select>
           </label>}
           {editor.kind === "change" && role === "TA_RECRUITER" &&
@@ -352,7 +373,7 @@ export default function JobTeamAccess({
       </div>}
     </>}
     renderTeam={group => <TeamPanel tr={tr} group={group} members={team?.filter(member => member.role === group)} actions={memberActions}
-      headerAction={<button type="button" className={styles.primary} disabled={frozen || loading || !team || !assignable} onClick={() => openEditor({ kind: "add" })}>
+      headerAction={<button type="button" className={styles.primary} disabled={frozen || loading || !team || !assignable} onClick={openAddMember}>
         <UserPlus size={16} aria-hidden="true"/>{tr("Thêm thành viên", "Add team member")}
       </button>}
       empty={loading ? <span role="status">{tr("Đang tải đội ngũ…", "Loading team…")}</span>

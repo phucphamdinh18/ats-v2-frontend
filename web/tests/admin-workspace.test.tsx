@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -14,6 +15,7 @@ const api = vi.hoisted(() => ({
   save: vi.fn(),
   get: vi.fn(),
   list: vi.fn(),
+  users: vi.fn(),
   assign: vi.fn(),
   recruiter: vi.fn(),
   remove: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock("../lib/admin-jobs", () => ({
   saveJobOpening: api.save,
   getJobOpening: api.get,
   listJobMembers: api.list,
+  listAdminUserAccess: api.users,
   assignJobMember: api.assign,
   assignJobRecruiter: api.recruiter,
   removeJobMember: api.remove,
@@ -37,6 +40,24 @@ const job = {
   status: "DRAFT",
 };
 const noop = () => {};
+const recruiter = { user_id: "user-ta", display_name: "Nguyễn Minh Anh", email: "recruiter@example.invalid", is_active: true };
+const inactive = { user_id: "user-inactive", display_name: "Inactive user", email: "inactive@example.invalid", is_active: false };
+if (!HTMLDialogElement.prototype.showModal) {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
+}
+async function openAddMember() {
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Thêm thành viên" }).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Thêm thành viên" }));
+  return within(await screen.findByRole("dialog", { name: "Thêm thành viên" }));
+}
+async function selectRecruiter(modal: Awaited<ReturnType<typeof openAddMember>>) {
+  fireEvent.change(modal.getByRole("searchbox", { name: "Tìm người dùng ATS" }), { target: { value: "nguyen minh" } });
+  fireEvent.click(await modal.findByRole("button", { name: /Nguyễn Minh Anh/ }));
+}
+
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
   api.save.mockResolvedValue({
@@ -52,6 +73,7 @@ beforeEach(() => {
     job: { ...job, updated_at: "2026-11-17T00:00:00.123456Z" },
   });
   api.list.mockResolvedValue({ members: [] });
+  api.users.mockResolvedValue({ users: [recruiter, inactive] });
   api.recruiter.mockResolvedValue({member:{}});
   api.assign.mockResolvedValue({ member: { added: true } });
   api.remove.mockResolvedValue({ removed: true });
@@ -130,12 +152,8 @@ it("does not offer mutation retry when refresh fails after a successful save", a
 });
 it("assigns only on the current Job and retries the identical member after an unknown outcome", async () => {
   render(<JobTeamAccess job={job} onAccessLost={noop} />);
-  await screen.findByText("Chưa có thành viên trong nhóm này.");
-  fireEvent.click(screen.getByRole("button", { name: "Thêm thành viên" }));
-  await screen.findByLabelText("Email người dùng");
-  fireEvent.change(screen.getByLabelText("Email người dùng"), {
-    target: { value: "recruiter@example.invalid" },
-  });
+  const modal = await openAddMember();
+  await selectRecruiter(modal);
   api.recruiter.mockRejectedValueOnce(new ApiError("lost", 503));
   fireEvent.submit(
     screen.getByRole("button", { name: "Gán quyền" }).closest("form")!,
@@ -148,6 +166,8 @@ it("assigns only on the current Job and retries the identical member after an un
   expect(api.recruiter.mock.calls[1][0]).toEqual(api.recruiter.mock.calls[0][0]);
   expect(api.recruiter.mock.calls[0][0].requestId).toMatch(/^[0-9a-f-]{36}$/);
   expect(api.assign).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("Đã cập nhật phân công trên Job này.")).toBeTruthy();
 });
 it("requires explicit confirmation before revoking and clears roster on forbidden responses", async () => {
   api.list.mockResolvedValue({
@@ -221,4 +241,68 @@ it("changes the selected team role without touching the Offer approver list", as
   expect(api.assign).not.toHaveBeenCalled();
   expect(api.remove).not.toHaveBeenCalled();
   expect(api.workflow).not.toHaveBeenCalled();
+});
+
+
+it("searches ATS accounts and keeps duplicate role, inactive and existing Primary TA assignments unavailable", async () => {
+  const assigned = { user_id: "user-assigned", email: "assigned@example.invalid", display_name: "Assigned reviewer", is_active: true };
+  api.users.mockResolvedValue({ users: [recruiter, inactive, assigned] });
+  const existing = { ...assigned, assigned_at: "2026-11-17", role: "INTERVIEWER" };
+  api.list.mockResolvedValue({
+    members: [existing, { user_id: "current-primary", email: "ta@example.invalid", role: "TA_RECRUITER", ta_assignment: "PRIMARY" }],
+  });
+  render(<JobTeamAccess job={job} onAccessLost={noop}/>);
+  expect(screen.queryByRole("searchbox", { name: "Tìm người dùng ATS" })).toBeNull();
+  const modal = await openAddMember();
+  const search = modal.getByRole("searchbox", { name: "Tìm người dùng ATS" });
+  fireEvent.change(search, { target: { value: "not-found@example.invalid" } });
+  expect(await modal.findByText("Email này chưa có tài khoản ATS.")).toBeTruthy();
+  fireEvent.change(search, { target: { value: inactive.email } });
+  const inactiveOption = await modal.findByRole<HTMLButtonElement>("button", { name: /Inactive user.*Vô hiệu hóa/ });
+  expect(inactiveOption.disabled).toBe(true);
+  await selectRecruiter(modal);
+  fireEvent.click(modal.getByRole("radio", { name: "TA chính" }));
+  expect(modal.getByRole("alert").textContent).toContain("Job đã có TA chính");
+  expect(modal.getByRole<HTMLButtonElement>("button", { name: "Gán quyền" }).disabled).toBe(true);
+  fireEvent.change(modal.getByRole("combobox", { name: "Vai trò trên Job" }), { target: { value: "INTERVIEWER" } });
+  expect(modal.queryByRole("radio", { name: "TA chính" })).toBeNull();
+  fireEvent.change(search, { target: { value: assigned.email } });
+  fireEvent.click(await modal.findByRole("button", { name: /Assigned reviewer/ }));
+  expect(modal.getByRole("alert").textContent).toContain("đã có trong đội ngũ");
+  expect(modal.getByRole<HTMLButtonElement>("button", { name: "Gán quyền" }).disabled).toBe(true);
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(api.recruiter).not.toHaveBeenCalled();
+  expect(api.assign).not.toHaveBeenCalled();
+});
+
+it("keeps the modal open while saving and reloads team members on success", async () => {
+  let finish!: (value: { member: { added: boolean } }) => void;
+  api.assign.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(<JobTeamAccess job={job} onAccessLost={noop}/>);
+  const modal = await openAddMember();
+  await selectRecruiter(modal);
+  fireEvent.change(modal.getByRole("combobox", { name: "Vai trò trên Job" }), { target: { value: "INTERVIEWER" } });
+  fireEvent.click(modal.getByRole("button", { name: "Gán quyền" }));
+  expect(api.assign).toHaveBeenCalledWith(job.id, recruiter.email, "INTERVIEWER");
+  expect(modal.getByRole<HTMLButtonElement>("button", { name: "Hủy" }).disabled).toBe(true);
+  expect(modal.getByRole<HTMLButtonElement>("button", { name: "Đóng" }).disabled).toBe(true);
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  api.list.mockResolvedValue({ members: [{ ...recruiter, role: "INTERVIEWER", assigned_at: "2026-11-17" }] });
+  await act(async () => { finish({ member: { added: true } }); });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(await screen.findByText(recruiter.display_name)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Người phỏng vấn\s*1$/ })).toBeTruthy();
+});
+
+it("assigns an Offer Approver from the modal through the existing separate grant action", async () => {
+  render(<JobTeamAccess job={{ ...job, status: "OPEN" }} onAccessLost={noop}/>);
+  const modal = await openAddMember();
+  await selectRecruiter(modal);
+  fireEvent.change(modal.getByRole("combobox", { name: "Vai trò trên Job" }), { target: { value: "OFFER_APPROVER" } });
+  fireEvent.click(modal.getByRole("button", { name: "Gán quyền" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(api.workflow).toHaveBeenCalledWith({ action: "grant_approver_email", job_id: job.id, email: recruiter.email, enabled: true });
+  expect(api.assign).not.toHaveBeenCalled();
 });
