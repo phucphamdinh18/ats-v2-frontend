@@ -124,7 +124,7 @@ it("passes stage permission only when the TA membership matches the selected Job
   await screen.findByRole("button", { name: "Mở pipeline Synthetic Engineer" });
   fireEvent.click(screen.getByRole("button", { name: "Mở pipeline Synthetic Engineer" }));
   expect(await screen.findByRole("status")).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toContain("Chế độ chỉ xem");
+  expect(screen.getByRole("status").textContent).toContain("có thể chuyển ứng viên giữa các vòng");
 });
 it("inactive profile cannot show role-restricted data even with a retained TA role", async () => {
   scope(false, ["TA_RECRUITER"]);

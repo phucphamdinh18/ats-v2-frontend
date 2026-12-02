@@ -111,15 +111,19 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(screen.queryByText("Chưa có ứng viên")).toBeNull();
   });
 
-  it("lets read-only Job users open Profile and CV without exposing stage, Offer, or shared note actions", async () => {
+  it("lets assigned reviewers open Profile, CV and shared notes while restricting stage and Offer actions", async () => {
+    const teamNote = { id: "team-note", body: "TA has reviewed the CV", visibility: "SHARED", author_name: "TA",
+      created_at: "2026-11-24T10:00:00Z", can_manage: false };
+    const recommendation = { ...teamNote, id: requestId, body: "Đề xuất phỏng vấn kỹ thuật", author_name: "Interviewer", can_manage: true };
     api.list.mockResolvedValue({ applications: [application("Ada", "SCREEN")], limit: 25, offset: 0 });
     api.detail.mockResolvedValue(detail("Ada", "SCREEN"));
-    api.notes.mockResolvedValue({ notes: [] });
+    api.notes.mockImplementation(async (_jobId, _applicationId, _beforeId, scope) => ({ notes: scope === "SHARED" ? [teamNote] : [] }));
+    api.addNote.mockResolvedValue(recommendation);
     api.profile.mockResolvedValue({ candidate: { id: "candidate-Ada", email: "ada@example.test" },
       documents: [{ drive_file_id: "test-cv", drive_url: "https://drive.google.com/file/d/test-cv/view", original_name: "Test CV.pdf" }] });
-    renderPipeline(false);
+    renderPipeline(false, "assigned-interviewer");
     await selectCandidate();
-    expect(screen.getByRole("status").textContent).toContain("Chế độ chỉ xem");
+    expect(screen.getByRole("status").textContent).toContain("có thể chuyển ứng viên giữa các vòng");
     expect(screen.queryByLabelText("Chuyển vòng")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sửa ứng viên" })).toBeNull();
     expect(within(screen.getByRole("group", { name: "Số hồ sơ theo giai đoạn" })).queryByRole("button", { name: /Offer/i })).toBeNull();
@@ -128,13 +132,20 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(screen.getByRole("link", { name: "Xem CV: Test CV.pdf" })).toBeTruthy();
     expect(api.profile).toHaveBeenCalledWith("candidate-Ada", job.id);
     fireEvent.click(screen.getByRole("button", { name: "Ghi chú" }));
-    expect(await screen.findByText("Chưa có ghi chú.")).toBeTruthy();
+    expect(await screen.findByText(teamNote.body)).toBeTruthy();
     expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "SHARED");
-    expect(screen.queryByRole("button", { name: "Thêm ghi chú" })).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Chỉ mình tôi" }));
-    expect(await screen.findByText("Chưa có ghi chú.")).toBeTruthy();
-    expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE");
     expect(screen.getByRole("button", { name: "Thêm ghi chú" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng Snapshot" }));
+    const expanded = within(screen.getByRole("region", { name: "Chi tiết hồ sơ" }));
+    fireEvent.click(await expanded.findByRole("button", { name: "Thêm ghi chú" }));
+    fireEvent.change(expanded.getByLabelText("Ghi chú mới"), { target: { value: recommendation.body } });
+    fireEvent.click(expanded.getByRole("button", { name: "Lưu ghi chú" }));
+    expect(await expanded.findByText(recommendation.body)).toBeTruthy();
+    expect(api.addNote).toHaveBeenCalledWith(job.id, "Ada", requestId, recommendation.body, "SHARED");
+    fireEvent.click(expanded.getByRole("radio", { name: "Chỉ mình tôi" }));
+    expect(await expanded.findByText("Chưa có ghi chú.")).toBeTruthy();
+    expect(api.notes).toHaveBeenLastCalledWith(job.id, "Ada", undefined, "PRIVATE");
+    expect(expanded.getByRole("button", { name: "Thêm ghi chú" })).toBeTruthy();
   });
 
   it("keeps Overview for matching and shows candidate details and CV only in Profile", async () => {

@@ -14,12 +14,11 @@ function displayedBody(note: ApplicationNote) {
   return note.body.startsWith(phoneScreenPrefix) ? note.body.slice(phoneScreenPrefix.length) : note.body;
 }
 
-export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, canWriteShared, fullPage = false }: {
+export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, fullPage = false }: {
   jobId: string;
   applicationId: string;
   en: boolean;
   onSessionLost: () => void;
-  canWriteShared: boolean;
   fullPage?: boolean;
 }) {
   const [scope, setScope] = useState<ApplicationNoteScope>("SHARED");
@@ -35,7 +34,6 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   const ticket = useRef(0);
   const request = useRef<{ id: string; body: string } | null>(null);
   const scopeGroup = useId();
-  const canWrite = scope === "PRIVATE" || canWriteShared;
   const preservedPrefix = action?.type === "edit" && action.note.body.startsWith(phoneScreenPrefix) ? phoneScreenPrefix : "";
 
   const showError = useCallback((cause: unknown) => {
@@ -89,7 +87,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action || saving || loading || conflict || !notes || !canWrite) return;
+    if (!action || saving || loading || conflict || !notes) return;
     const body = preservedPrefix + draft.trim();
     if (action.type !== "delete" && (!draft.trim() || body.length > APPLICATION_NOTE_LIMIT)) return;
     const current = ticket.current;
@@ -154,7 +152,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       <button type="button" className={styles.actionSecondary} disabled={saving} onClick={resetAction}>
         {en ? "Cancel" : "Hủy"}
       </button>
-      <button type="submit" className={styles.actionPrimary} disabled={loading || saving || conflict || !canWrite || (action.type !== "delete" && !draft.trim())}>
+      <button type="submit" className={styles.actionPrimary} disabled={loading || saving || conflict || (action.type !== "delete" && !draft.trim())}>
         {action.type === "delete"
           ? (saving ? (en ? "Deleting…" : "Đang xóa…") : (en ? "Delete note" : "Xóa ghi chú"))
           : (saving ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save note" : "Lưu ghi chú"))}
@@ -165,7 +163,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   return <section className={`${styles.profileCard}${fullPage ? ` ${details.notes}` : ""}`}>
     <div className={styles.noteHeader}>
       <h3>{en ? (fullPage ? "Job notes" : "Notes") : (fullPage ? "Ghi chú theo Job" : "Ghi chú")}</h3>
-      {notes && !action && canWrite && <button type="button" className={styles.actionSecondary} disabled={loading}
+      {notes && !action && <button type="button" className={styles.actionSecondary} disabled={loading}
         onClick={() => startNote({ type: "add" })}>{en ? "Add note" : "Thêm ghi chú"}</button>}
     </div>
     <div className={styles.noteVisibility} role="group" aria-label={en ? "Note visibility" : "Phạm vi ghi chú"}>
@@ -189,7 +187,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
             <p>{displayedBody(note)}</p>
             <small>{note.author_name || (en ? "ATS user" : "Người dùng ATS")} · <time dateTime={note.created_at}>{new Date(note.created_at).toLocaleString(en ? "en-GB" : "vi-VN")}</time></small>
           </div>
-          {note.can_manage && canWrite && <div className={styles.noteActions}>
+          {note.can_manage && <div className={styles.noteActions}>
             <button type="button" className={styles.actionSecondary} disabled={loading || !!action}
               onClick={() => startNote({ type: "edit", note })}>{en ? "Edit" : "Sửa"}</button>
             <button type="button" className={styles.actionSecondary} disabled={loading || !!action}
