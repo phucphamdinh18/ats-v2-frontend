@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   assign: vi.fn(),
   recruiter: vi.fn(),
   remove: vi.fn(),
+  change: vi.fn(),
   workflow: vi.fn(),
 }));
 vi.mock("../lib/offer-approval", () => ({ offerWorkflow: api.workflow }));
@@ -27,6 +28,7 @@ vi.mock("../lib/admin-jobs", () => ({
   assignJobMember: api.assign,
   assignJobRecruiter: api.recruiter,
   removeJobMember: api.remove,
+  changeJobMemberRole: api.change,
 }));
 const job = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -53,6 +55,7 @@ beforeEach(() => {
   api.recruiter.mockResolvedValue({member:{}});
   api.assign.mockResolvedValue({ member: { added: true } });
   api.remove.mockResolvedValue({ removed: true });
+  api.change.mockResolvedValue({ changed: true });
   api.workflow.mockResolvedValue({ approvers: [] });
 });
 afterEach(cleanup);
@@ -127,7 +130,9 @@ it("does not offer mutation retry when refresh fails after a successful save", a
 });
 it("assigns only on the current Job and retries the identical member after an unknown outcome", async () => {
   render(<JobTeamAccess job={job} onAccessLost={noop} />);
-  await screen.findByText("Chưa có thành viên được phân công cho Job này.");
+  await screen.findByText("Chưa có thành viên trong nhóm này.");
+  fireEvent.click(screen.getByRole("button", { name: "Thêm thành viên" }));
+  await screen.findByLabelText("Email người dùng");
   fireEvent.change(screen.getByLabelText("Email người dùng"), {
     target: { value: "recruiter@example.invalid" },
   });
@@ -157,6 +162,7 @@ it("requires explicit confirmation before revoking and clears roster on forbidde
   });
   const lost = vi.fn();
   render(<JobTeamAccess job={job} onAccessLost={lost} />);
+  fireEvent.click(screen.getByRole("button", { name: /^Hiring Manager/ }));
   fireEvent.click(
     await screen.findByLabelText("Thao tác hm@example.invalid"),
   );
@@ -172,8 +178,9 @@ it("requires explicit confirmation before revoking and clears roster on forbidde
 it("preserves per-job DH/CEO approver assignment in Team and Access without granting a team role", async () => {
   render(<JobTeamAccess job={{...job,status:"OPEN"}} onAccessLost={noop} />);
   await waitFor(() => expect(api.workflow).toHaveBeenCalledWith({action:"setup",job_id:job.id}));
+  fireEvent.click(screen.getByRole("button", { name: "Quản lý người duyệt" }));
   fireEvent.change(screen.getByLabelText("Email người dùng"), {target:{value:"head@example.com"}});
-  fireEvent.change(screen.getByLabelText("Vai trò trên Job"), {target:{value:"OFFER_APPROVER"}});
+  expect(screen.queryByLabelText("Vai trò trên Job")).toBeNull();
   fireEvent.click(screen.getByRole("button", {name:"Gán quyền"}));
   await waitFor(() => expect(api.workflow).toHaveBeenCalledWith({action:"grant_approver_email",job_id:job.id,email:"head@example.com",enabled:true}));
   expect(api.assign).not.toHaveBeenCalled();
@@ -184,6 +191,7 @@ it("classifies existing TAs explicitly and confirms replacement of the current p
  api.list.mockResolvedValue({members});
  const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
  render(<JobTeamAccess job={job} onAccessLost={noop}/>);
+ fireEvent.click(screen.getByRole("button", { name: /^Đội ngũ TA/ }));
  await screen.findByText("TA · Chưa phân loại");
  const supportRow=screen.getByRole("row",{name:/support@test.invalid/});
  const openActions=()=>fireEvent.click(supportRow.querySelector("summary")!);
@@ -196,4 +204,21 @@ it("classifies existing TAs explicitly and confirms replacement of the current p
  await waitFor(()=>expect(api.recruiter).toHaveBeenCalledOnce());
  expect(api.recruiter.mock.calls[0][0]).toMatchObject({jobId:job.id,email:"support@test.invalid",assignment:"PRIMARY",expectedPrimary:"one"});
  confirm.mockRestore();
+});
+
+
+it("changes the selected team role without touching the Offer approver list", async () => {
+  const member = { user_id: "reviewer", email: "reviewer@example.invalid", display_name: "Test Reviewer", role: "INTERVIEWER", assigned_at: "2026-11-17T00:00:00Z" };
+  api.list.mockResolvedValue({ members: [member] });
+  render(<JobTeamAccess job={job} onAccessLost={noop} />);
+  fireEvent.click(await screen.findByLabelText("Thao tác reviewer@example.invalid"));
+  fireEvent.click(screen.getByRole("button", { name: "Đổi vai trò" }));
+  fireEvent.change(screen.getByLabelText("Vai trò trên Job"), { target: { value: "HIRING_MANAGER" } });
+  api.list.mockResolvedValue({ members: [{ ...member, role: "HIRING_MANAGER" }] });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+  await screen.findByText("Đã cập nhật phân công trên Job này.");
+  expect(api.change).toHaveBeenCalledWith(job.id, member, "HIRING_MANAGER");
+  expect(api.assign).not.toHaveBeenCalled();
+  expect(api.remove).not.toHaveBeenCalled();
+  expect(api.workflow).not.toHaveBeenCalled();
 });

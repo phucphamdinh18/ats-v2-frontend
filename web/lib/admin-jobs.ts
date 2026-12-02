@@ -232,3 +232,14 @@ export function updateJobEdit(input: JobEditCommand) {
  return adminCall<{job: JobOpeningResult}>({action:"update_job_edit",request_id:input.requestId,
  job_id:input.jobId,expected_updated_at:input.expectedUpdatedAt,changes:input.changes});
 }
+
+export function changeJobMemberRole(jobId: string, member: JobMember, role: string) {
+  return adminCall<{ changed: true }>({
+    action: "change_job_member_role",
+    job_id: jobId,
+    user_id: member.user_id,
+    old_role: member.role,
+    new_role: role,
+    expected_assigned_at: member.assigned_at,
+  });
+}

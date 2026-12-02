@@ -6,12 +6,13 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { UsersRound, UserPlus, ShieldCheck, RefreshCw, ChevronDown } from "lucide-react";
+import { UserPlus, RefreshCw, ChevronDown } from "lucide-react";
 import type { Job } from "@/lib/policy";
 import { ApiError } from "@/lib/supabase";
 import {
   assignJobMember,
   assignJobRecruiter,
+  changeJobMemberRole,
   listJobMembers,
   listRecruitingTeam,
   removeJobMember,
@@ -20,9 +21,9 @@ import {
 } from "@/lib/admin-jobs";
 import { offerWorkflow, type OfferSetup } from "@/lib/offer-approval";
 import { useLanguage } from "./language";
-import styles from "./admin-workspace.module.css";
-import detailStyles from "./bosch-v2-job-detail.module.css";
-const names: Record<string, string> = {
+import styles from "./job-team-access.module.css";
+import { TeamLayout, TeamPanel, type TeamRole, type Group } from "./job-team-layout";
+const names: Record<Group, string> = {
   TA_RECRUITER: "TA / Recruiter",
   HIRING_MANAGER: "Hiring Manager",
   INTERVIEWER: "Interviewer",
@@ -41,35 +42,34 @@ export function JobTeamDirectory({ jobId, onAccessLost }: { jobId: string; onAcc
       if (active) setMembers(members);
     }).catch((cause: unknown) => {
       if (!active) return;
+      setMembers(undefined);
       if (cause instanceof ApiError && cause.status === 401) onAccessLost();
       setError(cause instanceof Error ? cause.message : en ? "Could not load the team." : "Không tải được đội ngũ.");
     });
     return () => { active = false; };
   }, [jobId, en, onAccessLost, attempt]);
 
-  const title = en ? "Team & Access" : "Nhóm & Phân quyền";
-  return <section className={detailStyles.aux} aria-label={title}>
-    <h2>{title}</h2>
-    {error ? <div className={detailStyles.error} role="alert">
-      <p>{error}</p>
-      <button type="button" className={detailStyles.outline} onClick={() => { setError(""); setAttempt(attempt + 1); }}>
-        {en ? "Try again" : "Thử lại"}
+  const tr = (vi: string, english: string) => en ? english : vi;
+  const team = members?.filter(member => member.role !== "OFFER_APPROVER");
+  const approvers = members?.filter(member => member.role === "OFFER_APPROVER");
+  const unavailable = error || tr("Đang tải đội ngũ…", "Loading team…");
+  return <TeamLayout tr={tr} members={team} approvers={approvers}
+    notice={error && <div role="alert" className={styles.error}>{error}{" "}
+      <button type="button" className={styles.button} onClick={() => { setError(""); setAttempt(value => value + 1); }}>
+        {tr("Thử lại", "Try again")}
       </button>
-    </div> : !members ? <p role="status">{en ? "Loading team…" : "Đang tải đội ngũ…"}</p> : members.length
-      ? <div className={detailStyles.tableScroll}>
-          <table className={detailStyles.nativeTable}>
-            <thead><tr><th scope="col">{en ? "Member" : "Thành viên"}</th><th scope="col">{en ? "Role" : "Vai trò"}</th></tr></thead>
-            <tbody>{members.map((member) => <tr key={`${member.user_id}-${member.role}`}>
-              <td>{member.display_name || (en ? "Team member" : "Thành viên")}</td>
-              <td>{member.ta_assignment === "PRIMARY" ? (en ? "Primary TA" : "TA chính")
-                : member.ta_assignment === "SUPPORT" ? (en ? "Support TA" : "TA hỗ trợ") : names[member.role] || member.role}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-      : <p>{en ? "No team assignments yet." : "Chưa có phân công đội ngũ."}</p>}
-  </section>;
+    </div>}
+    renderTeam={group => <TeamPanel tr={tr} group={group} members={team?.filter(member => member.role === group)}
+      empty={!team && <span role={error ? undefined : "status"}>{unavailable}</span>}/>}
+    renderApprovers={() => <TeamPanel tr={tr} group="OFFER_APPROVER" members={approvers}
+      empty={!approvers && <span role={error ? undefined : "status"}>{unavailable}</span>}/>}
+  />;
 }
+
+type Editor = { kind: "add" } | { kind: "approver" } | { kind: "change"; member: JobMember };
+
 type Command =
+  | { kind: "change"; member: JobMember; role: TeamRole }
   | { kind: "assign"; email: string; role: string }
   | { kind: "recruiter"; email: string; assignment: "PRIMARY" | "SUPPORT"; expectedPrimary: string | null; requestId: string }
   | { kind: "remove"; member: JobMember }
@@ -84,10 +84,11 @@ export default function JobTeamAccess({
   const { locale } = useLanguage(),
     en = locale === "en";
   const tr = (vi: string, english: string) => (en ? english : vi);
-  const [members, setMembers] = useState<JobMember[]>([]),
+  const [members, setMembers] = useState<JobMember[]>(),
     [approvers, setApprovers] = useState<OfferSetup["approvers"]>([]),
     [email, setEmail] = useState(""),
-    [role, setRole] = useState("TA_RECRUITER"),
+    [role, setRole] = useState<TeamRole>("TA_RECRUITER"),
+    [editor, setEditor] = useState<Editor | null>(null),
     [assignment, setAssignment] = useState<"PRIMARY" | "SUPPORT">("SUPPORT"),
     [error, setError] = useState(""),
     [approvalError, setApprovalError] = useState(""),
@@ -100,7 +101,7 @@ export default function JobTeamAccess({
     const closeActionDropdowns = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       document
-        .querySelectorAll<HTMLDetailsElement>("details." + styles.actionDropdown + "[open]")
+        .querySelectorAll<HTMLDetailsElement>("details." + styles.dropdown + "[open]")
         .forEach((dropdown) => {
           if (!dropdown.contains(event.target as Node)) dropdown.open = false;
         });
@@ -127,7 +128,7 @@ export default function JobTeamAccess({
       if (membersResult.status === "fulfilled") {
         setMembers(membersResult.value.members);
       } else {
-        setMembers([]);
+        setMembers(undefined);
         const e = membersResult.reason;
         setError(e instanceof Error ? e.message : "Không tải được đội ngũ.");
         if (e instanceof ApiError && e.status === 401)
@@ -170,6 +171,8 @@ export default function JobTeamAccess({
           user_id: command.id,
           enabled: false,
         });
+      else if (command.kind === "change")
+        await changeJobMemberRole(job.id, command.member, command.role);
       else if (command.kind === "recruiter")
         await assignJobRecruiter({jobId: job.id, ...command});
       else if (command.kind === "assign" && command.role === "OFFER_APPROVER")
@@ -190,6 +193,7 @@ export default function JobTeamAccess({
       if (ticket !== epoch.current) return;
       setPending(null);
       setConfirm(null);
+      setEditor(null);
       setEmail("");
       setMessage(
         tr(
@@ -202,8 +206,9 @@ export default function JobTeamAccess({
       if (ticket !== epoch.current) return;
       if (e instanceof ApiError && e.status && e.status < 500) setPending(null);
       if (e instanceof ApiError && e.status === 409) {
-        setMembers([]);
-        void load();
+        setEditor(null);
+        setMembers(undefined);
+        await load();
       }
       setError(
         e instanceof Error
@@ -214,11 +219,11 @@ export default function JobTeamAccess({
             ),
       );
       if (e instanceof ApiError && e.status === 401) {
-        setMembers([]);
+        setMembers(undefined);
         setApprovers([]);
         onAccessLost();
       } else if (e instanceof ApiError && e.status === 403) {
-        setMembers([]);
+        setMembers(undefined);
         setApprovers([]);
       }
     } finally {
@@ -226,290 +231,151 @@ export default function JobTeamAccess({
       if (ticket === epoch.current) setBusy(false);
     }
   }
-  const primary = members.find(m => m.role === "TA_RECRUITER" && m.ta_assignment === "PRIMARY");
+  const primary = members?.find(m => m.role === "TA_RECRUITER" && m.ta_assignment === "PRIMARY");
   function changeRecruiter(email: string, value: "PRIMARY" | "SUPPORT") {
-    if (frozen || loading || error || !assignable) return;
+    if (frozen || loading || !members || !assignable) return;
     if (value === "PRIMARY" && primary && primary.email !== email && !window.confirm(tr(
       `Chuyển TA chính sang ${email}? ${primary.display_name || primary.email} sẽ thành TA hỗ trợ.`,
       `Make ${email} the primary TA? ${primary.display_name || primary.email} will become support TA.`))) return;
     void write({kind: "recruiter", email, assignment: value,
       expectedPrimary: primary?.user_id || null, requestId: crypto.randomUUID()});
   }
+  function openEditor(next: Editor) {
+    setError("");
+    setMessage("");
+    setConfirm(null);
+    setEmail("");
+    setAssignment("SUPPORT");
+    setRole(next.kind === "change" && next.member.role === "TA_RECRUITER" ? "INTERVIEWER" : "TA_RECRUITER");
+    setEditor(next);
+  }
   function assign(e: FormEvent) {
     e.preventDefault();
-    if (
-      frozen ||
-      !assignable ||
-      (role === "OFFER_APPROVER" && job.status === "DRAFT")
-    )
-      return;
-    if (role === "TA_RECRUITER") changeRecruiter(email.trim().toLowerCase(), assignment);
-    else void write({ kind: "assign", email: email.trim().toLowerCase(), role });
+    if (frozen || loading || !assignable || !editor) return;
+    const normalizedEmail = email.trim().toLowerCase();
+    if (editor.kind === "change") void write({ kind: "change", member: editor.member, role });
+    else if (editor.kind === "approver" && job.status !== "DRAFT") {
+      void write({ kind: "assign", email: normalizedEmail, role: "OFFER_APPROVER" });
+    } else if (editor.kind === "add") {
+      if (role === "TA_RECRUITER") changeRecruiter(normalizedEmail, assignment);
+      else void write({ kind: "assign", email: normalizedEmail, role });
+    }
   }
-  return (
-    <section className={styles.root} aria-label="Team & Access">
-      <header className={styles.header}>
-        <div className={styles.headingIcon}>
-          <UsersRound size={22} />
-        </div>
-        <div>
-          <h2>Team & Access</h2>
-          <p>
-            {tr("Phân công đội ngũ cho", "Assign the hiring team for")}{" "}
-            <strong>{job.title}</strong>
-          </p>
-        </div>
-        <button disabled={frozen || loading} onClick={() => void load()}>
-          <RefreshCw size={15} />
-          {tr("Tải lại", "Refresh")}
-        </button>
-      </header>
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p className={styles.success} role="status">
-          {message}
-        </p>
-      )}
-      {pending && (
-        <div className={styles.notice}>
-          {tr(
-            "Chưa xác định kết quả. Chỉ thử lại đúng thao tác này.",
-            "Outcome unknown. Retry the same assignment only.",
-          )}
-          <button disabled={busy} onClick={() => void write(pending)}>
-            {tr("Thử lại thao tác", "Retry assignment")}
+
+  const team = loading ? undefined : members?.map(member => ({ ...member, display_name: member.display_name || member.email }));
+  const approvalTeam = loading || approvalError ? undefined : approvers.map(a => ({
+    user_id: a.id, display_name: a.display_name, role: "OFFER_APPROVER" as const,
+  }));
+
+  function memberActions(m: JobMember) {
+    return <details className={styles.dropdown} onKeyDown={e => { if (e.key === "Escape") {
+      e.currentTarget.open = false;
+      e.currentTarget.querySelector("summary")?.focus();
+    }}}>
+      <summary aria-label={`${tr("Thao tác", "Actions")} ${m.email}`}>
+        {tr("Thao tác", "Actions")}<ChevronDown size={14} aria-hidden="true"/>
+      </summary>
+      <div className={styles.menu}>
+        <button type="button" disabled={frozen || !assignable} onClick={e => {
+          e.currentTarget.closest("details")?.removeAttribute("open");
+          openEditor({ kind: "change", member: m });
+        }}>{tr("Đổi vai trò", "Change role")}</button>
+        {m.role === "TA_RECRUITER" && m.ta_assignment !== "PRIMARY" && <button type="button" disabled={frozen || !assignable} onClick={e => {
+          e.currentTarget.closest("details")?.removeAttribute("open");
+          changeRecruiter(m.email, "PRIMARY");
+        }}>{tr("Đặt TA chính", "Make primary TA")}</button>}
+        {m.role === "TA_RECRUITER" && m.ta_assignment !== "SUPPORT" && <button type="button" disabled={frozen || !assignable} onClick={e => {
+          e.currentTarget.closest("details")?.removeAttribute("open");
+          changeRecruiter(m.email, "SUPPORT");
+        }}>{tr("Đặt TA hỗ trợ", "Make support TA")}</button>}
+        <button type="button" className={styles.danger} disabled={frozen} onClick={e => {
+          e.currentTarget.closest("details")?.removeAttribute("open");
+          setEditor(null);
+          setConfirm(m);
+        }}>{tr("Thu hồi quyền", "Remove from job")}</button>
+      </div>
+    </details>;
+  }
+
+  const canAddApprover = assignable && job.status !== "DRAFT";
+  return <TeamLayout tr={tr} admin members={team} approvers={approvalTeam}
+    toolbar={<button type="button" className={styles.button} disabled={frozen || loading} onClick={() => void load()}>
+      <RefreshCw size={15} aria-hidden="true"/>{tr("Tải lại", "Refresh")}
+    </button>}
+    notice={<>
+      {error && <p className={styles.error} role="alert">{error}</p>}
+      {message && <p className={styles.success} role="status">{message}</p>}
+      {pending && !busy && <div className={styles.notice}>
+        {tr("Chưa xác định kết quả. Chỉ thử lại đúng thao tác này.", "Outcome unknown. Retry the same assignment only.")}{" "}
+        <button className={styles.button} type="button" onClick={() => void write(pending)}>{tr("Thử lại thao tác", "Retry assignment")}</button>
+      </div>}
+    </>}
+    editor={<>
+      {editor && <form className={styles.editor} onSubmit={assign}>
+        <h3>{editor.kind === "change" ? tr("Đổi vai trò", "Change role")
+          : editor.kind === "approver" ? tr("Gán người duyệt Offer", "Assign offer approver") : tr("Thêm thành viên", "Add team member")}</h3>
+        <fieldset disabled={frozen || loading || !assignable}>
+          {editor.kind === "change" ? <p>{editor.member.display_name || editor.member.email}</p>
+            : <label>{tr("Email người dùng", "User email")}
+              <input autoFocus type="email" required maxLength={254} value={email}
+                onChange={e => setEmail(e.target.value)} placeholder="name@company.com" autoComplete="off"/>
+            </label>}
+          {editor.kind !== "approver" && <label>{tr("Vai trò trên Job", "Role on this Job")}
+            <select autoFocus={editor.kind === "change"} value={role} onChange={e => setRole(e.target.value as TeamRole)}>
+              {(["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER"] as const)
+                .filter(value => editor.kind !== "change" || value !== editor.member.role)
+                .map(value => <option key={value} value={value}>{names[value]}</option>)}
+            </select>
+          </label>}
+          {role === "TA_RECRUITER" && editor.kind === "add" && <label>{tr("Trách nhiệm tuyển dụng", "Recruiting responsibility")}
+            <select value={assignment} onChange={e => setAssignment(e.target.value as "PRIMARY" | "SUPPORT")}>
+              <option value="SUPPORT">{tr("TA hỗ trợ", "Support TA")}</option>
+              <option value="PRIMARY">{tr("TA chính", "Primary TA")}</option>
+            </select>
+          </label>}
+          {editor.kind === "change" && role === "TA_RECRUITER" &&
+            <p>{tr("TA mới được gán là TA hỗ trợ.", "A new TA assignment starts as Support TA.")}</p>}
+          <div className={styles.formActions}>
+            <button type="button" className={styles.button} onClick={() => setEditor(null)}>{tr("Hủy", "Cancel")}</button>
+            <button className={styles.primary} type="submit">{editor.kind === "change" ? tr("Lưu thay đổi", "Save changes") : tr("Gán quyền", "Assign member")}</button>
+          </div>
+        </fieldset>
+      </form>}
+      {confirm && <div className={styles.editor} role="alertdialog" aria-label={tr("Xác nhận thu hồi quyền", "Confirm access removal")}>
+        <p>{tr("Thu hồi", "Remove")} {names[confirm.role as Group]} · {confirm.email}?</p>
+        <div className={styles.formActions}>
+          <button className={styles.button} type="button" disabled={frozen} onClick={() => setConfirm(null)}>{tr("Hủy", "Cancel")}</button>
+          <button className={styles.primary} type="button" disabled={frozen} onClick={() => void write({ kind: "remove", member: confirm })}>
+            {tr("Xác nhận thu hồi", "Confirm removal")}
           </button>
         </div>
-      )}
-      <div className={styles.teamLayout}>
-        <section className={styles.card}>
-          <div className={styles.formHead}>
-            <UsersRound size={19} />
-            <h3>{tr("Thành viên đã phân công", "Assigned team")}</h3>
-          </div>
-          {loading ? (
-            <p role="status">{tr("Đang tải đội ngũ…", "Loading team…")}</p>
-          ) : members.length ? (
-            <div className={styles.tableScroll}>
-              <table className={styles.assignedTeamTable}>
-                <thead>
-                  <tr>
-                    <th>{tr("Thành viên", "Member")}</th>
-                    <th>{tr("Vai trò", "Role")}</th>
-                    <th>{tr("Thao tác", "Action")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.map((m) => (
-                    <tr key={m.user_id + ":" + m.role}>
-                      <td>{m.display_name || m.email}{m.display_name && <small style={{display:"block"}}>{m.email}</small>}</td>
-                      <td>
-                        <span className={styles.role}>
-                          {m.role === "TA_RECRUITER" ? m.ta_assignment === "PRIMARY" ? tr("TA chính", "Primary TA") : m.ta_assignment === "SUPPORT" ? tr("TA hỗ trợ", "Support TA") : tr("TA · Chưa phân loại", "TA · Not classified") : names[m.role] || m.role}
-                        </span>
-                      </td>
-                      <td className={styles.actionCell}>
-                        <details className={styles.actionDropdown}>
-                          <summary aria-label={`${tr("Thao tác", "Actions")} ${m.email}`}>
-                            {tr("Thao tác", "Actions")}
-                            <ChevronDown size={15} aria-hidden="true" />
-                          </summary>
-                          <div className={styles.actionMenu}>
-                            {m.role === "TA_RECRUITER" && m.ta_assignment !== "PRIMARY" && <button type="button"
-                              disabled={frozen || loading || !assignable || !!error}
-                              onClick={(event) => {
-                                event.currentTarget.closest("details")?.removeAttribute("open");
-                                changeRecruiter(m.email, "PRIMARY");
-                              }}>
-                              {tr("Đặt TA chính", "Make primary TA")}
-                            </button>}
-                            {m.role === "TA_RECRUITER" && m.ta_assignment !== "SUPPORT" && <button type="button"
-                              disabled={frozen || loading || !assignable || !!error}
-                              onClick={(event) => {
-                                event.currentTarget.closest("details")?.removeAttribute("open");
-                                changeRecruiter(m.email, "SUPPORT");
-                              }}>
-                              {tr("Đặt TA hỗ trợ", "Make support TA")}
-                            </button>}
-                            <button type="button" disabled={frozen}
-                              onClick={(event) => {
-                                event.currentTarget.closest("details")?.removeAttribute("open");
-                                setConfirm(m);
-                              }}>
-                              {tr("Thu hồi quyền", "Revoke access")}
-                            </button>
-                          </div>
-                        </details>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className={styles.empty}>
-              {tr(
-                "Chưa có thành viên được phân công cho Job này.",
-                "No team members assigned to this Job yet.",
-              )}
-            </p>
-          )}
-          <p className={styles.muted}>{tr(
-            "TA chính và TA hỗ trợ có cùng quyền. Mỗi Job có tối đa một TA chính; dữ liệu cũ chưa được tự phân loại.",
-            "Primary and support TAs have the same access. Each Job has at most one primary TA; existing assignments are not automatically classified.")}</p>
-          <h3>
-            {tr("Người duyệt Offer · DH / CEO", "Offer approvers · DH / CEO")}
-          </h3>
-          {approvalError ? (
-            <p className={styles.error} role="status">
-              {tr(
-                "Không tải được danh sách người duyệt Offer. Bạn vẫn có thể gán thành viên; nhấn Tải lại để thử lại.",
-                "Could not load Offer approvers. You can still assign team members; select Refresh to retry.",
-              )}
-            </p>
-          ) : job.status === "DRAFT" ? (
-            <p>
-              {tr(
-                "Mở Job trước khi gán người duyệt Offer.",
-                "Open the Job before assigning Offer approvers.",
-              )}
-            </p>
-          ) : (
-            !loading &&
-            (approvers.length ? (
-              <ul>
-                {approvers.map((a) => (
-                  <li key={a.id}>
-                    {a.display_name || a.id}{" "}
-                    <button
-                      disabled={frozen}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            tr(
-                              "Thu hồi quyền duyệt Offer trên Job này?",
-                              "Revoke Offer approval access on this Job?",
-                            ),
-                          )
-                        )
-                          void write({ kind: "removeApprover", id: a.id });
-                      }}
-                    >
-                      {tr("Thu hồi Approver", "Revoke approver")}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>
-                {tr(
-                  "Chưa có người duyệt Offer được phân công. Quyền Hiring Manager / Interviewer không bao gồm quyền duyệt Offer; hãy gán riêng vai trò Offer Approver ở mục Thêm thành viên.",
-                  "No Offer approvers are assigned. Hiring Manager / Interviewer access does not include Offer approval; assign the Offer Approver role separately under Add team member.",
-                )}
-              </p>
-            ))
-          )}
-          {confirm && (
-            <div
-              className={styles.notice}
-              role="alertdialog"
-              aria-label={tr(
-                "Xác nhận thu hồi quyền",
-                "Confirm access removal",
-              )}
-            >
-              <p>
-                {tr("Thu hồi", "Remove")} {names[confirm.role]} ·{" "}
-                {confirm.email}?
-              </p>
-              <div className={styles.actions}>
-                <button disabled={frozen} onClick={() => setConfirm(null)}>
-                  {tr("Hủy", "Cancel")}
-                </button>
-                <button
-                  className={styles.primary}
-                  disabled={frozen}
-                  onClick={() =>
-                    void write({ kind: "remove", member: confirm })
-                  }
-                >
-                  {tr("Xác nhận thu hồi", "Confirm removal")}
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-        <form className={styles.card} onSubmit={assign}>
-          <div className={styles.formHead}>
-            <UserPlus size={19} />
-            <h3>{tr("Thêm thành viên", "Add team member")}</h3>
-          </div>
-          <fieldset disabled={frozen || loading || !assignable}>
-            <label>
-              {tr("Email người dùng", "User email")}
-              <input
-                type="email"
-                required
-                maxLength={254}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@company.com"
-                autoComplete="off"
-              />
-            </label>
-            <label>
-              {tr("Vai trò trên Job", "Role on this Job")}
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
-                {Object.entries(names).map(([v, n]) => (
-                  <option
-                    key={v}
-                    value={v}
-                    disabled={v === "OFFER_APPROVER" && job.status === "DRAFT"}
-                  >
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {role === "TA_RECRUITER" && <label>
-              {tr("Trách nhiệm tuyển dụng", "Recruiting responsibility")}
-              <select value={assignment} onChange={e => setAssignment(e.target.value as "PRIMARY" | "SUPPORT")}>
-                <option value="SUPPORT">{tr("TA hỗ trợ", "Support TA")}</option>
-                <option value="PRIMARY">{tr("TA chính", "Primary TA")}</option>
-              </select>
-            </label>}
-            <button className={styles.primary} type="submit">
-              <UserPlus size={16} />
-              {tr("Gán quyền", "Assign member")}
-            </button>
-          </fieldset>
-          <p className={styles.muted}>
-            {tr(
-              "Thành viên cần đăng nhập ATS ít nhất một lần. Quyền được giới hạn theo Job và vai trò đã chọn.",
-              "The member must sign in to ATS first. Access follows this Job and the selected role.",
-            )}
-          </p>
-          {!assignable && (
-            <p className={styles.notice}>
-              {tr(
-                "Job này không còn cho phép thêm thành viên.",
-                "This Job no longer accepts new assignments.",
-              )}
-            </p>
-          )}
-          <p className={styles.muted}>
-            <ShieldCheck size={14} />
-            {tr(
-              "Chỉ Admin được thay đổi phân công. Quyền DH / CEO chỉ áp dụng duyệt Offer Proposal của Job này, không tạo vai trò toàn hệ thống.",
-              "Only Admin can change assignments. DH / CEO access covers this Job’s Offer Proposals without a global role.",
-            )}
-          </p>
-        </form>
-      </div>
-    </section>
-  );
+      </div>}
+    </>}
+    renderTeam={group => <TeamPanel tr={tr} group={group} members={team?.filter(member => member.role === group)} actions={memberActions}
+      headerAction={<button type="button" className={styles.primary} disabled={frozen || loading || !team || !assignable} onClick={() => openEditor({ kind: "add" })}>
+        <UserPlus size={16} aria-hidden="true"/>{tr("Thêm thành viên", "Add team member")}
+      </button>}
+      empty={loading ? <span role="status">{tr("Đang tải đội ngũ…", "Loading team…")}</span>
+        : error ? tr("Chưa tải được đội ngũ.", "Team unavailable.") : undefined}
+    />}
+    renderApprovers={() => <TeamPanel tr={tr} group="OFFER_APPROVER" members={approvalTeam}
+      headerAction={canAddApprover && <button type="button" className={styles.button} disabled={frozen || loading || !!approvalError}
+        onClick={() => openEditor({ kind: "approver" })}>{tr("Quản lý người duyệt", "Manage approvers")}</button>}
+      actions={a => <details className={styles.dropdown}>
+        <summary aria-label={`${tr("Thao tác", "Actions")} ${a.display_name || tr("Người duyệt Offer", "Offer approver")}`}>
+          {tr("Thao tác", "Actions")}<ChevronDown size={14} aria-hidden="true"/>
+        </summary>
+        <div className={styles.menu}><button type="button" className={styles.danger} disabled={frozen} onClick={e => {
+          e.currentTarget.closest("details")?.removeAttribute("open");
+          if (window.confirm(tr("Thu hồi quyền duyệt Offer trên Job này?", "Revoke Offer approval access on this Job?"))) {
+            void write({ kind: "removeApprover", id: a.user_id });
+          }
+        }}>{tr("Thu hồi Approver", "Revoke approver")}</button></div>
+      </details>}
+      empty={job.status === "DRAFT" ? tr("Mở Job trước khi gán người duyệt Offer.", "Open the job to assign offer approvers.")
+        : approvalError ? <p role="alert" className={styles.error}>{approvalError}</p>
+        : loading ? tr("Đang tải người duyệt…", "Loading approvers…")
+        : tr("Chưa có người duyệt Offer.", "No offer approvers assigned.")}
+    />}
+  />;
 }

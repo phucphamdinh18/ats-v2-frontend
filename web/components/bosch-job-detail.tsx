@@ -13,7 +13,6 @@ import type { Job } from "@/lib/policy";
 import { ArrowLeft, CalendarDays, CalendarPlus, ChevronDown, Layers3, MapPin, Pencil, Target } from "lucide-react";
 import styles from "./bosch-v2-job-detail.module.css";
 import type { Application } from "@/lib/applications";
-import { getCopy, roleLabel } from "@/lib/i18n";
 
 type InterviewView = "calendar" | "candidate-email" | "feedback";
 type Props = {
@@ -53,9 +52,8 @@ function readableDate(value: string | null | undefined, locale: "vi" | "en") {
 export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, children }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
-  const copy = getCopy(locale);
   const canViewAnalysis = canAdmin || canManageApplications;
-  const canReadTeam = canManageApplications || roles.includes("HIRING_MANAGER") || roles.includes("INTERVIEWER");
+  const canReadTeam = canManageApplications || roles.some(role => ["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"].includes(role));
   const [requestedTab, setTab] = useState<Tab>(() => {
     const saved = readViewState<Tab | "templates">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
     if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return "analysis";
@@ -98,14 +96,14 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
     <div className={styles.titleRow}>
       <h1>{job.title}</h1>
       <span className={[styles.status, job.status === "OPEN" ? styles.statusOpen : ""].filter(Boolean).join(" ")}>{job.status === "OPEN" ? (en ? "Open" : "Đang tuyển") : job.status === "DRAFT" ? (en ? "Draft" : "Bản nháp") : job.status}</span>
-      <div className={styles.actions} ref={actionsRef}>
+      {(tab !== "team" || canAdmin) && <div className={styles.actions} ref={actionsRef}>
         <button type="button" className={styles.jobActionsTrigger} aria-haspopup="menu" aria-expanded={actionsOpen} onClick={() => setActionsOpen(x=>!x)} onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setActionsOpen(true); } }}>{en ? "Job actions" : "Thao tác Job"} <ChevronDown size={15}/></button>
         {actionsOpen && <div className={styles.actionMenu} role="menu" aria-label={en ? "Job actions" : "Thao tác Job"} onKeyDown={handleJobActionsKeyDown}>
           {canAdmin && onEdit && <button type="button" role="menuitem" disabled={! ["DRAFT", "OPEN", "ON_HOLD"].includes(job.status)} onClick={() => { setActionsOpen(false); onEdit(job); }}><Pencil size={17}/><span>{en ? "Edit Job" : "Sửa Job"}<small>{job.title}</small></span></button>}
           <button type="button" role="menuitem" disabled={!canInviteSelected} title={!canInviteSelected ? (en ? "Select an active candidate at the Interview stage first." : "Trước tiên hãy chọn ứng viên đang ở vòng Phỏng vấn.") : undefined} onClick={inviteSelectedCandidate}><CalendarPlus size={17}/><span>{en ? "Invite to interview" : "Mời phỏng vấn"}<small>{canInviteSelected ? selectedApplication?.candidate_name : (en ? "Select an Interview candidate in the Pipeline" : "Chọn ứng viên ở vòng Phỏng vấn trong Pipeline")}</small></span></button>
           <button type="button" role="menuitem" onClick={() => { setActionsOpen(false); onBack(); }}><ArrowLeft size={17}/><span>{en ? "All job openings" : "Tất cả Job"}</span></button>
         </div>}
-      </div>
+      </div>}
     </div>
     <div className={styles.metadata}>
       <span><MapPin size={16}/>{job.location || (en ? "Location —" : "Địa điểm —")}</span>
@@ -164,17 +162,9 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
     {tab === "team" && (canAdmin ? <JobTeamAccess key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS}/>
       : canReadTeam ? <JobTeamDirectory key={job.id} jobId={job.id} onAccessLost={onAccessLost || NOOP_ACCESS}/>
       : <section className={styles.aux} aria-label={en ? "Team & Access" : "Nhóm & Phân quyền"}>
-      <div className={styles.sectionHead}><div><h2>{en ? "Team & Access" : "Nhóm & Phân quyền"}</h2><p>{en ? "Your current permissions for this Job." : "Quyền truy cập của tài khoản hiện tại đối với Job này."}</p></div></div>
-      <div className={styles.detailsGrid}>
-        <section className={styles.detailPane}><h3>{en ? "Your roles on this Job" : "Vai trò trên Job này"}</h3>
-          <p>{roles.length ? roles.map((role) => roleLabel(role, copy)).join(", ") : membershipLoadFailed ? (en ? "Could not verify Job role assignments" : "Không xác minh được phân công vai trò trên Job") : (en ? "No Job role assignment found" : "Không tìm thấy phân công vai trò trên Job này")}</p></section>
-        <section className={styles.detailPane}><h3>{en ? "Available actions" : "Quyền thao tác"}</h3><dl className={styles.facts}>
-          <dt>{en ? "Read Job" : "Xem Job"}</dt><dd>{en ? "Authorized" : "Được cấp quyền"}</dd>
-          <dt>{en ? "Move applications" : "Chuyển stage"}</dt><dd>{canManageApplications ? (en ? "Allowed" : "Được phép") : (en ? "Read-only" : "Chỉ xem")}</dd>
-          <dt>{en ? "View Offers" : "Xem Offers"}</dt><dd>{canViewOffers ? (en ? "Allowed" : "Được phép") : (en ? "Not available" : "Không có quyền")}</dd>
-        </dl></section>
-      </div>
-      <p className={styles.footnote}>{en ? "Contact your administrator to change team assignments." : "Liên hệ Admin để thay đổi phân công đội ngũ."}</p>
+      <h2>{en ? "Team & Access" : "Nhóm & Phân quyền"}</h2>
+      <p>{membershipLoadFailed ? (en ? "Could not verify Job role assignments." : "Không xác minh được phân công vai trò trên Job.")
+        : (en ? "Team details are available to assigned Job members." : "Danh sách đội ngũ dành cho thành viên được phân công vào Job.")}</p>
     </section>)}
     {tab === "activity" && <BoschJobActivity key={job.id} jobId={job.id} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
   </section>;
