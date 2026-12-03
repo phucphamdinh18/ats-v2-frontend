@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Info, Search, X } from "lucide-react";
-import { listAdminUserAccess, type AdminUserAccess, type JobMember } from "@/lib/admin-jobs";
+import { listAdminUserAccess, listPendingATSAccessRequests, type AdminUserAccess, type JobMember } from "@/lib/admin-jobs";
 import { ApiError } from "@/lib/supabase";
 import type { Group, Translate } from "./job-team-layout";
 import styles from "./job-team-access.module.css";
@@ -41,7 +41,8 @@ export default function AddJobTeamMemberDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const id = useId();
-  const [users, setUsers] = useState<AdminUserAccess[]>();
+  const [directory, setDirectory] = useState<{ users: AdminUserAccess[]; pending: ReadonlySet<string> }>();
+  const users = directory?.users;
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
@@ -63,8 +64,8 @@ export default function AddJobTeamMemberDialog({
 
   useEffect(() => {
     let active = true;
-    void listAdminUserAccess().then(({ users: accounts }) => {
-      if (active) setUsers(accounts);
+    void Promise.all([listAdminUserAccess(), listPendingATSAccessRequests()]).then(([{ users: accounts }, requests]) => {
+      if (active) setDirectory({ users: accounts, pending: new Set(requests.map(request => request.user_id)) });
     }).catch((cause: unknown) => {
       if (!active) return;
       setLoadFailed(true);
@@ -83,7 +84,12 @@ export default function AddJobTeamMemberDialog({
     : members?.some(member => member.user_id === selected.user_id));
   const primary = members?.find(member => member.role === "TA_RECRUITER" && member.ta_assignment === "PRIMARY");
   const roleValid = roles.some(option => option.value === role) && (role !== "OFFER_APPROVER" || canAssignOffer);
-  const blocked = duplicate ? role === "OFFER_APPROVER"
+  const awaitingApproval = !!selected && directory?.pending.has(selected.user_id);
+  const blocked = awaitingApproval
+    ? tr("Duyệt tài khoản trong ATS accounts trước khi gán Job.", "Approve this account in ATS accounts before assigning it to a job.")
+    : selected && !selected.is_active
+      ? tr("Tài khoản này đang bị vô hiệu hóa.", "This account is inactive.")
+      : duplicate ? role === "OFFER_APPROVER"
     ? tr("Tài khoản này đã là người duyệt Offer của Job.", "This user is already an offer approver for this job.")
     : tr("Tài khoản này đã có trong đội ngũ của Job. Dùng Đổi vai trò để cập nhật.", "This user is already on the job team. Use Change role to update the assignment.")
     : role === "TA_RECRUITER" && responsibility === "PRIMARY" && primary
@@ -100,13 +106,15 @@ export default function AddJobTeamMemberDialog({
 
   function account(user: AdminUserAccess) {
     const label = user.display_name?.trim() || user.email;
+    const pending = directory?.pending.has(user.user_id);
     return <>
       <span className={styles.avatar} aria-hidden="true">{label.split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase()}</span>
       <span className={styles.accountName}>
         <strong>{label}</strong>{label !== user.email && <small>{user.email}</small>}
       </span>
-      <span className={user.is_active ? styles.accountActive : styles.accountInactive}>
-        {user.is_active ? tr("Đang hoạt động", "Active") : tr("Vô hiệu hóa", "Inactive")}
+      <span className={user.is_active && !pending ? styles.accountActive : styles.accountInactive}>
+        {pending ? tr("Chờ duyệt truy cập", "Access approval pending")
+          : user.is_active ? tr("Đang hoạt động", "Active") : tr("Vô hiệu hóa", "Inactive")}
       </span>
     </>;
   }
@@ -145,7 +153,7 @@ export default function AddJobTeamMemberDialog({
           {selected && <div className={styles.selectedAccount}>{account(selected)}</div>}
           {results && (results.length ? <ul className={styles.accountResults} aria-label={tr("Kết quả tìm kiếm", "Search results")}>
             {results.map(user => <li key={user.user_id}>
-              <button type="button" className={styles.accountOption} disabled={!user.is_active || submitted} onClick={() => {
+              <button type="button" className={styles.accountOption} disabled={(!user.is_active && !directory?.pending.has(user.user_id)) || submitted} onClick={() => {
                 setSelected(user); setQuery(user.email); searchInput.current?.focus();
               }}>{account(user)}</button>
             </li>)}

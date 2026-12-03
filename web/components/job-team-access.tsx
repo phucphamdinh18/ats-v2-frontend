@@ -235,9 +235,11 @@ export default function JobTeamAccess({
         await load();
       }
       setError(
-        e instanceof Error
-          ? e.message
-          : tr(
+        e instanceof ApiError && e.message === "APPROVER_ACCOUNT_REQUIRED"
+          ? tr("Người duyệt phải có tài khoản Active và được duyệt trong ATS accounts.", "The approver must have an active account approved in ATS accounts.")
+          : e instanceof Error
+            ? e.message
+            : tr(
               "Không cập nhật được phân công.",
               "Could not update assignments.",
             ),

@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   get: vi.fn(),
   list: vi.fn(),
   users: vi.fn(),
+  pendingRequests: vi.fn(),
   assign: vi.fn(),
   recruiter: vi.fn(),
   remove: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("../lib/admin-jobs", () => ({
   getJobOpening: api.get,
   listJobMembers: api.list,
   listAdminUserAccess: api.users,
+  listPendingATSAccessRequests: api.pendingRequests,
   assignJobMember: api.assign,
   assignJobRecruiter: api.recruiter,
   removeJobMember: api.remove,
@@ -74,6 +76,7 @@ beforeEach(() => {
   });
   api.list.mockResolvedValue({ members: [] });
   api.users.mockResolvedValue({ users: [recruiter, inactive] });
+  api.pendingRequests.mockResolvedValue([]);
   api.recruiter.mockResolvedValue({member:{}});
   api.assign.mockResolvedValue({ member: { added: true } });
   api.remove.mockResolvedValue({ removed: true });
@@ -314,5 +317,16 @@ it("assigns an Offer Approver from the modal through the existing separate grant
   const approvers = within(screen.getByRole("region", { name: "Người duyệt Offer · DH / CEO" }));
   expect(approvers.getByRole("cell", { name: recruiter.display_name })).toBeTruthy();
   expect(approvers.getByRole("cell", { name: inactive.email })).toBeTruthy();
+  expect(api.assign).not.toHaveBeenCalled();
+});
+
+it("blocks job assignment when an active ATS account still has a pending access request", async () => {
+  api.pendingRequests.mockResolvedValue([{ user_id: recruiter.user_id }]);
+  render(<JobTeamAccess job={{ ...job, status: "OPEN" }} onAccessLost={noop} />);
+  const modal = await openAddMember();
+  await selectRecruiter(modal);
+  expect(modal.getByText("Duyệt tài khoản trong ATS accounts trước khi gán Job.")).toBeTruthy();
+  expect(modal.getByRole<HTMLButtonElement>("button", { name: "Gán quyền" }).disabled).toBe(true);
+  expect(api.recruiter).not.toHaveBeenCalled();
   expect(api.assign).not.toHaveBeenCalled();
 });

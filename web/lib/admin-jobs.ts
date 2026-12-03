@@ -134,6 +134,21 @@ export function removeJobMember(jobId: string, userId: string, role: string) {
   });
 }
 
+export type ATSAccessRequest = {
+  id: string;
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  requested_at: string;
+};
+
+export async function listPendingATSAccessRequests(): Promise<ATSAccessRequest[]> {
+  const { data, error } = await getClient().rpc("ats_list_access_requests");
+  if (error) throw new ApiError(error.message, error.code === "28000" ? 401 : undefined);
+  if (!Array.isArray(data)) throw new ApiError("Không tải được yêu cầu truy cập ATS.");
+  return data;
+}
+
 export function listAdminUserAccess() {
   return adminCall<{ users: AdminUserAccess[] }>({ action: "list_user_access" });
 }

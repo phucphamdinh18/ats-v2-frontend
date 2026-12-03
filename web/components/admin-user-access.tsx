@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search, ShieldCheck, UserRoundCheck, UserRoundX } from "lucide-react";
 import { ApiError } from "@/lib/supabase";
 import { getClient } from "@/lib/supabase";
-import { listAdminUserAccess, setAdminUserActive, type AdminUserAccess } from "@/lib/admin-jobs";
+import { listAdminUserAccess, listPendingATSAccessRequests, setAdminUserActive, type AdminUserAccess, type ATSAccessRequest } from "@/lib/admin-jobs";
 import { useLanguage } from "./language";
 import styles from "./admin-user-access.module.css";
 
@@ -25,7 +25,7 @@ export default function AdminUserAccess({ userId, onAccessLost }: { userId: stri
   const [query, setQuery] = useState(() => readViewState("ats-v2:accounts-query", ""));
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [requests, setRequests] = useState<Array<{ id: string; user_id: string; email: string; display_name: string | null; requested_at: string }>>([]);
+  const [requests, setRequests] = useState<ATSAccessRequest[]>([]);
   const [busyRequest, setBusyRequest] = useState<string | null>(null);
 
   useEffect(() => { writeViewState("ats-v2:accounts-query", query); }, [query]);
@@ -36,9 +36,7 @@ export default function AdminUserAccess({ userId, onAccessLost }: { userId: stri
     try {
       const result = await listAdminUserAccess();
       setUsers(Array.isArray(result.users) ? result.users : []);
-      const requestResult = await getClient().rpc("ats_list_access_requests");
-      if (requestResult.error) throw requestResult.error;
-      setRequests(Array.isArray(requestResult.data) ? requestResult.data : []);
+      setRequests(await listPendingATSAccessRequests());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tr("Không tải được danh sách tài khoản.", "Could not load user accounts."));
       if (cause instanceof ApiError && cause.status === 401) onAccessLost();
