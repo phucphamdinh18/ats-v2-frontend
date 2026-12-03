@@ -279,54 +279,89 @@ describe("Offer approval workflow", () => {
       mock.api.mock.calls.filter((x) => x[0].action === "decide"),
     ).toHaveLength(1);
   });
-  it("TA creates a draft using a candidate selector and the seven proposal fields", async () => {
-    mock.roles = ["TA_RECRUITER"];
-    window.history.replaceState(null, "", "/offer-approval/");
-    let saved = false;
-    mock.api.mockImplementation(async (body: { action: string }) => {
-      if (body.action === "draft") {
-        saved = true;
-        return { offer_id: offerId };
+  it.each([false, true])(
+    "TA creates a draft in the approval workspace (embedded=%s)",
+    async (embedded) => {
+      mock.roles = ["TA_RECRUITER"];
+      window.history.replaceState(null, "", "/offer-approval/");
+      let saved = false;
+      mock.api.mockImplementation(async (body: { action: string }) => {
+        if (body.action === "draft") {
+          saved = true;
+          return { offer_id: offerId };
+        }
+        if (body.action === "setup")
+          return {
+            approvers: [{ id: offerId, display_name: "TEST DH" }],
+            templates: [{ id: offerId, name: "TEST Letter", version: 1 }],
+          };
+        return saved ? [proposal("DRAFT")] : [];
+      });
+      renderPage(embedded);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Tạo đề xuất" }),
+      );
+      if (embedded) {
+        expect(
+          screen.queryByRole("heading", { name: "Chi tiết đề xuất" }),
+        ).toBeNull();
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(
+          screen.getByRole("heading", { name: "Tạo Offer Proposal" }),
+        ).toBeTruthy();
+        fireEvent.click(
+          screen.getByRole("button", { name: "Quay lại danh sách" }),
+        );
+        expect(
+          screen.getByRole("heading", { name: "Chi tiết đề xuất" }),
+        ).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Tạo đề xuất" }));
       }
-      if (body.action === "setup")
-        return {
-          approvers: [{ id: offerId, display_name: "TEST DH" }],
-          templates: [{ id: offerId, name: "TEST Letter", version: 1 }],
-        };
-      return saved ? [proposal("DRAFT")] : [];
-    });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Tạo đề xuất" }));
-    const candidate = await screen.findByRole("combobox", {
-      name: "Ứng viên đang ở cột Offer",
-    });
-    await screen.findByRole("option", { name: "TEST Candidate" });
-    fireEvent.change(candidate, { target: { value: offerId } });
-    for (const [label, value] of [
-      ["Level", "L6"],
-      ["Bộ phận", "TEST Dept"],
-      ["Function", "Engineering"],
-      ["Mức lương", "60000000"],
-      ["Ngày dự kiến onboard", "2026-12-01"],
-    ])
-      fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Lưu nháp" }).closest("form")!,
-    );
-    await waitFor(() =>
-      expect(mock.api.mock.calls.some((x) => x[0].action === "draft")).toBe(
-        true,
-      ),
-    );
-    const body = mock.api.mock.calls
-      .map((x) => x[0])
-      .find((x) => x.action === "draft");
-    expect(body.application_id).toBe(offerId);
-    expect(body.fields).toMatchObject(fields);
-    expect(body.request_id).toMatch(/^[a-f0-9-]{36}$/);
-    await screen.findByRole("button", { name: "Rà soát đề xuất" });
-    expect(screen.queryByLabelText("Application UUID")).toBeNull();
-  });
+      const candidate = await screen.findByRole("combobox", {
+        name: "Ứng viên đang ở cột Offer",
+      });
+      await screen.findByRole("option", { name: "TEST Candidate" });
+      fireEvent.change(candidate, { target: { value: offerId } });
+      for (const [label, value] of [
+        ["Level", "L6"],
+        ["Bộ phận", "TEST Dept"],
+        ["Function", "Engineering"],
+        ["Mức lương", "60000000"],
+        ["Ngày dự kiến onboard", "2026-12-01"],
+      ])
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.submit(
+        screen.getByRole("button", { name: "Lưu nháp" }).closest("form")!,
+      );
+      await waitFor(() =>
+        expect(mock.api.mock.calls.some((x) => x[0].action === "draft")).toBe(
+          true,
+        ),
+      );
+      const body = mock.api.mock.calls
+        .map((x) => x[0])
+        .find((x) => x.action === "draft");
+      expect(body.application_id).toBe(offerId);
+      expect(body.fields).toMatchObject(fields);
+      expect(body.request_id).toMatch(/^[a-f0-9-]{36}$/);
+      if (embedded) {
+        await screen.findByRole("heading", { name: "Rà soát đề xuất Offer" });
+        expect(
+          screen.queryByRole("heading", { name: "Tạo Offer Proposal" }),
+        ).toBeNull();
+        expect(screen.queryByRole("table")).toBeNull();
+        fireEvent.click(
+          screen.getByRole("button", { name: "Quay lại danh sách" }),
+        );
+        expect(
+          screen.getByRole("heading", { name: "Chi tiết đề xuất" }),
+        ).toBeTruthy();
+      } else {
+        await screen.findByRole("button", { name: "Rà soát đề xuất" });
+      }
+      expect(screen.queryByLabelText("Application UUID")).toBeNull();
+    },
+  );
   it("logout removes the proposal and all write controls", async () => {
     renderPage();
     await screen.findByRole("button", { name: "Phê duyệt" });

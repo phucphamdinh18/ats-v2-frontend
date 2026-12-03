@@ -66,6 +66,7 @@ export default function OfferApprovalWorkspace({
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const composerRef = useRef<HTMLDivElement>(null);
+  const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -106,6 +107,8 @@ export default function OfferApprovalWorkspace({
     identity.roles.some((r) => r === "ADMIN" || r === "TA_RECRUITER");
   const admin = !!identity?.active && identity.roles.includes("ADMIN");
   const reviewing = !!reviewId && selected?.id === reviewId;
+  const creating = embedded && manager && showComposer && !reviewing;
+  const browsing = !creating && !reviewing;
   const assessment = useOfferAssessment(selected, embedded || reviewing);
   const reviewApplicationId = reviewing ? selected?.application_id : undefined;
   const reviewJobId = reviewApplicationId ? selected?.job_id : undefined;
@@ -136,6 +139,7 @@ export default function OfferApprovalWorkspace({
     setRows([]);
     setSelected(null);
     setReviewId(null);
+    setShowComposer(false);
     setReviewError("");
     setJobs([]);
     setCandidates([]);
@@ -150,6 +154,7 @@ export default function OfferApprovalWorkspace({
     setRows([]);
     setSelected(null);
     setReviewId(null);
+    setShowComposer(false);
     setReviewError("");
     setJobs([]);
     setCandidates([]);
@@ -184,7 +189,9 @@ export default function OfferApprovalWorkspace({
         if (ticket === epoch.current && detail === detailTicket.current) {
           if (scopedJob && result.some((o) => o.job_id !== scopedJob.id))
             throw new ApiError("OFFER_JOB_MISMATCH");
-          setSelected(result[0] || null);
+          const offer = result[0] || null;
+          setSelected(offer);
+          return offer;
         }
       }
     },
@@ -389,7 +396,20 @@ export default function OfferApprovalWorkspace({
       }
       setNotice(tr("Đã lưu kết quả.", "Result saved."));
       try {
-        await refreshRows(offset, result?.offer_id || selected?.id);
+        const refreshed = await refreshRows(
+          offset,
+          result?.offer_id || selected?.id,
+        );
+        if (ticket !== epoch.current) return;
+        if (
+          creating &&
+          command.action === "draft" &&
+          !command.offer_id &&
+          refreshed?.id === result?.offer_id &&
+          refreshed
+        ) {
+          openReview(refreshed);
+        }
         if (
           command.action === "grant_approver_email" ||
           command.action === "register_template"
@@ -551,12 +571,16 @@ export default function OfferApprovalWorkspace({
     });
   }
   useEffect(() => {
-    if (showComposer)
+    if (creating) composerRef.current?.focus();
+    else if (showComposer)
       composerRef.current?.scrollIntoView?.({
         behavior: "smooth",
         block: "start",
       });
-  }, [showComposer]);
+  }, [creating, showComposer]);
+  useEffect(() => {
+    if (reviewing) reviewHeadingRef.current?.focus();
+  }, [reviewing]);
   const selectedFields = selected?.snapshot || selected?.fields;
   const approverName =
     setup.approvers.find((a) => a.id === selected?.approver_id)?.display_name ||
@@ -588,21 +612,27 @@ export default function OfferApprovalWorkspace({
     );
   const composer =
     manager && showComposer ? (
-      <div ref={composerRef} className={styles.composer}>
+      <div
+        ref={composerRef}
+        tabIndex={creating ? -1 : undefined}
+        className={styles.composer}
+      >
         <div className={styles.panelHeading}>
           <h2>
             {editing
               ? tr("Chỉnh bản nháp", "Edit draft")
               : tr("Tạo Offer Proposal", "Create Offer Proposal")}
           </h2>
-          <button
-            type="button"
-            aria-label={tr("Đóng form đề xuất", "Close proposal form")}
-            disabled={frozen}
-            onClick={() => setShowComposer(false)}
-          >
-            <X size={17} />
-          </button>
+          {!creating && (
+            <button
+              type="button"
+              aria-label={tr("Đóng form đề xuất", "Close proposal form")}
+              disabled={frozen}
+              onClick={() => setShowComposer(false)}
+            >
+              <X size={17} />
+            </button>
+          )}
         </div>
         <p className={styles.small}>
           {tr(
@@ -818,7 +848,7 @@ export default function OfferApprovalWorkspace({
     ) : null;
   return (
     <Container className={`${styles.root} ${embedded ? styles.embedded : ""}`}>
-      {!reviewing && (
+      {browsing && (
         <header className={styles.header}>
           <div>
             {!embedded && (
@@ -906,7 +936,7 @@ export default function OfferApprovalWorkspace({
         </p>
       ) : (
         <>
-          {!reviewing && (
+          {browsing && (
             <div className={styles.toolbar}>
               <button disabled={frozen} onClick={() => void reload()}>
                 <RefreshCw size={15} />
@@ -933,7 +963,20 @@ export default function OfferApprovalWorkspace({
               </button>
             </div>
           )}
-          {reviewing && selected ? (
+          {creating ? (
+            <div className={styles.createPage}>
+              <button
+                type="button"
+                className={styles.link}
+                disabled={frozen}
+                onClick={() => setShowComposer(false)}
+              >
+                <ArrowLeft size={15} />
+                {tr("Quay lại danh sách", "Back to proposals")}
+              </button>
+              <section className={styles.panel}>{composer}</section>
+            </div>
+          ) : reviewing && selected ? (
             <div className={styles.reviewGrid}>
               <div className={styles.reviewContent}>
                 <button
@@ -944,6 +987,10 @@ export default function OfferApprovalWorkspace({
                     setReviewId(null);
                     setShowComposer(false);
                     setEditing(null);
+                    if (editing) {
+                      setForm(emptyFields);
+                      setApplicationId("");
+                    }
                   }}
                 >
                   <ArrowLeft size={15} />
@@ -954,7 +1001,7 @@ export default function OfferApprovalWorkspace({
                     {selected.candidate_name} · v{selected.version}
                   </p>
                   <div className={styles.sectionTitle}>
-                    <h2>
+                    <h2 ref={reviewHeadingRef} tabIndex={-1}>
                       {tr("Rà soát đề xuất Offer", "Review offer proposal")}
                     </h2>
                     <span
@@ -1426,7 +1473,7 @@ export default function OfferApprovalWorkspace({
                     {tr("Tiếp", "Next")}
                   </button>
                 </div>
-                {composer}
+                {!embedded && composer}
               </section>
               <aside className={`${styles.panel} ${styles.detailPanel}`}>
                 <h2>
@@ -1780,7 +1827,7 @@ export default function OfferApprovalWorkspace({
               </aside>
             </div>
           )}
-          {admin && !reviewing && (
+          {admin && browsing && (
             <details className={`${styles.panel} ${styles.admin}`}>
               <summary>
                 <SlidersHorizontal size={18} />

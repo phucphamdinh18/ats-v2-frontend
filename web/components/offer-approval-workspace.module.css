@@ -811,3 +811,31 @@
 @container (max-width: 920px) {
   .embedded .grid, .reviewGrid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.createPage {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 920px;
+}
+
+.createPage > button {
+  justify-self: start;
+}
+
+.createPage .composer {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.createPage .composer:focus,
+.reviewHeading h2:focus {
+  outline: none;
+}
+
+@container (max-width: 600px) {
+  .createPage .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
