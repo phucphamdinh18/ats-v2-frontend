@@ -302,7 +302,17 @@ it("assigns an Offer Approver from the modal through the existing separate grant
   await selectRecruiter(modal);
   fireEvent.change(modal.getByRole("combobox", { name: "Vai trò trên Job" }), { target: { value: "OFFER_APPROVER" } });
   fireEvent.click(modal.getByRole("button", { name: "Gán quyền" }));
+  api.workflow.mockImplementation(async ({ action }) => ({
+    approvers: action === "setup" ? [
+      { id: recruiter.user_id, display_name: null },
+      { id: inactive.user_id, display_name: " " },
+    ] : [],
+  }));
+  api.users.mockResolvedValue({ users: [recruiter, { ...inactive, display_name: null }] });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(api.workflow).toHaveBeenCalledWith({ action: "grant_approver_email", job_id: job.id, email: recruiter.email, enabled: true });
+  const approvers = within(screen.getByRole("region", { name: "Người duyệt Offer · DH / CEO" }));
+  expect(approvers.getByRole("cell", { name: recruiter.display_name })).toBeTruthy();
+  expect(approvers.getByRole("cell", { name: inactive.email })).toBeTruthy();
   expect(api.assign).not.toHaveBeenCalled();
 });

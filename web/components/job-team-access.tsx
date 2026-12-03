@@ -13,6 +13,7 @@ import {
   assignJobMember,
   assignJobRecruiter,
   changeJobMemberRole,
+  listAdminUserAccess,
   listJobMembers,
   listRecruitingTeam,
   removeJobMember,
@@ -136,7 +137,24 @@ export default function JobTeamAccess({
           onAccessLost();
       }
       if (approversResult.status === "fulfilled") {
-        setApprovers(approversResult.value.approvers || []);
+        const configured = approversResult.value.approvers || [];
+        let named = configured;
+        if (configured.some(approver => !approver.display_name?.trim())) {
+          try {
+            const { users } = await listAdminUserAccess();
+            const accounts = new Map(users.map(user => [user.user_id, user]));
+            named = configured.map(approver => {
+              const account = accounts.get(approver.id);
+              return {
+                ...approver,
+                display_name: approver.display_name?.trim() || account?.display_name?.trim() || account?.email || null,
+              };
+            });
+          } catch (cause) {
+            if (seq === read.current && cause instanceof ApiError && cause.status === 401) onAccessLost();
+          }
+        }
+        if (seq === read.current) setApprovers(named);
       } else {
         setApprovers([]);
         const e = approversResult.reason;
@@ -286,7 +304,9 @@ export default function JobTeamAccess({
 
   const team = loading ? undefined : members?.map(member => ({ ...member, display_name: member.display_name || member.email }));
   const approvalTeam = loading || approvalError ? undefined : approvers.map(a => ({
-    user_id: a.id, display_name: a.display_name, role: "OFFER_APPROVER" as const,
+    user_id: a.id,
+    display_name: a.display_name || tr("Chưa xác định tên", "Name unavailable"),
+    role: "OFFER_APPROVER" as const,
   }));
 
   function memberActions(m: JobMember) {
