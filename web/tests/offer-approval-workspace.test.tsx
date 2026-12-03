@@ -406,6 +406,28 @@ describe("Offer approval workflow", () => {
     ).toBe(true);
   });
 
+  it("lists Offer-ready candidates even with no proposals and preselects the application without saving", async () => {
+    mock.roles = ["TA_RECRUITER"];
+    mock.api.mockImplementation(async (body: { action: string }) =>
+      body.action === "list" ? [] : { approvers: [], templates: [] },
+    );
+    renderPage(true);
+    const eligible = await screen.findByRole("region", {
+      name: "Ứng viên ở cột Offer",
+    });
+    expect(screen.getByText("Job này chưa có Offer Proposal.")).toBeTruthy();
+    fireEvent.click(
+      within(eligible).getByRole("button", { name: "TEST Candidate" }),
+    );
+    expect(
+      (screen.getByLabelText("Ứng viên đang ở cột Offer") as HTMLSelectElement)
+        .value,
+    ).toBe(offerId);
+    expect(
+      mock.api.mock.calls.some(([command]) => command.action === "draft"),
+    ).toBe(false);
+  });
+
   it("logout removes the proposal and all write controls", async () => {
     renderPage();
     await screen.findByRole("button", { name: "Phê duyệt" });

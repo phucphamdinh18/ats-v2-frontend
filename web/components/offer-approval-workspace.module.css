@@ -198,9 +198,29 @@
   background: transparent !important;
   outline: 0;
 }
-.search:focus-within {
-  outline: 2px solid #007bc0;
-  outline-offset: 2px;
+.root .search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.root .search:focus-within {
+  outline: 2px solid #e0001b;
+  outline-offset: 1px;
+}
+.readyCandidates {
+  border-top: 1px solid var(--line, #d9e1e8);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.readyCandidates h3,
+.readyCandidates ul {
+  margin: 0;
+}
+.readyCandidates ul {
+  list-style: none;
+  padding: 0;
+}
+.readyCandidates li {
+  padding: 6px 0;
 }
 .form {
   display: grid;

@@ -44,6 +44,18 @@ const emptyFields = {
   start_date: "",
 };
 type DraftForm = typeof emptyFields;
+const candidatePageSize = 25;
+
+function readyApplications(board: Awaited<ReturnType<typeof listOfferBoard>>) {
+  return board.applications
+    .filter(
+      (item) =>
+        item.offer_status === "READY" &&
+        item.application.stage === "OFFER" &&
+        item.application.status === "ACTIVE",
+    )
+    .map((item) => item.application);
+}
 type Identity = { id: string; email: string; roles: string[]; active: boolean };
 export default function OfferApprovalWorkspace({
   embedded = false,
@@ -80,7 +92,16 @@ export default function OfferApprovalWorkspace({
   const [candidates, setCandidates] = useState<Application[]>([]);
   const [candidateQuery, setCandidateQuery] = useState("");
   const [candidateOffset, setCandidateOffset] = useState(0);
-  const [candidatePageFull, setCandidatePageFull] = useState(false);
+  const [appliedCandidateQuery, setAppliedCandidateQuery] = useState("");
+  const candidateMatches = candidates.filter((candidate) =>
+    candidate.candidate_name
+      .toLocaleLowerCase(locale)
+      .includes(appliedCandidateQuery),
+  );
+  const visibleCandidates = candidateMatches.slice(
+    candidateOffset,
+    candidateOffset + candidatePageSize,
+  );
   const [applicationId, setApplicationId] = useState("");
   const [form, setForm] = useState<DraftForm>(emptyFields);
   const [editing, setEditing] = useState<WorkflowOffer | null>(null);
@@ -306,12 +327,16 @@ export default function OfferApprovalWorkspace({
   }, [loseAccess, refreshRows]);
   useEffect(() => {
     const ticket = ++candidateTicket.current;
+    const accessEpoch = epoch.current;
+    let active = true;
     setSetup({ approvers: [], templates: [] });
     setCandidates([]);
     setApplicationId("");
     setApproverId("");
     setTemplateId("");
     setCandidateOffset(0);
+    setCandidateQuery("");
+    setAppliedCandidateQuery("");
     setEditing(null);
     setForm(emptyFields);
     if (!manager || !jobId) return;
@@ -320,7 +345,7 @@ export default function OfferApprovalWorkspace({
       listOfferBoard(jobId),
     ])
       .then(([config, result]) => {
-        if (ticket !== candidateTicket.current) return;
+        if (!active || accessEpoch !== epoch.current) return;
         setSetup(config);
         setApproverId(
           embedded
@@ -328,24 +353,29 @@ export default function OfferApprovalWorkspace({
             : config.approvers.find((a) => a.id !== identity?.id)?.id || "",
         );
         setTemplateId(config.templates[0]?.id || "");
-        const ready = result.applications.filter(
-          (item) =>
-            item.offer_status === "READY" &&
-            item.application.stage === "OFFER" &&
-            item.application.status === "ACTIVE",
-        );
-        setCandidatePageFull(ready.length > 25);
-        setCandidates(ready.slice(0, 25).map((item) => item.application));
+        if (ticket === candidateTicket.current) {
+          setCandidates(readyApplications(result));
+        }
       })
       .catch((e) => {
-        if (ticket === candidateTicket.current) {
+        if (active && accessEpoch === epoch.current) {
           if (e instanceof ApiError && e.status === 401) loseAccess();
           else if (e instanceof ApiError && e.status === 403)
             clearProtectedOfferData();
           setError(e instanceof Error ? e.message : "Không tải được Job.");
         }
       });
-  }, [jobId, manager, loseAccess, identity?.id, embedded]);
+    return () => {
+      active = false;
+    };
+  }, [
+    jobId,
+    manager,
+    loseAccess,
+    clearProtectedOfferData,
+    identity?.id,
+    embedded,
+  ]);
   useEffect(() => {
     if (manager && selected?.can_edit && selected.job_id)
       setJobId(selected.job_id);
@@ -388,6 +418,15 @@ export default function OfferApprovalWorkspace({
       setPending(null);
       if (!embedded) setSelected(null);
       if (command.action === "draft") {
+        if (!command.offer_id) {
+          candidateTicket.current++;
+          setCandidates((current) =>
+            current.filter(
+              (candidate) =>
+                candidate.application_id !== command.application_id,
+            ),
+          );
+        }
         setShowComposer(false);
         setEditing(null);
         setForm(emptyFields);
@@ -449,7 +488,10 @@ export default function OfferApprovalWorkspace({
   async function reload() {
     setError("");
     try {
-      await refreshRows(offset, selected?.id);
+      await Promise.all([
+        refreshRows(offset, selected?.id),
+        embedded && manager && jobId ? refreshCandidates() : undefined,
+      ]);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) loseAccess();
       else if (e instanceof ApiError && e.status === 403)
@@ -457,35 +499,28 @@ export default function OfferApprovalWorkspace({
       setError(offerError(e, en));
     }
   }
-  async function findCandidates(page: number) {
+  async function refreshCandidates() {
     const ticket = ++candidateTicket.current;
+    const result = await listOfferBoard(jobId);
+    if (ticket !== candidateTicket.current) return false;
+    setCandidates(readyApplications(result));
+    return true;
+  }
+  async function findCandidates() {
     try {
-      const query = candidateQuery.trim();
-      const result = await listOfferBoard(jobId);
-      if (ticket !== candidateTicket.current) return;
-      const ready = result.applications.filter(
-        (item) =>
-          item.offer_status === "READY" &&
-          item.application.stage === "OFFER" &&
-          item.application.status === "ACTIVE" &&
-          item.application.candidate_name
-            .toLocaleLowerCase(locale)
-            .includes(query.toLocaleLowerCase(locale)),
-      );
-      setCandidateOffset(page);
-      setCandidatePageFull(ready.length > page + 25);
-      setCandidates(
-        ready.slice(page, page + 25).map((item) => item.application),
-      );
-      setApplicationId("");
+      if (!(await refreshCandidates())) return;
+      setAppliedCandidateQuery(candidateQuery.trim().toLocaleLowerCase(locale));
+      changeCandidatePage(0);
     } catch (e) {
-      if (ticket === candidateTicket.current) {
-        if (e instanceof ApiError && e.status === 401) loseAccess();
-        else if (e instanceof ApiError && e.status === 403)
-          clearProtectedOfferData();
-        setError(offerError(e, en));
-      }
+      if (e instanceof ApiError && e.status === 401) loseAccess();
+      else if (e instanceof ApiError && e.status === 403)
+        clearProtectedOfferData();
+      setError(offerError(e, en));
     }
+  }
+  function changeCandidatePage(offset: number) {
+    setCandidateOffset(offset);
+    setApplicationId("");
   }
   function edit(o: WorkflowOffer) {
     setShowComposer(true);
@@ -533,7 +568,32 @@ export default function OfferApprovalWorkspace({
     const f = o.snapshot || o.fields;
     return `${new Intl.NumberFormat(en ? "en-GB" : "vi-VN").format(f.salary)} ${f.currency} / ${f.salary_period === "YEAR" ? tr("năm", "year") : tr("tháng", "month")}`;
   }
-  function openComposer() {
+  const readyCandidates = embedded && manager ? candidates : [];
+  const matchingReadyCandidates = readyCandidates.filter((candidate) =>
+    candidate.candidate_name
+      .toLocaleLowerCase(locale)
+      .includes(search.trim().toLocaleLowerCase(locale)),
+  );
+  const readyCandidateHint = tr(
+    "Chọn ứng viên ở cột Offer để tạo đề xuất.",
+    "Select a candidate in Offer to create a proposal.",
+  );
+
+  function openComposer(candidateId?: string) {
+    if (candidateId) {
+      const index = candidates.findIndex(
+        (candidate) => candidate.application_id === candidateId,
+      );
+      if (index === -1) return;
+      if (applicationId !== candidateId) setForm(emptyFields);
+      setEditing(null);
+      setCandidateQuery("");
+      setAppliedCandidateQuery("");
+      setCandidateOffset(
+        Math.floor(index / candidatePageSize) * candidatePageSize,
+      );
+      setApplicationId(candidateId);
+    }
     setReviewId(null);
     setShowComposer(true);
   }
@@ -721,7 +781,7 @@ export default function OfferApprovalWorkspace({
               </label>
               <button
                 disabled={frozen || !jobId}
-                onClick={() => void findCandidates(0)}
+                onClick={() => void findCandidates()}
               >
                 {tr("Tìm", "Search")}
               </button>
@@ -737,7 +797,7 @@ export default function OfferApprovalWorkspace({
                 <option value="">
                   {tr("Chọn ứng viên", "Select candidate")}
                 </option>
-                {candidates.map((a) => (
+                {visibleCandidates.map((a) => (
                   <option key={a.application_id} value={a.application_id}>
                     {a.candidate_name}
                   </option>
@@ -748,14 +808,21 @@ export default function OfferApprovalWorkspace({
               <button
                 disabled={frozen || candidateOffset === 0}
                 onClick={() =>
-                  void findCandidates(Math.max(0, candidateOffset - 25))
+                  changeCandidatePage(
+                    Math.max(0, candidateOffset - candidatePageSize),
+                  )
                 }
               >
                 {tr("Trang ứng viên trước", "Previous candidates")}
               </button>
               <button
-                disabled={frozen || !candidatePageFull}
-                onClick={() => void findCandidates(candidateOffset + 25)}
+                disabled={
+                  frozen ||
+                  candidateOffset + candidatePageSize >= candidateMatches.length
+                }
+                onClick={() =>
+                  changeCandidatePage(candidateOffset + candidatePageSize)
+                }
               >
                 {tr("Trang ứng viên tiếp", "Next candidates")}
               </button>
@@ -912,7 +979,7 @@ export default function OfferApprovalWorkspace({
               <button
                 className={styles.primary}
                 disabled={frozen}
-                onClick={openComposer}
+                onClick={() => openComposer()}
               >
                 <Plus size={17} />
                 {tr("Tạo đề xuất", "New proposal")}
@@ -1467,10 +1534,12 @@ export default function OfferApprovalWorkspace({
                     <p>
                       {rows.length === 0
                         ? manager
-                          ? tr(
-                              "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
-                              "Move a candidate to Offer, then select New proposal.",
-                            )
+                          ? readyCandidates.length
+                            ? readyCandidateHint
+                            : tr(
+                                "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
+                                "Move a candidate to Offer, then select New proposal.",
+                              )
                           : tr(
                               "Đề xuất sẽ xuất hiện tại đây sau khi được gửi.",
                               "Proposals will appear here after submission.",
@@ -1499,6 +1568,47 @@ export default function OfferApprovalWorkspace({
                     {filteredRows.length}{" "}
                     {tr("đề xuất trên trang này", "proposals on this page")}
                   </p>
+                )}
+                {readyCandidates.length > 0 && (
+                  <section
+                    className={styles.readyCandidates}
+                    aria-labelledby="ready-offer-candidates"
+                  >
+                    <h3 id="ready-offer-candidates">
+                      {tr("Ứng viên ở cột Offer", "Candidates in Offer")}
+                    </h3>
+                    <p className={styles.small}>
+                      {tr(
+                        "Đã vào cột Offer, chưa có đề xuất.",
+                        "In Offer stage and awaiting a proposal.",
+                      )}
+                    </p>
+                    {matchingReadyCandidates.length ? (
+                      <ul>
+                        {matchingReadyCandidates.map((candidate) => (
+                          <li key={candidate.application_id}>
+                            <button
+                              type="button"
+                              className={styles.link}
+                              disabled={frozen}
+                              onClick={() =>
+                                openComposer(candidate.application_id)
+                              }
+                            >
+                              {candidate.candidate_name}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className={styles.small}>
+                        {tr(
+                          "Không tìm thấy ứng viên theo tên.",
+                          "No candidates match this search.",
+                        )}
+                      </p>
+                    )}
+                  </section>
                 )}
                 {(!embedded || offset > 0 || rows.length >= 25) && (
                   <div className={styles.bar}>
@@ -1585,10 +1695,12 @@ export default function OfferApprovalWorkspace({
                     {manager && (
                       <p className={styles.stageNote}>
                         <CircleAlert size={16} aria-hidden="true" />
-                        {tr(
-                          "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
-                          "Move the candidate to Offer, then select New proposal.",
-                        )}
+                        {readyCandidates.length
+                          ? readyCandidateHint
+                          : tr(
+                              "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
+                              "Move the candidate to Offer, then select New proposal.",
+                            )}
                       </p>
                     )}
                   </div>
