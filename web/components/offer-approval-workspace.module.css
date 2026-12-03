@@ -839,3 +839,86 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Offer workspace hierarchy follows the proposal list and review screens. */
+.embedded .header { padding-bottom: 20px; }
+.embedded .header h2, .reviewHeading h2 { margin: 0 0 4px; font-size: clamp(24px, 2vw, 32px); line-height: 1.2; }
+.embedded .grid > .panel:first-child { display: flex; flex-direction: column; }
+.embedded .panelHeading h3, .embedded .detailPanel > h2 { font-size: 23px; }
+.embedded .detailPanel > h2 { padding-bottom: 9px; margin-bottom: 10px; }
+.embedded .detailPanel .sectionTitle > div > h3 { font-size: 22px; line-height: 1.2; }
+.proposalCount { margin: auto 0 0; padding-top: 22px; color: var(--muted); font-size: 13px; }
+.adminOnly { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 500; }
+.root .adminOnly + svg { margin-left: 10px; }
+
+.stepper[data-status="PENDING"] li[aria-current] { color: #8b5100; }
+.stepper[data-status="PENDING"] li[aria-current] .stepIcon { border-color: #b56e00; background: #fff0c2; color: #8b5100; }
+.deliveryFacts { padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.deliveryFacts dd::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #a9b3bf; }
+.deliveryFacts dd[data-sent="true"]::before { background: #277343; }
+
+.metrics { gap: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
+.assessmentSummary .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(112px, 1.25fr); }
+.assessmentDetail .metrics { padding: 5px 0; border-radius: 6px; background: #eaf2fc; }
+.metrics > .metric {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 3px 9px;
+  color: #334b64;
+}
+.metric + .metric { border-left: 1px solid var(--line); }
+.metrics .metric dt { display: block; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.metrics .metric dd { display: flex; align-items: center; gap: 7px; margin: 0; line-height: 1.15; }
+.metric[data-tone="proceed"] { color: #1d6738; }
+.metric[data-tone="concerns"] { color: #9a381c; }
+.assessmentDetail .metrics > .metric { flex-direction: row-reverse; align-items: center; justify-content: center; gap: 6px; }
+.assessmentDetail .metrics .metric dd { font-size: 14px; }
+.metrics > .decisionCard, .decisionCard { margin: 0; padding: 8px 10px; border-radius: 5px; background: #e9edf2; color: #334b64; }
+.metrics .decisionCard dt, .decisionCard dt { display: block; font-size: 12px; }
+.metrics .decisionCard dd, .decisionCard dd { margin: 2px 0 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.metrics > .decisionCard[data-decision="PROCEED"], .decisionCard[data-decision="PROCEED"] { background: #dcf3e3; color: #155c33; }
+.metrics > .decisionCard[data-decision="HOLD"], .decisionCard[data-decision="HOLD"] { background: #fff0c2; color: #754700; }
+.metrics > .decisionCard[data-decision="DECLINE"], .decisionCard[data-decision="DECLINE"] { background: #fbe5e7; color: #8e2333; }
+.decisionFallback { width: fit-content; }
+
+.reviewContent > .panel { padding: 12px 16px; }
+.reviewContent > .panel h3, .approvalPanel h3 { font-size: 21px; margin: 0 0 5px; line-height: 1.25; }
+.reviewContent .factRows > div { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; padding-block: 3px; }
+.approvalPanel > .stepper { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.root .approvalActions button { min-height: 44px; font-size: 15px; font-weight: 700; }
+.finalDecision { background: #f2f6fc; }
+.feedbackItem { padding: 0; }
+.feedbackItem .feedbackRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.05fr) auto minmax(0, 1.4fr) auto;
+  gap: 8px 12px;
+  width: 100%;
+  padding: 8px 12px;
+  color: var(--ink);
+  font-weight: 400;
+  list-style: none;
+}
+.feedbackRow::-webkit-details-marker { display: none; }
+.feedbackRow:focus-visible { outline: 2px solid #1769a1; outline-offset: 2px; }
+.feedbackAuthor { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.feedbackAuthor > .small { color: var(--muted); }
+.feedbackItem .feedbackRow > .badge { margin: 0; }
+.feedbackExcerpt { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.feedbackLink { color: #0754ad; font-size: 12px; font-weight: 700; display: flex; gap: 2px; align-items: center; }
+.feedbackItem details[open] .feedbackLink svg { transform: rotate(90deg); }
+.feedbackItem details > dl { padding: 9px 12px; margin: 0; border-top: 1px solid var(--line); }
+
+@container (max-width: 1130px) {
+  .feedbackItem .feedbackRow { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@container (max-width: 520px) {
+  .assessmentSummary .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
+  .metrics > .decisionCard { grid-column: 1 / -1; }
+  .assessmentDetail .metrics > .metric { flex-direction: column-reverse; align-items: start; }
+  .feedbackItem .feedbackRow { grid-template-columns: minmax(0, 1fr); }
+}

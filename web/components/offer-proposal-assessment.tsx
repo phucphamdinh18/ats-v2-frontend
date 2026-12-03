@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, CircleAlert, ThumbsUp, Users } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  CircleAlert,
+  ThumbsUp,
+  Users,
+} from "lucide-react";
 import { useLanguage } from "./language";
 import {
   listInterviewFeedback,
@@ -162,27 +168,40 @@ export function OfferAssessment({
       {sources ? (
         <>
           <dl className={styles.metrics}>
-            <div>
-              <dt>
-                <Users size={16} />
-                {tr("Feedback đã gửi", "Feedback submitted")}
-              </dt>
-              <dd>{sources.length}</dd>
-            </div>
-            <div>
-              <dt>
-                <ThumbsUp size={16} />
-                {tr("Người đề xuất tiếp tục", "Recommend proceed")}
-              </dt>
-              <dd>{reviewersProceed}</dd>
-            </div>
-            <div>
-              <dt>
-                <CircleAlert size={16} />
-                {tr("Feedback có quan ngại", "Concerns raised")}
-              </dt>
-              <dd>{concerns}</dd>
-            </div>
+            {[
+              {
+                Icon: Users,
+                label: tr("Feedback đã gửi", "Feedback submitted"),
+                value: sources.length,
+                tone: "feedback",
+              },
+              {
+                Icon: ThumbsUp,
+                label: tr("Người đề xuất tiếp tục", "Recommend proceed"),
+                value: reviewersProceed,
+                tone: "proceed",
+              },
+              {
+                Icon: CircleAlert,
+                label: tr("Feedback có quan ngại", "Concerns raised"),
+                value: concerns,
+                tone: "concerns",
+              },
+            ].map(({ Icon, label, value, tone }) => (
+              <div key={tone} className={styles.metric} data-tone={tone}>
+                <dt>{label}</dt>
+                <dd>
+                  <Icon aria-hidden="true" size={18} />
+                  {value}
+                </dd>
+              </div>
+            ))}
+            {onReview && (
+              <div className={styles.decisionCard} data-decision={decision}>
+                <dt>{tr("Quyết định cuối", "Final decision")}</dt>
+                <dd>{teamDecisionLabel(decision, en)}</dd>
+              </div>
+            )}
           </dl>
           {!onReview && mixed && (
             <p className={styles.warning}>
@@ -211,45 +230,50 @@ export function OfferAssessment({
                     feedback.recommendation;
                   return (
                     <li key={feedback.id} className={styles.feedbackItem}>
-                      <div className={styles.sectionTitle}>
-                        <div>
-                          <strong>
-                            {feedback.interviewer_name ||
-                              tr("Thành viên", "Team member")}
-                          </strong>
-                          <div className={styles.small}>
-                            {[role && (roles[role] || role), roundName, date]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </div>
-                        </div>
-                        <span
-                          className={styles.badge}
-                          data-status={
-                            recommendsProceed(feedback)
-                              ? "APPROVED"
-                              : "REJECTED"
-                          }
-                        >
-                          {label}
-                        </span>
-                      </div>
-                      <div className={styles.rating}>
-                        <span aria-hidden="true">
-                          {"★".repeat(Math.min(5, Math.max(0, feedback.score)))}
-                          {"☆".repeat(
-                            5 - Math.min(5, Math.max(0, feedback.score)),
-                          )}
-                        </span>
-                        <strong>{feedback.score}/5</strong>
-                      </div>
-                      <p>
-                        {feedback.summary ||
-                          tr("Chưa có tóm tắt.", "No summary provided.")}
-                      </p>
                       <details>
-                        <summary>
-                          {tr("Xem đầy đủ feedback", "View full feedback")}
+                        <summary className={styles.feedbackRow}>
+                          <span className={styles.feedbackAuthor}>
+                            <strong>
+                              {feedback.interviewer_name ||
+                                tr("Thành viên", "Team member")}
+                            </strong>
+                            <span className={styles.small}>
+                              {[role && (roles[role] || role), roundName, date]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                            <span className={styles.rating}>
+                              <span aria-hidden="true">
+                                {"★".repeat(
+                                  Math.min(5, Math.max(0, feedback.score)),
+                                )}
+                                {"☆".repeat(
+                                  5 - Math.min(5, Math.max(0, feedback.score)),
+                                )}
+                              </span>
+                              <strong>{feedback.score}/5</strong>
+                            </span>
+                          </span>
+                          <span
+                            className={styles.badge}
+                            data-status={
+                              recommendsProceed(feedback)
+                                ? "APPROVED"
+                                : recommendsAgainst(feedback)
+                                  ? "REJECTED"
+                                  : "PENDING"
+                            }
+                          >
+                            {label}
+                          </span>
+                          <span className={styles.feedbackExcerpt}>
+                            {feedback.summary ||
+                              tr("Chưa có tóm tắt.", "No summary provided.")}
+                          </span>
+                          <span className={styles.feedbackLink}>
+                            {tr("Xem đầy đủ feedback", "View feedback")}
+                            <ChevronRight size={15} aria-hidden="true" />
+                          </span>
                         </summary>
                         <dl className={styles.factRows}>
                           <div>
@@ -285,11 +309,13 @@ export function OfferAssessment({
               )}
         </p>
       )}
-      {onReview && (
-        <p className={styles.finalLabel}>
-          <strong>{tr("Quyết định cuối", "Final team decision")}</strong> ·{" "}
-          {teamDecisionLabel(decision, en)}
-        </p>
+      {onReview && !sources && (
+        <dl className={styles.decisionFallback}>
+          <div className={styles.decisionCard} data-decision={decision}>
+            <dt>{tr("Quyết định cuối", "Final decision")}</dt>
+            <dd>{teamDecisionLabel(decision, en)}</dd>
+          </div>
+        </dl>
       )}
     </section>
   );
@@ -344,6 +370,7 @@ export function ProposalProgress({
       className={styles.stepper}
       aria-label={en ? "Proposal progress" : "Tiến trình đề xuất"}
       data-response={!!includeResponse}
+      data-status={stage}
     >
       {labels.slice(0, includeResponse ? 5 : 4).map((label, i) => (
         <li

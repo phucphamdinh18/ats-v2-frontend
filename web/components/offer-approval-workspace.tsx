@@ -181,10 +181,11 @@ export default function OfferApprovalWorkspace({
       if (scopedJob && list.some((o) => o.job_id !== scopedJob.id))
         throw new ApiError("OFFER_JOB_MISMATCH");
       setRows(list);
-      if (focus) {
+      const target = focus || (embedded ? list[0]?.id : undefined);
+      if (target) {
         const result = await offerWorkflow<WorkflowOffer[]>({
           action: "detail",
-          offer_id: focus,
+          offer_id: target,
         });
         if (ticket === epoch.current && detail === detailTicket.current) {
           if (scopedJob && result.some((o) => o.job_id !== scopedJob.id))
@@ -195,7 +196,7 @@ export default function OfferApprovalWorkspace({
         }
       }
     },
-    [scopedJob?.id],
+    [embedded, scopedJob?.id],
   );
   useEffect(() => {
     const id = new URL(window.location.href).searchParams.get("offer");
@@ -936,7 +937,7 @@ export default function OfferApprovalWorkspace({
         </p>
       ) : (
         <>
-          {browsing && (
+          {browsing && !embedded && (
             <div className={styles.toolbar}>
               <button disabled={frozen} onClick={() => void reload()}>
                 <RefreshCw size={15} />
@@ -1011,6 +1012,12 @@ export default function OfferApprovalWorkspace({
                       {status(selected.status)}
                     </span>
                   </div>
+                  <p>
+                    {tr(
+                      "Kiểm tra thông tin đãi ngộ và chọn người duyệt trước khi gửi.",
+                      "Check compensation details and select an approver before submitting.",
+                    )}
+                  </p>
                 </header>
                 {stageNote}
                 <section className={styles.panel}>
@@ -1172,6 +1179,12 @@ export default function OfferApprovalWorkspace({
                           ))}
                       </select>
                     </label>
+                    <p className={styles.small}>
+                      {tr(
+                        "Chỉ người được phân công duyệt offer của Job này mới có thể duyệt đề xuất.",
+                        "Only assigned offer approvers can review this proposal.",
+                      )}
+                    </p>
                     {!setup.approvers.some((a) => a.id !== identity.id) && (
                       <p className={styles.small}>
                         {tr(
@@ -1307,12 +1320,25 @@ export default function OfferApprovalWorkspace({
                 <div className={styles.panelHeading}>
                   <div>
                     <h3>{tr("Danh sách đề xuất", "Proposals")}</h3>
-                    <p className={styles.small}>
-                      {rows.length}{" "}
-                      {tr("đề xuất trên trang này", "proposals on this page")}
-                    </p>
+                    {!embedded && (
+                      <p className={styles.small}>
+                        {rows.length}{" "}
+                        {tr("đề xuất trên trang này", "proposals on this page")}
+                      </p>
+                    )}
                   </div>
-                  <span className={styles.count}>{filteredRows.length}</span>
+                  {embedded ? (
+                    <button
+                      type="button"
+                      disabled={frozen}
+                      onClick={() => void reload()}
+                    >
+                      <RefreshCw size={15} />
+                      {tr("Tải lại danh sách", "Refresh list")}
+                    </button>
+                  ) : (
+                    <span className={styles.count}>{filteredRows.length}</span>
+                  )}
                 </div>
                 <div className={styles.filters}>
                   <label className={styles.search}>
@@ -1450,29 +1476,37 @@ export default function OfferApprovalWorkspace({
                     )}
                   </div>
                 )}
-                <div className={styles.bar}>
-                  <button
-                    disabled={frozen || offset === 0}
-                    onClick={() => {
-                      const n = Math.max(0, offset - 25);
-                      setOffset(n);
-                      void refreshRows(n).catch((e) => setError(String(e)));
-                    }}
-                  >
-                    {tr("Trước", "Previous")}
-                  </button>
-                  <span>{offset / 25 + 1}</span>
-                  <button
-                    disabled={frozen || rows.length < 25}
-                    onClick={() => {
-                      const n = offset + 25;
-                      setOffset(n);
-                      void refreshRows(n).catch((e) => setError(String(e)));
-                    }}
-                  >
-                    {tr("Tiếp", "Next")}
-                  </button>
-                </div>
+                {embedded && (
+                  <p className={styles.proposalCount}>
+                    {filteredRows.length}{" "}
+                    {tr("đề xuất trên trang này", "proposals on this page")}
+                  </p>
+                )}
+                {(!embedded || offset > 0 || rows.length >= 25) && (
+                  <div className={styles.bar}>
+                    <button
+                      disabled={frozen || offset === 0}
+                      onClick={() => {
+                        const n = Math.max(0, offset - 25);
+                        setOffset(n);
+                        void refreshRows(n).catch((e) => setError(String(e)));
+                      }}
+                    >
+                      {tr("Trước", "Previous")}
+                    </button>
+                    <span>{offset / 25 + 1}</span>
+                    <button
+                      disabled={frozen || rows.length < 25}
+                      onClick={() => {
+                        const n = offset + 25;
+                        setOffset(n);
+                        void refreshRows(n).catch((e) => setError(String(e)));
+                      }}
+                    >
+                      {tr("Tiếp", "Next")}
+                    </button>
+                  </div>
+                )}
                 {!embedded && composer}
               </section>
               <aside className={`${styles.panel} ${styles.detailPanel}`}>
@@ -1485,12 +1519,29 @@ export default function OfferApprovalWorkspace({
                 {!selected ? (
                   <div className={styles.detailEmpty}>
                     <ShieldCheck size={34} />
-                    <h3>{tr("Chọn một đề xuất", "Select a proposal")}</h3>
+                    <h3>
+                      {embedded && !rows.length
+                        ? tr(
+                            "Chưa có đề xuất để xem",
+                            "No proposal to review yet",
+                          )
+                        : tr("Chọn một đề xuất", "Select a proposal")}
+                    </h3>
                     <p>
-                      {tr(
-                        "Chọn tên ứng viên trong danh sách bên trái để xem chi tiết.",
-                        "Select a candidate in the list to view its details.",
-                      )}
+                      {embedded && !rows.length
+                        ? manager
+                          ? tr(
+                              "Đưa ứng viên vào cột Offer, rồi tạo và lưu bản nháp để xem luồng duyệt.",
+                              "Move a candidate to Offer, then create and save a draft to see the approval timeline.",
+                            )
+                          : tr(
+                              "Chi tiết sẽ xuất hiện khi có đề xuất được chia sẻ với bạn.",
+                              "Details appear when a proposal is shared with you.",
+                            )
+                        : tr(
+                            "Chọn tên ứng viên trong danh sách bên trái để xem chi tiết.",
+                            "Select a candidate in the list to view its details.",
+                          )}
                     </p>
                   </div>
                 ) : (
@@ -1506,7 +1557,7 @@ export default function OfferApprovalWorkspace({
                             <p className={styles.small}>
                               {selected.snapshot?.job_title ||
                                 selected.job_title}{" "}
-                              · v{selected.version}
+                              · {tr("Đề xuất", "Proposal")} v{selected.version}
                             </p>
                           </div>
                           <span
@@ -1539,10 +1590,12 @@ export default function OfferApprovalWorkspace({
                           onReview={() => openReview(selected)}
                           disabled={frozen}
                         />
-                        <dl className={styles.factRows}>
+                        <dl
+                          className={`${styles.factRows} ${styles.deliveryFacts}`}
+                        >
                           <div>
                             <dt>Offer Letter</dt>
-                            <dd>
+                            <dd data-sent={!!letterSent}>
                               {letterSent
                                 ? tr("Đã gửi", "Sent")
                                 : tr("Chưa gửi", "Not sent")}
@@ -1552,7 +1605,7 @@ export default function OfferApprovalWorkspace({
                             <dt>
                               {tr("Phản hồi ứng viên", "Candidate response")}
                             </dt>
-                            <dd>
+                            <dd data-sent={!!letterSent}>
                               {!letterSent
                                 ? tr("Chưa gửi", "Not sent")
                                 : ["ACCEPTED", "DECLINED", "EXPIRED"].includes(
@@ -1834,6 +1887,11 @@ export default function OfferApprovalWorkspace({
                 {tr(
                   "Cấu hình người duyệt & mẫu thư",
                   "Approvers & template settings",
+                )}
+                {embedded && (
+                  <span className={styles.adminOnly}>
+                    {tr("Chỉ Admin", "Admin only")}
+                  </span>
                 )}
                 <ChevronRight size={17} />
               </summary>
