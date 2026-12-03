@@ -797,7 +797,7 @@
 
 .stageNote { display: flex; align-items: flex-start; gap: 8px; }
 .stageNote svg { flex: none; color: #1d5fa8; }
-.warning, .reviewContent > .stageNote { background: #fff1d2; color: #714906; }
+.warning { background: #fff1d2; color: #714906; }
 
 .reviewGrid {
   display: grid;
@@ -929,6 +929,7 @@
 .feedbackAuthor > .small { color: var(--muted); }
 .feedbackItem .feedbackRow > .badge { margin: 0; }
 .feedbackExcerpt { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fullFeedback { padding: 12px; border-top: 1px solid var(--line); overflow-x: auto; }
 .feedbackLink { color: #0754ad; font-size: 12px; font-weight: 700; display: flex; gap: 2px; align-items: center; }
 .feedbackItem details[open] .feedbackLink svg { transform: rotate(90deg); }
 .feedbackItem details > dl { padding: 9px 12px; margin: 0; border-top: 1px solid var(--line); }

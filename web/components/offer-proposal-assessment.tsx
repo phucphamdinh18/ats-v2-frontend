@@ -8,6 +8,7 @@ import {
   ThumbsUp,
   Users,
 } from "lucide-react";
+import FeedbackSummary, { feedbackSummaryExcerpt } from "./feedback-summary";
 import { useLanguage } from "./language";
 import {
   listInterviewFeedback,
@@ -26,6 +27,7 @@ type Assessment = {
   applicationId: string;
   jobId: string;
   sources: FeedbackSource[] | null;
+  incomplete?: boolean;
 };
 const pageSize = 25;
 
@@ -61,19 +63,25 @@ export function useOfferAssessment(
         if (page.length < pageSize) break;
       }
       const sources: FeedbackSource[] = [];
+      let incomplete = false;
       for (const round of rounds) {
         if (!current) return;
-        const submitted = await listInterviewFeedback(round.id);
-        sources.push(
-          ...submitted
-            .filter(
-              (feedback) =>
-                feedback.interview_id === round.id && !!feedback.submitted_at,
-            )
-            .map((feedback) => ({ round, feedback })),
-        );
+        try {
+          const submitted = await listInterviewFeedback(round.id);
+          sources.push(
+            ...submitted
+              .filter(
+                (feedback) =>
+                  feedback.interview_id === round.id && !!feedback.submitted_at,
+              )
+              .map((feedback) => ({ round, feedback })),
+          );
+        } catch {
+          incomplete = true;
+        }
       }
-      if (current) setAssessment({ applicationId: id, jobId: job, sources });
+      if (current)
+        setAssessment({ applicationId: id, jobId: job, sources, incomplete });
     }
     void readAssessment(applicationId, jobId).catch(() => {
       if (current) setAssessment({ applicationId, jobId, sources: null });
@@ -89,7 +97,7 @@ export function useOfferAssessment(
     assessment?.jobId !== jobId
   )
     return undefined;
-  return assessment?.sources;
+  return assessment;
 }
 
 const recommendsProceed = (f: InterviewFeedback) =>
@@ -112,18 +120,19 @@ export function teamDecisionLabel(
 }
 
 export function OfferAssessment({
-  sources,
+  assessment,
   onReview,
   disabled,
   decision,
 }: {
-  sources: FeedbackSource[] | null | undefined;
+  assessment: Assessment | null | undefined;
   onReview?: () => void;
   disabled?: boolean;
   decision?: TeamDecision;
 }) {
   const { locale } = useLanguage();
   const en = locale === "en";
+  const sources = assessment?.sources;
   const tr = (vi: string, english: string) => (en ? english : vi);
   const reviewersProceed = new Set(
     sources
@@ -177,7 +186,10 @@ export function OfferAssessment({
               },
               {
                 Icon: ThumbsUp,
-                label: tr("Người đề xuất tiếp tục", "Recommend proceed"),
+                label: tr(
+                  "Người đề xuất tiếp tục",
+                  "Reviewers recommend proceeding",
+                ),
                 value: reviewersProceed,
                 tone: "proceed",
               },
@@ -203,6 +215,14 @@ export function OfferAssessment({
               </div>
             )}
           </dl>
+          {assessment?.incomplete && (
+            <p className={styles.warning} role="status">
+              {tr(
+                "Chưa tải đủ feedback của tất cả các vòng. Số liệu chỉ tính feedback đã tải.",
+                "Some interview rounds could not be loaded. Counts include loaded feedback only.",
+              )}
+            </p>
+          )}
           {!onReview && mixed && (
             <p className={styles.warning}>
               {tr(
@@ -215,9 +235,10 @@ export function OfferAssessment({
             (sources.length ? (
               <ul className={styles.feedbackList}>
                 {sources.map(({ round, feedback }) => {
-                  const role = round.participants.find(
+                  const participant = round.participants.find(
                     (p) => p.id === feedback.interviewer_id,
-                  )?.role;
+                  );
+                  const role = participant?.role;
                   const roundName = round.round_number
                     ? tr("Vòng", "Round") + " " + round.round_number
                     : tr("Phỏng vấn", "Interview");
@@ -235,6 +256,7 @@ export function OfferAssessment({
                           <span className={styles.feedbackAuthor}>
                             <strong>
                               {feedback.interviewer_name ||
+                                participant?.display_name ||
                                 tr("Thành viên", "Team member")}
                             </strong>
                             <span className={styles.small}>
@@ -267,14 +289,25 @@ export function OfferAssessment({
                             {label}
                           </span>
                           <span className={styles.feedbackExcerpt}>
-                            {feedback.summary ||
-                              tr("Chưa có tóm tắt.", "No summary provided.")}
+                            {feedback.summary
+                              ? feedbackSummaryExcerpt(feedback.summary) ||
+                                tr(
+                                  "Xem nội dung đã định dạng",
+                                  "View formatted summary",
+                                )
+                              : tr("Chưa có tóm tắt.", "No summary provided.")}
                           </span>
                           <span className={styles.feedbackLink}>
                             {tr("Xem đầy đủ feedback", "View feedback")}
                             <ChevronRight size={15} aria-hidden="true" />
                           </span>
                         </summary>
+                        {feedback.summary && (
+                          <div className={styles.fullFeedback}>
+                            <strong>{tr("Tóm tắt", "Summary")}</strong>
+                            <FeedbackSummary value={feedback.summary} />
+                          </div>
+                        )}
                         <dl className={styles.factRows}>
                           <div>
                             <dt>{tr("Điểm mạnh", "Strengths")}</dt>
@@ -291,9 +324,11 @@ export function OfferAssessment({
                 })}
               </ul>
             ) : (
-              <p className={styles.small}>
-                {tr("Chưa có feedback đã gửi.", "No submitted feedback.")}
-              </p>
+              !assessment?.incomplete && (
+                <p className={styles.small}>
+                  {tr("Chưa có feedback đã gửi.", "No submitted feedback.")}
+                </p>
+              )
             ))}
         </>
       ) : (

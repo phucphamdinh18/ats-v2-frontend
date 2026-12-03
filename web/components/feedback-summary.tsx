@@ -74,6 +74,20 @@ export function feedbackSummaryEditorContent(value: string) {
   return container.innerHTML;
 }
 
+export function feedbackSummaryExcerpt(value: string, maxLength = 180) {
+  let text = value;
+  if (value.startsWith(formatPrefix)) {
+    if (typeof document === "undefined") return "";
+    const container = document.createElement("div");
+    container.innerHTML = cleanSummaryHtml(value.slice(formatPrefix.length));
+    container.querySelectorAll("p, li, br, td, th, tr").forEach((block) => block.after(" "));
+    text = container.textContent || "";
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  if (text.length <= maxLength) return text;
+  return text.slice(0, maxLength).trimEnd() + "…";
+}
+
 export default function FeedbackSummary({ value }: { value: string }) {
   const formatted = value.startsWith(formatPrefix);
   const html = useMemo(() => formatted && typeof window !== "undefined"

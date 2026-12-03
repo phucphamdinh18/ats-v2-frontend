@@ -25,7 +25,7 @@ import {
   type WorkflowOffer,
   type OfferSetup,
 } from "@/lib/offer-approval";
-import { listOfferBoard, offerLaneStatuses } from "@/lib/offers";
+import { listOfferBoard } from "@/lib/offers";
 import type { Job } from "@/lib/policy";
 import {
   OfferAssessment,
@@ -69,8 +69,11 @@ export default function OfferApprovalWorkspace({
   const [teamDecision, setTeamDecision] = useState<TeamDecision | "">("");
   const [stage, setStage] = useState<{
     applicationId: string;
+    jobId: string;
     value: string | null;
+    inOffer: boolean | null;
   } | null>(null);
+  const [stageCheck, setStageCheck] = useState(0);
   const [showComposer, setShowComposer] = useState(false);
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -134,22 +137,38 @@ export default function OfferApprovalWorkspace({
     setStage(null);
     if (!reviewApplicationId || !reviewJobId) return;
     let current = true;
-    void applicationDetail(reviewJobId, reviewApplicationId)
-      .then(({ application }) => {
-        if (current && application.application_id === reviewApplicationId)
-          setStage({
-            applicationId: reviewApplicationId,
-            value: application.stage,
-          });
-      })
-      .catch(() => {
-        if (current)
-          setStage({ applicationId: reviewApplicationId, value: null });
+    void Promise.allSettled([
+      applicationDetail(reviewJobId, reviewApplicationId),
+      manager ? listOfferBoard(reviewJobId) : undefined,
+    ]).then(([detail, board]) => {
+      if (!current) return;
+      const application =
+        detail.status === "fulfilled" ? detail.value.application : null;
+      const inOffer =
+        board.status === "fulfilled" && board.value
+          ? board.value.applications.some(
+              ({ application: row }) =>
+                row.application_id === reviewApplicationId &&
+                row.stage === "OFFER" &&
+                row.status === "ACTIVE",
+            )
+          : null;
+      setStage({
+        applicationId: reviewApplicationId,
+        jobId: reviewJobId,
+        value: inOffer
+          ? "OFFER"
+          : application?.application_id === reviewApplicationId &&
+              (application.stage !== "INTERVIEW" || inOffer === false)
+            ? application.stage
+            : null,
+        inOffer,
       });
+    });
     return () => {
       current = false;
     };
-  }, [reviewApplicationId, reviewJobId]);
+  }, [reviewApplicationId, reviewJobId, manager, stageCheck]);
   const clearProtectedOfferData = useCallback(() => {
     epoch.current++;
     candidateTicket.current++;
@@ -480,7 +499,22 @@ export default function OfferApprovalWorkspace({
         if (e.status === 401) loseAccess();
         else if (e.status === 403) clearProtectedOfferData();
       }
-      setError(offerError(e, en));
+      if (
+        command.action === "submit" &&
+        e instanceof ApiError &&
+        e.message === "APPLICATION_NOT_READY"
+      ) {
+        setStage(null);
+        setStageCheck((check) => check + 1);
+        setError(
+          tr(
+            "ATS chưa xác nhận hồ sơ còn ở cột Offer hoặc quyết định Tiếp tục làm offer đã lưu. Hãy kiểm tra trạng thái bên dưới và tải lại đề xuất nếu vừa có người chỉnh sửa.",
+            "ATS could not confirm the application is still in Offer or that the saved decision is Proceed to offer. Check the status below and reload the proposal if it was just edited.",
+          ),
+        );
+      } else {
+        setError(offerError(e, en));
+      }
     } finally {
       if (ticket === epoch.current) setSaving(false);
     }
@@ -663,30 +697,48 @@ export default function OfferApprovalWorkspace({
     selectedFields.salary > 0 &&
     /^[A-Z]{3}$/.test(selectedFields.currency) &&
     ["MONTH", "YEAR"].includes(selectedFields.salary_period);
-  const submissionBlocker = !setup.approvers.some(
-    (approver) => approver.id === approverId && approver.id !== identity?.id,
-  )
-    ? tr(
-        "Chọn DH/CEO được cấp quyền duyệt cho Job này.",
-        "Select an eligible DH/CEO approver assigned to this Job.",
-      )
-    : !setup.templates.some((template) => template.id === templateId)
+  const currentStage =
+    stage &&
+    stage.applicationId === selected?.application_id &&
+    stage.jobId === selected.job_id
+      ? stage
+      : null;
+  const stageBlocker = !currentStage
+    ? tr("Đang kiểm tra cột Offer…", "Checking Offer stage…")
+    : currentStage.inOffer === false
       ? tr(
-          "Chọn mẫu Offer Letter đã đăng ký.",
-          "Select a registered Offer Letter template.",
+          "Hồ sơ hiện không có trong cột Offer. Kiểm tra lại ở Pipeline trước khi gửi duyệt.",
+          "This application is currently outside the Offer column. Check Pipeline before submitting.",
         )
-      : showComposer || !hasValidCompensation
+      : currentStage.inOffer === null
+        ? tr("Chưa xác minh được cột Offer.", "Could not verify Offer stage.")
+        : "";
+  const submissionBlocker =
+    (reviewing ? stageBlocker : "") ||
+    (!setup.approvers.some(
+      (approver) => approver.id === approverId && approver.id !== identity?.id,
+    )
+      ? tr(
+          "Chọn DH/CEO được cấp quyền duyệt cho Job này.",
+          "Select an eligible DH/CEO approver assigned to this Job.",
+        )
+      : !setup.templates.some((template) => template.id === templateId)
         ? tr(
-            "Hoàn tất và lưu thông tin đãi ngộ trước khi gửi.",
-            "Complete and save the compensation details before submitting.",
+            "Chọn mẫu Offer Letter đã đăng ký.",
+            "Select a registered Offer Letter template.",
           )
-        : teamDecision !== "PROCEED" ||
-            selected?.fields.team_decision !== "PROCEED"
+        : showComposer || !hasValidCompensation
           ? tr(
-              "Lưu quyết định Tiếp tục làm offer trong bản nháp trước khi gửi.",
-              "Save a Proceed to offer decision in the draft before submitting.",
+              "Hoàn tất và lưu thông tin đãi ngộ trước khi gửi.",
+              "Complete and save the compensation details before submitting.",
             )
-          : "";
+          : teamDecision !== "PROCEED" ||
+              selected?.fields.team_decision !== "PROCEED"
+            ? tr(
+                "Lưu quyết định Tiếp tục làm offer trong bản nháp trước khi gửi.",
+                "Save a Proceed to offer decision in the draft before submitting.",
+              )
+            : "");
   const approverName =
     setup.approvers.find((a) => a.id === selected?.approver_id)?.display_name ||
     (selected?.can_approve
@@ -702,17 +754,27 @@ export default function OfferApprovalWorkspace({
       selected.deliveries.some(
         (d) => d.kind === "OFFER_LETTER" && d.state === "SENT",
       ));
-  const inOfferLane =
-    selected && offerLaneStatuses.some((status) => selected.status === status);
   const stageNote = !letterSent &&
     selected &&
     ["DRAFT", "PENDING", "APPROVED"].includes(selected.status) && (
       <p className={styles.stageNote}>
         <CircleAlert size={16} aria-hidden="true" />
-        {tr(
-          "Ứng viên phải được chuyển sang Offer từ Pipeline trước khi tạo và gửi đề xuất. Offer Letter được gửi sau khi DH/CEO duyệt.",
-          "Move the candidate to Offer in Pipeline before creating and submitting a proposal. The Offer Letter is sent after DH/CEO approval.",
-        )}
+        <span>
+          {reviewing &&
+            currentStage?.inOffer &&
+            selected.status === "DRAFT" && (
+              <>
+                {tr(
+                  "Hồ sơ đã ở cột Offer.",
+                  "The application is in the Offer column.",
+                )}{" "}
+              </>
+            )}
+          {tr(
+            "Offer Letter được gửi sau khi DH/CEO duyệt.",
+            "The Offer Letter is sent after DH/CEO approval.",
+          )}
+        </span>
       </p>
     );
   const composer =
@@ -1154,13 +1216,13 @@ export default function OfferApprovalWorkspace({
                     <div>
                       <dt>{tr("Giai đoạn hiện tại", "Current stage")}</dt>
                       <dd>
-                        {stage?.applicationId === selected.application_id
-                          ? stage.value === "INTERVIEW"
-                            ? inOfferLane
-                              ? "Offer"
-                              : tr("Phỏng vấn", "Interview")
-                            : (stage.value ??
-                              tr("Không có dữ liệu", "Unavailable"))
+                        {currentStage
+                          ? currentStage.value === "OFFER"
+                            ? "Offer"
+                            : currentStage.value === "INTERVIEW"
+                              ? tr("Phỏng vấn", "Interview")
+                              : (currentStage.value ??
+                                tr("Không có dữ liệu", "Unavailable"))
                           : tr("Đang tải…", "Loading…")}
                       </dd>
                     </div>
@@ -1210,7 +1272,7 @@ export default function OfferApprovalWorkspace({
                   )}
                 </section>
                 <section className={styles.panel}>
-                  <OfferAssessment sources={assessment} />
+                  <OfferAssessment assessment={assessment} />
                   {manager && selected.can_edit ? (
                     <fieldset
                       className={styles.finalDecision}
@@ -1342,6 +1404,19 @@ export default function OfferApprovalWorkspace({
                         <p className={styles.small} role="status">
                           {submissionBlocker}
                         </p>
+                      )}
+                      {currentStage && currentStage.inOffer !== true && (
+                        <button
+                          type="button"
+                          className={styles.link}
+                          disabled={frozen}
+                          onClick={() => {
+                            setStage(null);
+                            setStageCheck((check) => check + 1);
+                          }}
+                        >
+                          {tr("Kiểm tra lại cột Offer", "Recheck Offer stage")}
+                        </button>
                       )}
                       <button
                         type="button"
@@ -1757,7 +1832,7 @@ export default function OfferApprovalWorkspace({
                         </dl>
                         <OfferAssessment
                           decision={selectedFields?.team_decision}
-                          sources={assessment}
+                          assessment={assessment}
                           onReview={() => openReview(selected)}
                           disabled={frozen}
                         />

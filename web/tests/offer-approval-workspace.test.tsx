@@ -587,6 +587,34 @@ describe("Job Offer proposals and review", () => {
     },
   );
 
+  it("rechecks the Pipeline Offer column for an existing draft", async () => {
+    mock.roles = ["ADMIN"];
+    const readyBoard = await mock.board();
+    mock.board.mockResolvedValue({ applications: [] });
+    mock.api.mockImplementation(async ({ action }) =>
+      action === "setup"
+        ? { approvers: [], templates: [] }
+        : [proposal("DRAFT")],
+    );
+    renderPage(true);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Xem đánh giá" }),
+    );
+    await screen.findByText(/Hồ sơ hiện không có trong cột Offer/);
+    expect(
+      (screen.getByRole("button", { name: "Gửi duyệt" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    mock.board.mockResolvedValue(readyBoard);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Kiểm tra lại cột Offer" }),
+    );
+    await screen.findByText(/Hồ sơ đã ở cột Offer/);
+    expect(
+      screen.queryByText(/Hồ sơ hiện không có trong cột Offer/),
+    ).toBeNull();
+  });
+
   it("reviews only submitted feedback in the current application, flags disagreement, and blocks incomplete submission", async () => {
     mock.roles = ["ADMIN"];
     const round = {
@@ -613,7 +641,8 @@ describe("Job Offer proposals and review", () => {
         interviewer_name: "Reviewer A",
         score: 4,
         recommendation: "YES",
-        summary: "Supports next step",
+        summary:
+          "ats-feedback-html:v1\n<ul><li><strong>Supports next step</strong></li></ul>",
         strengths: "Evidence from round two",
         submitted_at: round.starts_at,
       },
@@ -677,8 +706,19 @@ describe("Job Offer proposals and review", () => {
     });
     expect(screen.queryByText("Supports next step")).toBeNull();
     fireEvent.click(viewAssessment);
-    await screen.findByText("Supports next step");
-    expect(screen.getByText("Recommends stopping")).toBeTruthy();
+    const excerpt = await screen.findByText("Supports next step", {
+      selector: "summary span",
+    });
+    expect(screen.queryByText(/ats-feedback-html/)).toBeNull();
+    const roundDetails = excerpt.closest("details")!;
+    const fullSummary = within(roundDetails).getByText("Supports next step", {
+      selector: "li strong",
+    });
+    expect(fullSummary.closest("ul")).toBeTruthy();
+    expect(fullSummary.closest("summary")).toBeNull();
+    expect(
+      screen.getByText("Recommends stopping", { selector: "summary span" }),
+    ).toBeTruthy();
     expect(
       screen.getByText("Có cả đề xuất tiếp tục và đề xuất dừng."),
     ).toBeTruthy();
@@ -692,7 +732,8 @@ describe("Job Offer proposals and review", () => {
       (screen.getByRole("button", { name: "Gửi duyệt" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    expect(screen.getByText(/Chọn DH\/CEO được cấp quyền/)).toBeTruthy();
+    expect(await screen.findByText(/Chọn DH\/CEO được cấp quyền/)).toBeTruthy();
+    expect(screen.getByText(/Hồ sơ đã ở cột Offer/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Người duyệt DH / CEO"), {
       target: { value: offerId },
     });
