@@ -380,6 +380,15 @@ describe("Offer approval workflow", () => {
             status: "ACTIVE",
           },
         },
+        ...Array.from({ length: 25 }, (_, index) => ({
+          offer_status: "READY",
+          application: {
+            application_id: `candidate-${index}`,
+            candidate_name: `Eligible candidate ${index}`,
+            stage: "OFFER",
+            status: "ACTIVE",
+          },
+        })),
         {
           offer_status: "READY",
           application: {
@@ -398,6 +407,13 @@ describe("Offer approval workflow", () => {
     ).toBeTruthy();
     expect(
       screen.queryByRole("option", { name: "Still in Interview" }),
+    ).toBeNull();
+    expect(
+      screen.getAllByRole("combobox", { name: "Ứng viên đang ở cột Offer" }),
+    ).toHaveLength(1);
+    expect(screen.queryByLabelText("Tìm ứng viên trong Job")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Trang ứng viên tiếp" }),
     ).toBeNull();
     expect(mock.board).toHaveBeenCalledWith(jobId);
     expect(

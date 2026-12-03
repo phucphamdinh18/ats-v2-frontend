@@ -44,7 +44,6 @@ const emptyFields = {
   start_date: "",
 };
 type DraftForm = typeof emptyFields;
-const candidatePageSize = 25;
 
 function readyApplications(board: Awaited<ReturnType<typeof listOfferBoard>>) {
   return board.applications
@@ -93,18 +92,6 @@ export default function OfferApprovalWorkspace({
   const [selected, setSelected] = useState<WorkflowOffer | null>(null);
   const [offset, setOffset] = useState(0);
   const [candidates, setCandidates] = useState<Application[]>([]);
-  const [candidateQuery, setCandidateQuery] = useState("");
-  const [candidateOffset, setCandidateOffset] = useState(0);
-  const [appliedCandidateQuery, setAppliedCandidateQuery] = useState("");
-  const candidateMatches = candidates.filter((candidate) =>
-    candidate.candidate_name
-      .toLocaleLowerCase(locale)
-      .includes(appliedCandidateQuery),
-  );
-  const visibleCandidates = candidateMatches.slice(
-    candidateOffset,
-    candidateOffset + candidatePageSize,
-  );
   const [applicationId, setApplicationId] = useState("");
   const [form, setForm] = useState<DraftForm>(emptyFields);
   const [editing, setEditing] = useState<WorkflowOffer | null>(null);
@@ -353,9 +340,6 @@ export default function OfferApprovalWorkspace({
     setApplicationId("");
     setApproverId("");
     setTemplateId("");
-    setCandidateOffset(0);
-    setCandidateQuery("");
-    setAppliedCandidateQuery("");
     setEditing(null);
     setForm(emptyFields);
     if (!manager || !jobId) return;
@@ -536,25 +520,9 @@ export default function OfferApprovalWorkspace({
   async function refreshCandidates() {
     const ticket = ++candidateTicket.current;
     const result = await listOfferBoard(jobId);
-    if (ticket !== candidateTicket.current) return false;
-    setCandidates(readyApplications(result));
-    return true;
-  }
-  async function findCandidates() {
-    try {
-      if (!(await refreshCandidates())) return;
-      setAppliedCandidateQuery(candidateQuery.trim().toLocaleLowerCase(locale));
-      changeCandidatePage(0);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) loseAccess();
-      else if (e instanceof ApiError && e.status === 403)
-        clearProtectedOfferData();
-      setError(offerError(e, en));
+    if (ticket === candidateTicket.current) {
+      setCandidates(readyApplications(result));
     }
-  }
-  function changeCandidatePage(offset: number) {
-    setCandidateOffset(offset);
-    setApplicationId("");
   }
   function edit(o: WorkflowOffer) {
     setShowComposer(true);
@@ -615,17 +583,14 @@ export default function OfferApprovalWorkspace({
 
   function openComposer(candidateId?: string) {
     if (candidateId) {
-      const index = candidates.findIndex(
-        (candidate) => candidate.application_id === candidateId,
-      );
-      if (index === -1) return;
+      if (
+        !candidates.some(
+          (candidate) => candidate.application_id === candidateId,
+        )
+      )
+        return;
       if (applicationId !== candidateId) setForm(emptyFields);
       setEditing(null);
-      setCandidateQuery("");
-      setAppliedCandidateQuery("");
-      setCandidateOffset(
-        Math.floor(index / candidatePageSize) * candidatePageSize,
-      );
       setApplicationId(candidateId);
     }
     setReviewId(null);
@@ -831,65 +796,27 @@ export default function OfferApprovalWorkspace({
           </label>
         )}
         {!editing && (
-          <>
-            <div className={styles.bar}>
-              <label>
-                {tr("Tìm ứng viên trong Job", "Find candidate in Job")}
-                <input
-                  value={candidateQuery}
-                  disabled={frozen}
-                  onChange={(e) => setCandidateQuery(e.target.value)}
-                />
-              </label>
-              <button
-                disabled={frozen || !jobId}
-                onClick={() => void findCandidates()}
-              >
-                {tr("Tìm", "Search")}
-              </button>
-            </div>
-            <label>
-              {tr("Ứng viên đang ở cột Offer", "Candidate in Offer")}
-              <select
-                disabled={frozen}
-                required
-                value={applicationId}
-                onChange={(e) => setApplicationId(e.target.value)}
-              >
-                <option value="">
-                  {tr("Chọn ứng viên", "Select candidate")}
+          <label>
+            {tr("Ứng viên đang ở cột Offer", "Candidate in Offer")}
+            <select
+              disabled={frozen}
+              required
+              value={applicationId}
+              onChange={(e) => setApplicationId(e.target.value)}
+            >
+              <option value="">
+                {tr("Chọn ứng viên", "Select candidate")}
+              </option>
+              {candidates.map((candidate) => (
+                <option
+                  key={candidate.application_id}
+                  value={candidate.application_id}
+                >
+                  {candidate.candidate_name}
                 </option>
-                {visibleCandidates.map((a) => (
-                  <option key={a.application_id} value={a.application_id}>
-                    {a.candidate_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className={styles.bar}>
-              <button
-                disabled={frozen || candidateOffset === 0}
-                onClick={() =>
-                  changeCandidatePage(
-                    Math.max(0, candidateOffset - candidatePageSize),
-                  )
-                }
-              >
-                {tr("Trang ứng viên trước", "Previous candidates")}
-              </button>
-              <button
-                disabled={
-                  frozen ||
-                  candidateOffset + candidatePageSize >= candidateMatches.length
-                }
-                onClick={() =>
-                  changeCandidatePage(candidateOffset + candidatePageSize)
-                }
-              >
-                {tr("Trang ứng viên tiếp", "Next candidates")}
-              </button>
-            </div>
-          </>
+              ))}
+            </select>
+          </label>
         )}
         <form
           id={
