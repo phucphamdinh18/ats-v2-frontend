@@ -922,3 +922,13 @@
   .assessmentDetail .metrics > .metric { flex-direction: column-reverse; align-items: start; }
   .feedbackItem .feedbackRow { grid-template-columns: minmax(0, 1fr); }
 }
+
+.proposalPlaceholder > h3 { font-size: 18px; }
+.proposalPlaceholder .assessmentSummary { margin-block: 12px; }
+.proposalPlaceholder .assessmentSummary .small { margin: 4px 0 0; }
+.proposalPlaceholder .deliveryFacts dd::before { content: none; }
+.proposalPlaceholder .stepIcon { background: #f6f8fa; }
+.embedded .createPage { max-width: none; }
+.createPage .approvalPanel > p { margin: 8px 0 14px; color: var(--muted); }
+.createPage .form { border-top: 1px solid var(--line); padding-top: 12px; }
+.createPage .form h3 { margin-bottom: 0; }

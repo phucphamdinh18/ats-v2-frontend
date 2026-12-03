@@ -719,7 +719,13 @@ export default function OfferApprovalWorkspace({
           </>
         )}
         <form
-          id={reviewing ? "review-offer-draft-form" : undefined}
+          id={
+            reviewing
+              ? "review-offer-draft-form"
+              : creating
+                ? "create-offer-draft-form"
+                : undefined
+          }
           className={styles.form}
           onSubmit={(e) => {
             e.preventDefault();
@@ -731,6 +737,11 @@ export default function OfferApprovalWorkspace({
             saveDraft(fields, applicationId, editing);
           }}
         >
+          {creating && (
+            <h3 className={styles.wide}>
+              {tr("Vị trí và đãi ngộ", "Role & compensation")}
+            </h3>
+          )}
           {(
             [
               "level",
@@ -821,7 +832,7 @@ export default function OfferApprovalWorkspace({
               }
             />
           </label>
-          {!reviewing && (
+          {!reviewing && !creating && (
             <button
               className={styles.primary}
               disabled={frozen || !applicationId}
@@ -975,7 +986,29 @@ export default function OfferApprovalWorkspace({
                 <ArrowLeft size={15} />
                 {tr("Quay lại danh sách", "Back to proposals")}
               </button>
-              <section className={styles.panel}>{composer}</section>
+              <div className={styles.reviewGrid}>
+                <section className={styles.panel}>{composer}</section>
+                <aside className={`${styles.panel} ${styles.approvalPanel}`}>
+                  <ProposalProgress />
+                  <h3>{tr("Phê duyệt", "Approval")}</h3>
+                  <p>
+                    {tr(
+                      "Lưu bản nháp để xem feedback phỏng vấn, xác nhận quyết định và chọn người duyệt.",
+                      "Save the draft to review interview feedback, confirm the team decision and select an approver.",
+                    )}
+                  </p>
+                  <div className={styles.approvalActions}>
+                    <button
+                      type="submit"
+                      form="create-offer-draft-form"
+                      className={styles.primary}
+                      disabled={frozen || !applicationId}
+                    >
+                      {tr("Lưu nháp", "Save draft")}
+                    </button>
+                  </div>
+                </aside>
+              </div>
             </div>
           ) : reviewing && selected ? (
             <div className={styles.reviewGrid}>
@@ -1516,32 +1549,73 @@ export default function OfferApprovalWorkspace({
                       selected?.candidate_name)) ||
                     tr("Chi tiết đề xuất", "Proposal details")}
                 </h2>
-                {!selected ? (
+                {!selected && embedded && !rows.length ? (
+                  <div className={styles.proposalPlaceholder}>
+                    <h3>
+                      {tr(
+                        "Chưa có đề xuất để xem",
+                        "No proposal to review yet",
+                      )}
+                    </h3>
+                    <ProposalProgress includeResponse />
+                    <dl className={styles.factRows}>
+                      {[
+                        tr("Mức lương", "Salary"),
+                        "Level",
+                        tr("Ngày dự kiến onboard", "Expected onboarding"),
+                        tr("Người duyệt", "Approver"),
+                      ].map((label) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>—</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <section className={styles.assessmentSummary}>
+                      <h3>
+                        {tr(
+                          "Đánh giá của hiring team",
+                          "Hiring team assessment",
+                        )}
+                      </h3>
+                      <p className={styles.small}>
+                        {tr(
+                          "Đánh giá sẽ xuất hiện tại đây khi có đề xuất.",
+                          "Assessment appears here when a proposal is available.",
+                        )}
+                      </p>
+                    </section>
+                    <dl
+                      className={`${styles.factRows} ${styles.deliveryFacts}`}
+                    >
+                      <div>
+                        <dt>Offer Letter</dt>
+                        <dd>—</dd>
+                      </div>
+                      <div>
+                        <dt>{tr("Phản hồi ứng viên", "Candidate response")}</dt>
+                        <dd>—</dd>
+                      </div>
+                    </dl>
+                    {manager && (
+                      <p className={styles.stageNote}>
+                        <CircleAlert size={16} aria-hidden="true" />
+                        {tr(
+                          "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
+                          "Move the candidate to Offer, then select New proposal.",
+                        )}
+                      </p>
+                    )}
+                  </div>
+                ) : !selected ? (
                   <div className={styles.detailEmpty}>
                     <ShieldCheck size={34} />
-                    <h3>
-                      {embedded && !rows.length
-                        ? tr(
-                            "Chưa có đề xuất để xem",
-                            "No proposal to review yet",
-                          )
-                        : tr("Chọn một đề xuất", "Select a proposal")}
-                    </h3>
+                    <h3>{tr("Chọn một đề xuất", "Select a proposal")}</h3>
                     <p>
-                      {embedded && !rows.length
-                        ? manager
-                          ? tr(
-                              "Đưa ứng viên vào cột Offer, rồi tạo và lưu bản nháp để xem luồng duyệt.",
-                              "Move a candidate to Offer, then create and save a draft to see the approval timeline.",
-                            )
-                          : tr(
-                              "Chi tiết sẽ xuất hiện khi có đề xuất được chia sẻ với bạn.",
-                              "Details appear when a proposal is shared with you.",
-                            )
-                        : tr(
-                            "Chọn tên ứng viên trong danh sách bên trái để xem chi tiết.",
-                            "Select a candidate in the list to view its details.",
-                          )}
+                      {tr(
+                        "Chọn tên ứng viên trong danh sách bên trái để xem chi tiết.",
+                        "Select a candidate in the list to view its details.",
+                      )}
                     </p>
                   </div>
                 ) : (

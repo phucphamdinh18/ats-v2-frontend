@@ -325,7 +325,7 @@ export function ProposalProgress({
   offer,
   includeResponse,
 }: {
-  offer: WorkflowOffer;
+  offer?: WorkflowOffer;
   includeResponse?: boolean;
 }) {
   const { locale } = useLanguage();
@@ -339,12 +339,12 @@ export function ProposalProgress({
         "Candidate response",
       ]
     : ["Nháp", "Chờ duyệt", "Đã duyệt", "Đã gửi thư", "Phản hồi ứng viên"];
-  const stage = offer.status;
+  const stage = offer?.status ?? "";
   const responded = ["ACCEPTED", "DECLINED"].includes(stage);
   const sent =
     stage !== "PENDING" &&
     stage !== "DRAFT" &&
-    (stage === "SENT" || responded || !!offer.sent_at);
+    (stage === "SENT" || responded || !!offer?.sent_at);
   const milestone =
     responded && includeResponse
       ? 4
@@ -362,7 +362,7 @@ export function ProposalProgress({
       ? milestone
       : stage === "REJECTED"
         ? 1
-        : offer.approver_id
+        : offer?.approver_id
           ? 1
           : 0;
   return (

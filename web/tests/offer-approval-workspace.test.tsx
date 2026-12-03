@@ -330,9 +330,9 @@ describe("Offer approval workflow", () => {
         ["Ngày dự kiến onboard", "2026-12-01"],
       ])
         fireEvent.change(screen.getByLabelText(label), { target: { value } });
-      fireEvent.submit(
-        screen.getByRole("button", { name: "Lưu nháp" }).closest("form")!,
-      );
+      if (embedded)
+        expect(screen.getByRole("heading", { name: "Phê duyệt" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
       await waitFor(() =>
         expect(mock.api.mock.calls.some((x) => x[0].action === "draft")).toBe(
           true,
