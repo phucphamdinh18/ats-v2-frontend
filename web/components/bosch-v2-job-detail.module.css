@@ -668,27 +668,3 @@
   .calendarPage .bookingGrid { grid-template-columns: minmax(0, 1fr); }
   .calendarPage .weekToolbar > span { flex-basis: 100%; }
 }
-
-@media (min-width: 1280px) {
-  .root[data-offers-layout] {
-    display: grid;
-    grid-template-columns: auto minmax(60px, max-content) minmax(0, 1fr) auto auto;
-    align-items: center;
-    column-gap: 14px;
-  }
-  .root[data-offers-layout] > .titleRow { display: contents; }
-  .root[data-offers-layout] > .crumb,
-  .root[data-offers-layout] > .metadata,
-  .root[data-offers-layout] > .titleRow > h1,
-  .root[data-offers-layout] > .titleRow > .status,
-  .root[data-offers-layout] > .titleRow > .actions { grid-row: 1; margin: 0; }
-  .root[data-offers-layout] > .crumb { grid-column: 1; border-right: 1px solid var(--b2-red); padding-right: 12px; }
-  .root[data-offers-layout] > .titleRow > h1 { grid-column: 2; max-width: 20ch; }
-  .root[data-offers-layout] > .metadata { grid-column: 3; gap: 4px 0; }
-  .root[data-offers-layout] > .metadata span { padding-inline: 10px; }
-  .root[data-offers-layout] > .titleRow > .status { grid-column: 4; }
-  .root[data-offers-layout] > .titleRow > .actions { grid-column: 5; }
-  .root[data-offers-layout] > .tabs,
-  .root[data-offers-layout] > .embedded { grid-column: 1 / -1; }
-  .root[data-offers-layout] > .tabs { margin-top: 12px; }
-}
