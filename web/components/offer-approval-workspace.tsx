@@ -42,8 +42,6 @@ const emptyFields = {
   currency: "VND",
   salary_period: "MONTH",
   start_date: "",
-  benefits: "",
-  notes: "",
 };
 type DraftForm = typeof emptyFields;
 type Identity = { id: string; email: string; roles: string[]; active: boolean };
@@ -57,7 +55,6 @@ export default function OfferApprovalWorkspace({
   const tr = (vi: string, english: string) => (en ? english : vi);
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [teamDecision, setTeamDecision] = useState<TeamDecision | "">("");
-  const [reviewError, setReviewError] = useState("");
   const [stage, setStage] = useState<{
     applicationId: string;
     value: string | null;
@@ -140,7 +137,6 @@ export default function OfferApprovalWorkspace({
     setSelected(null);
     setReviewId(null);
     setShowComposer(false);
-    setReviewError("");
     setJobs([]);
     setCandidates([]);
     setSetup({ approvers: [], templates: [] });
@@ -155,7 +151,6 @@ export default function OfferApprovalWorkspace({
     setSelected(null);
     setReviewId(null);
     setShowComposer(false);
-    setReviewError("");
     setJobs([]);
     setCandidates([]);
     setSetup({ approvers: [], templates: [] });
@@ -334,7 +329,10 @@ export default function OfferApprovalWorkspace({
         );
         setTemplateId(config.templates[0]?.id || "");
         const ready = result.applications.filter(
-          (item) => item.offer_status === "READY",
+          (item) =>
+            item.offer_status === "READY" &&
+            item.application.stage === "OFFER" &&
+            item.application.status === "ACTIVE",
         );
         setCandidatePageFull(ready.length > 25);
         setCandidates(ready.slice(0, 25).map((item) => item.application));
@@ -468,6 +466,8 @@ export default function OfferApprovalWorkspace({
       const ready = result.applications.filter(
         (item) =>
           item.offer_status === "READY" &&
+          item.application.stage === "OFFER" &&
+          item.application.status === "ACTIVE" &&
           item.application.candidate_name
             .toLocaleLowerCase(locale)
             .includes(query.toLocaleLowerCase(locale)),
@@ -540,7 +540,6 @@ export default function OfferApprovalWorkspace({
   function openReview(offer: WorkflowOffer) {
     setEditing(null);
     setShowComposer(false);
-    setReviewError("");
     setApproverId(offer.approver_id || "");
     setTeamDecision(offer.fields.team_decision || "");
     setReviewId(offer.id);
@@ -550,6 +549,11 @@ export default function OfferApprovalWorkspace({
     id: string,
     draft: WorkflowOffer | null,
   ) {
+    if (
+      !draft &&
+      !candidates.some((candidate) => candidate.application_id === id)
+    )
+      return;
     void mutate({
       action: "draft",
       request_id: crypto.randomUUID(),
@@ -562,8 +566,12 @@ export default function OfferApprovalWorkspace({
         currency: fields.currency,
         salary_period: fields.salary_period,
         start_date: fields.start_date,
-        ...(fields.benefits !== undefined ? { benefits: fields.benefits } : {}),
-        ...(fields.notes !== undefined ? { notes: fields.notes } : {}),
+        ...(draft?.fields.benefits !== undefined
+          ? { benefits: draft.fields.benefits }
+          : {}),
+        ...(draft?.fields.notes !== undefined
+          ? { notes: draft.fields.notes }
+          : {}),
         ...(draft && teamDecision ? { team_decision: teamDecision } : {}),
       },
       ...(draft
@@ -583,6 +591,42 @@ export default function OfferApprovalWorkspace({
     if (reviewing) reviewHeadingRef.current?.focus();
   }, [reviewing]);
   const selectedFields = selected?.snapshot || selected?.fields;
+  const hasValidCompensation =
+    selectedFields &&
+    [
+      selectedFields.level,
+      selectedFields.department,
+      selectedFields.function,
+      selectedFields.start_date,
+    ].every((value) => value?.trim()) &&
+    Number.isFinite(selectedFields.salary) &&
+    selectedFields.salary > 0 &&
+    /^[A-Z]{3}$/.test(selectedFields.currency) &&
+    ["MONTH", "YEAR"].includes(selectedFields.salary_period);
+  const submissionBlocker = !setup.approvers.some(
+    (approver) => approver.id === approverId && approver.id !== identity?.id,
+  )
+    ? tr(
+        "Chọn DH/CEO được cấp quyền duyệt cho Job này.",
+        "Select an eligible DH/CEO approver assigned to this Job.",
+      )
+    : !setup.templates.some((template) => template.id === templateId)
+      ? tr(
+          "Chọn mẫu Offer Letter đã đăng ký.",
+          "Select a registered Offer Letter template.",
+        )
+      : showComposer || !hasValidCompensation
+        ? tr(
+            "Hoàn tất và lưu thông tin đãi ngộ trước khi gửi.",
+            "Complete and save the compensation details before submitting.",
+          )
+        : teamDecision !== "PROCEED" ||
+            selected?.fields.team_decision !== "PROCEED"
+          ? tr(
+              "Lưu quyết định Tiếp tục làm offer trong bản nháp trước khi gửi.",
+              "Save a Proceed to offer decision in the draft before submitting.",
+            )
+          : "";
   const approverName =
     setup.approvers.find((a) => a.id === selected?.approver_id)?.display_name ||
     (selected?.can_approve
@@ -808,30 +852,6 @@ export default function OfferApprovalWorkspace({
               <option value="YEAR">{tr("Năm", "Year")}</option>
             </select>
           </label>
-          {!reviewing && (
-            <label>
-              {tr("Phúc lợi", "Benefits")}
-              <textarea
-                disabled={frozen}
-                maxLength={4000}
-                value={form.benefits}
-                onChange={(e) =>
-                  setForm((v) => ({ ...v, benefits: e.target.value }))
-                }
-              />
-            </label>
-          )}
-          <label className={styles.wide}>
-            {tr("Lý do đề xuất / Ghi chú", "Proposal rationale / Notes")}
-            <textarea
-              disabled={frozen}
-              maxLength={4000}
-              value={form.notes}
-              onChange={(e) =>
-                setForm((v) => ({ ...v, notes: e.target.value }))
-              }
-            />
-          </label>
           {!reviewing && !creating && (
             <button
               className={styles.primary}
@@ -994,7 +1014,7 @@ export default function OfferApprovalWorkspace({
                   <p>
                     {tr(
                       "Lưu bản nháp để xem feedback phỏng vấn, xác nhận quyết định và chọn người duyệt.",
-                      "Save the draft to review interview feedback, confirm the team decision and select an approver.",
+                      "Save draft to review interview feedback, confirm the team decision and select an approver.",
                     )}
                   </p>
                   <div className={styles.approvalActions}>
@@ -1032,7 +1052,8 @@ export default function OfferApprovalWorkspace({
                 </button>
                 <header className={styles.reviewHeading}>
                   <p className={styles.small}>
-                    {selected.candidate_name} · v{selected.version}
+                    Offers / {selected.candidate_name} /{" "}
+                    {tr("Đề xuất", "Proposal")} v{selected.version}
                   </p>
                   <div className={styles.sectionTitle}>
                     <h2 ref={reviewHeadingRef} tabIndex={-1}>
@@ -1132,7 +1153,13 @@ export default function OfferApprovalWorkspace({
                         {tr(
                           "Quyết định cuối của hiring team",
                           "Final team decision",
-                        )}
+                        )}{" "}
+                        <span
+                          className={styles.requiredMark}
+                          aria-hidden="true"
+                        >
+                          *
+                        </span>
                       </legend>
                       <div>
                         {[
@@ -1151,7 +1178,6 @@ export default function OfferApprovalWorkspace({
                               checked={teamDecision === value}
                               onChange={() => {
                                 setTeamDecision(value as TeamDecision);
-                                setReviewError("");
                               }}
                             />
                             {label}
@@ -1193,7 +1219,6 @@ export default function OfferApprovalWorkspace({
                         disabled={frozen}
                         onChange={(e) => {
                           setApproverId(e.target.value);
-                          setReviewError("");
                         }}
                       >
                         <option value="">
@@ -1233,7 +1258,6 @@ export default function OfferApprovalWorkspace({
                         disabled={frozen}
                         onChange={(e) => {
                           setTemplateId(e.target.value);
-                          setReviewError("");
                         }}
                       >
                         <option value="">
@@ -1247,64 +1271,25 @@ export default function OfferApprovalWorkspace({
                       </select>
                     </label>
                     <div className={styles.approvalActions}>
-                      {reviewError && (
-                        <p
-                          role="alert"
-                          className={`${styles.notice} ${styles.error}`}
-                        >
-                          {reviewError}
+                      {submissionBlocker && (
+                        <p className={styles.small} role="status">
+                          {submissionBlocker}
                         </p>
                       )}
                       <button
                         type="button"
                         className={styles.primary}
-                        disabled={frozen}
-                        onClick={() => {
-                          if (
-                            !setup.approvers.some(
-                              (a) =>
-                                a.id === approverId && a.id !== identity.id,
-                            )
-                          ) {
-                            setReviewError(
-                              tr(
-                                "Chọn DH/CEO được cấp quyền duyệt cho Job này.",
-                                "Select an eligible DH/CEO approver assigned to this Job.",
-                              ),
-                            );
-                          } else if (
-                            !setup.templates.some(
-                              (template) => template.id === templateId,
-                            )
-                          ) {
-                            setReviewError(
-                              tr(
-                                "Chọn mẫu Offer Letter đã đăng ký.",
-                                "Select a registered Offer Letter template.",
-                              ),
-                            );
-                          } else if (
-                            showComposer ||
-                            teamDecision !== "PROCEED" ||
-                            selected.fields.team_decision !== "PROCEED"
-                          ) {
-                            setReviewError(
-                              tr(
-                                "Lưu quyết định Tiếp tục làm offer trong bản nháp trước khi gửi.",
-                                "Save a Proceed to offer decision in the draft before submitting.",
-                              ),
-                            );
-                          } else {
-                            void mutate({
-                              action: "submit",
-                              request_id: crypto.randomUUID(),
-                              offer_id: selected.id,
-                              expected_revision: selected.revision,
-                              approver_id: approverId,
-                              template_id: templateId,
-                            });
-                          }
-                        }}
+                        disabled={frozen || !!submissionBlocker}
+                        onClick={() =>
+                          void mutate({
+                            action: "submit",
+                            request_id: crypto.randomUUID(),
+                            offer_id: selected.id,
+                            expected_revision: selected.revision,
+                            approver_id: approverId,
+                            template_id: templateId,
+                          })
+                        }
                       >
                         {tr("Gửi duyệt", "Submit for approval")}
                       </button>
@@ -1472,7 +1457,7 @@ export default function OfferApprovalWorkspace({
                       {rows.length === 0
                         ? tr(
                             "Job này chưa có Offer Proposal.",
-                            "This Job has no Offer Proposals yet.",
+                            "This Job has no Offer Proposals yet",
                           )
                         : tr(
                             "Không tìm thấy đề xuất theo bộ lọc này.",
@@ -1483,8 +1468,8 @@ export default function OfferApprovalWorkspace({
                       {rows.length === 0
                         ? manager
                           ? tr(
-                              "Nhấn “Tạo đề xuất” để bắt đầu.",
-                              "Select “New proposal” to get started.",
+                              "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
+                              "Move a candidate to Offer, then select New proposal.",
                             )
                           : tr(
                               "Đề xuất sẽ xuất hiện tại đây sau khi được gửi.",

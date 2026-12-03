@@ -16,6 +16,7 @@ const mock = vi.hoisted(() => ({
   api: vi.fn(),
   rounds: vi.fn(),
   feedback: vi.fn(),
+  board: vi.fn(),
   authEvent: null as null | ((e: string) => void),
   session: true,
 }));
@@ -132,19 +133,7 @@ vi.mock("@/lib/applications", () => ({
 }));
 vi.mock("@/lib/offers", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  listOfferBoard: async () => ({
-    applications: [
-      {
-        offer_status: "READY",
-        application: {
-          application_id: offerId,
-          candidate_name: "TEST Candidate",
-          stage: "OFFER",
-          status: "ACTIVE",
-        },
-      },
-    ],
-  }),
+  listOfferBoard: (job: string) => mock.board(job),
 }));
 function renderPage(embedded = false) {
   return render(
@@ -168,6 +157,19 @@ beforeEach(() => {
   mock.api.mockReset();
   mock.rounds.mockReset().mockResolvedValue([]);
   mock.feedback.mockReset().mockResolvedValue([]);
+  mock.board.mockReset().mockResolvedValue({
+    applications: [
+      {
+        offer_status: "READY",
+        application: {
+          application_id: offerId,
+          candidate_name: "TEST Candidate",
+          stage: "OFFER",
+          status: "ACTIVE",
+        },
+      },
+    ],
+  });
   window.history.replaceState(null, "", "/offer-approval/?offer=" + offerId);
   mock.api.mockImplementation(async (body: { action: string }) =>
     body.action === "list" || body.action === "detail"
@@ -343,9 +345,12 @@ describe("Offer approval workflow", () => {
         .find((x) => x.action === "draft");
       expect(body.application_id).toBe(offerId);
       expect(body.fields).toMatchObject(fields);
+      expect(body.fields).not.toHaveProperty("benefits");
+      expect(body.fields).not.toHaveProperty("notes");
       expect(body.request_id).toMatch(/^[a-f0-9-]{36}$/);
       if (embedded) {
         await screen.findByRole("heading", { name: "Rà soát đề xuất Offer" });
+        await screen.findByText("Chưa có feedback đã gửi.");
         expect(
           screen.queryByRole("heading", { name: "Tạo Offer Proposal" }),
         ).toBeNull();
@@ -362,6 +367,45 @@ describe("Offer approval workflow", () => {
       expect(screen.queryByLabelText("Application UUID")).toBeNull();
     },
   );
+  it("keeps candidates outside Offer out of the Job proposal form", async () => {
+    mock.roles = ["TA_RECRUITER"];
+    mock.board.mockResolvedValue({
+      applications: [
+        {
+          offer_status: "READY",
+          application: {
+            application_id: offerId,
+            candidate_name: "Still in Interview",
+            stage: "INTERVIEW",
+            status: "ACTIVE",
+          },
+        },
+        {
+          offer_status: "READY",
+          application: {
+            application_id: userId,
+            candidate_name: "Offer candidate",
+            stage: "OFFER",
+            status: "ACTIVE",
+          },
+        },
+      ],
+    });
+    renderPage(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Tạo đề xuất" }));
+    expect(
+      await screen.findByRole("option", { name: "Offer candidate" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("option", { name: "Still in Interview" }),
+    ).toBeNull();
+    expect(mock.board).toHaveBeenCalledWith(jobId);
+    expect(
+      (screen.getByRole("button", { name: "Lưu nháp" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
   it("logout removes the proposal and all write controls", async () => {
     renderPage();
     await screen.findByRole("button", { name: "Phê duyệt" });
@@ -622,29 +666,39 @@ describe("Job Offer proposals and review", () => {
     expect(screen.queryByText("Private benefits")).toBeNull();
     expect(mock.rounds).toHaveBeenCalledWith("COMPLETED", 25, 0, offerId);
     expect(mock.feedback).toHaveBeenCalledExactlyOnceWith(round.id);
-    fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
-    expect(screen.getByRole("alert").textContent).toContain("Chọn DH/CEO");
+    expect(
+      (screen.getByRole("button", { name: "Gửi duyệt" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(screen.getByText(/Chọn DH\/CEO được cấp quyền/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Người duyệt DH / CEO"), {
       target: { value: offerId },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Lưu quyết định Tiếp tục làm offer",
-    );
-    expect(
-      mock.api.mock.calls.some(([command]) => command.action === "submit"),
-    ).toBe(false);
-    fireEvent.click(screen.getByRole("radio", { name: "Tạm giữ" }));
-    fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
-    await screen.findByText("Đã lưu kết quả.");
-    await waitFor(() =>
+    expect(screen.getByText(/Lưu quyết định Tiếp tục làm offer/)).toBeTruthy();
+    for (const [label, value] of [
+      ["Tạm giữ", "HOLD"],
+      ["Không tiếp tục", "DECLINE"],
+    ]) {
+      fireEvent.click(screen.getByRole("radio", { name: label }));
+      fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+      await waitFor(() =>
+        expect(
+          (
+            screen.getByRole("button", {
+              name: "Lưu nháp",
+            }) as HTMLButtonElement
+          ).disabled,
+        ).toBe(false),
+      );
+      expect(persistedDecision).toBe(value);
       expect(
         (screen.getByRole("button", { name: "Gửi duyệt" }) as HTMLButtonElement)
           .disabled,
-      ).toBe(false),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
-    expect(screen.getByRole("alert").textContent).toContain("Lưu quyết định");
+      ).toBe(true);
+    }
+    expect(
+      mock.api.mock.calls.some(([command]) => command.action === "submit"),
+    ).toBe(false);
     fireEvent.click(screen.getByRole("radio", { name: "Tiếp tục làm offer" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
     await waitFor(() =>
@@ -657,7 +711,7 @@ describe("Job Offer proposals and review", () => {
       mock.api.mock.calls.some(
         ([command]) =>
           command.action === "draft" &&
-          command.expected_revision === 2 &&
+          command.expected_revision === 3 &&
           command.fields.team_decision === "PROCEED" &&
           command.fields.benefits === "Private benefits",
       ),
@@ -668,7 +722,7 @@ describe("Job Offer proposals and review", () => {
         mock.api.mock.calls.some(
           ([command]) =>
             command.action === "submit" &&
-            command.expected_revision === 3 &&
+            command.expected_revision === 4 &&
             command.approver_id === offerId,
         ),
       ).toBe(true),
