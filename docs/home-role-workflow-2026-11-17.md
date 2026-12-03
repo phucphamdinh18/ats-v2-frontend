@@ -1,10 +1,22 @@
 # Home: roles, full lists and real assignments
 
+## Quy trình duyệt tài khoản và gán Job
+
+1. Người dùng đăng nhập Google lần đầu. ATS gửi yêu cầu truy cập tới **ATS accounts** và hiển thị **Pending** cho người dùng.
+2. Admin chọn **Approve** trong **ATS accounts**. Sau khi được duyệt, tài khoản chuyển sang **Active** và có thể vào ATS.
+3. Admin mở từng Job, vào **Team & Access** và gán vai trò cho đúng tài khoản. Tài khoản còn yêu cầu **Pending** chưa thể nhận phân công mới. Tài khoản **Active** cũ không có yêu cầu chờ vẫn có thể được gán.
+
+### Luồng gửi Offer để duyệt
+
+- Admin gán **Offer Approver (DH / CEO)** cho Job để TA chọn được người đó trên màn Review. Quyền này áp dụng cho luồng duyệt Offer của Job. Quyền xem Job và vai trò ATS được quản lý riêng.
+- TA chuyển ứng viên sang **Offer** trong Pipeline, tạo và lưu bản nháp, rồi xác nhận **Proceed to offer**. TA chọn người duyệt DH/CEO và mẫu Offer Letter đã đăng ký trước khi bấm **Submit for approval**.
+- Sau khi gửi, proposal chuyển sang **Pending approval** và xuất hiện trong hàng chờ của đúng người được chọn. Bản **Draft** chỉ thuộc luồng chuẩn bị.
+
 ## Implemented in the redesign branch
 
 - Admin, TA, Hiring Manager, Interviewer and assigned Approver perspectives use the existing backend access contracts. Multiple roles get a perspective selector; switching it never grants permissions.
 - An active user with no global role can enter personal Home and the dedicated approval workspace. Actual offer assignment and backend `can_approve` determine actionable proposals. Admin, Talent and general Offer privileges are not granted to that account.
-- A Job-level Offer approver grant makes the account eligible for selection on that Job. It does not grant a global ATS role or add the Job to Job Openings. A draft appears in the approver’s inbox after the TA submits it to that account.
+- A Job-level Offer approver grant makes the account eligible for selection on that Job. It does not grant a global ATS role or add the Job to Job Openings. A proposal appears in the approver’s inbox after the TA submits it to that account.
 - In Admin Team & Access, names for Offer approvers are matched to ATS accounts by user ID when Offer setup omits the display name. The account email is the fallback when the account has no name.
 - Approve pending ATS access requests in ATS accounts before assigning a new Job role or Offer approver grant. The admin dialog identifies pending requests by user ID and the database enforces the same rule on new grants. Approved and legacy active accounts without a pending request remain eligible.
 - Approver sees pending/internal-approved/rejected proposal counts and an assigned proposal preview. Salary is confined to the actual approver perspective; decisions use the existing `/offer-approval/?offer=...` workflow and its revision/idempotency checks. Internal approval remains distinct from candidate acceptance.
