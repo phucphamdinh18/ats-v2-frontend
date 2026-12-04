@@ -96,6 +96,64 @@ describe("Bosch list-only hiring pipeline", () => {
     expect((await screen.findByLabelText("Chi tiết ứng viên")).textContent).toContain("Ada");
   });
 
+  it("waits for the Offer board before publishing Interview and Offer counts for a newly opened Job", async () => {
+    const scopedJob = { ...job, metrics: { total_candidates: 2, new_count: 0, screening_count: 0,
+      interview_count: 2, hired_count: 0, rejected_count: 0, source_summary: [] } };
+    const interview = application("Ada", "INTERVIEW");
+    const offer = application("Lin", "INTERVIEW");
+    const board = Promise.withResolvers<{ data: { applications: unknown[] } }>();
+    api.list.mockResolvedValue({ applications: [interview, offer] });
+    api.invoke.mockReturnValue(board.promise);
+
+    render(<ApplicationPipeline job={scopedJob} onSessionLost={vi.fn()} canViewOffers />);
+    const interviewStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Phỏng vấn" });
+    const offerStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Offer" });
+    expect(interviewStage.querySelector("strong")?.textContent).toBe("—");
+    expect(offerStage.querySelector("strong")?.textContent).toBe("—");
+    expect(within(interviewStage).getByText("Đang tải…")).toBeTruthy();
+
+    await waitFor(() => expect(api.invoke).toHaveBeenCalledWith("offers", { body: { action: "board", job_id: job.id } }));
+    expect(interviewStage.querySelector("strong")?.textContent).toBe("—");
+    await act(async () => board.resolve({ data: { applications: [
+      { application_id: offer.application_id, offer_status: "READY", application: { ...offer, stage: "OFFER" } },
+    ] } }));
+
+    expect(interviewStage.querySelector("strong")?.textContent).toBe("1");
+    expect(offerStage.querySelector("strong")?.textContent).toBe("1");
+    const offerRow = screen.getByRole("row", { name: /Lin/ });
+    expect(within(offerRow).getByRole("cell", { name: "Offer" })).toBeTruthy();
+
+    api.search.mockResolvedValue({ applications: [offer] });
+    fireEvent.change(screen.getByRole("textbox", { name: "Tìm ứng viên trong vị trí này" }), {
+      target: { value: "lin@example.test" },
+    });
+    await waitFor(() => expect(api.search).toHaveBeenCalled());
+    const matchedRow = await screen.findByRole("row", { name: /Lin/ });
+    expect(within(matchedRow).getByRole("cell", { name: "Offer" })).toBeTruthy();
+    expect(screen.queryByRole("row", { name: /Ada/ })).toBeNull();
+  });
+
+  it("shows unavailable stage counts instead of false Interview totals when the Offer request fails", async () => {
+    api.list.mockResolvedValue({ applications: [application("Lin", "INTERVIEW"), application("Sam")] });
+    api.invoke.mockResolvedValueOnce({ data: { error: "Offer connection failed" } });
+    api.invoke.mockResolvedValueOnce({ data: { applications: [] } });
+
+    render(<ApplicationPipeline job={job} onSessionLost={vi.fn()} canViewOffers />);
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toContain("Offer connection failed");
+    const interviewStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Phỏng vấn" });
+    const offerStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Offer" });
+    expect(within(interviewStage).getByText("Chưa tải được")).toBeTruthy();
+    expect(offerStage.querySelector("strong")?.textContent).toBe("—");
+    expect(screen.queryByRole("row", { name: /Lin/ })).toBeNull();
+    expect(screen.getByRole("row", { name: /Sam/ })).toBeTruthy();
+
+    fireEvent.click(within(error).getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByRole("row", { name: /Lin/ })).toBeTruthy();
+    expect(interviewStage.querySelector("strong")?.textContent).toBe("1");
+    expect(offerStage.querySelector("strong")?.textContent).toBe("0");
+  });
+
   it("moves an interview candidate to the Offer lane before a proposal exists", async () => {
     let moved = false;
     api.list.mockResolvedValue({ applications: [application("Ada", "INTERVIEW")], limit: 25, offset: 0 });

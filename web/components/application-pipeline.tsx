@@ -111,6 +111,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     const ticket = ++listTicket.current;
     setState("loading");
     setError("");
+    setOfferError("");
     setRounds(null);
     setRoundsError(false);
     try {
@@ -126,7 +127,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       setItems(result.applications);
       if (offerResult instanceof Error) {
         setOfferItems([]);
-        setOfferError(message(offerResult, en));
+        setOfferError(message(offerResult, en) || message(null, en));
         if (offerResult instanceof ApiError && offerResult.status === 401) onSessionLost();
       } else {
         setOfferItems(offerResult.applications);
@@ -199,6 +200,10 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     return () => window.clearTimeout(timer);
   }, [query, stageFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const listLoaded = state === "ready" || state === "empty";
+  const offerStageUnavailable = canViewOffers && (!listLoaded || !!offerError);
+  const filteredStageUnavailable = offerStageUnavailable && (stageFilter === "INTERVIEW" || stageFilter === "OFFER");
+
   const stages = useMemo(() => {
     const grouped = items.reduce<Record<string, Application[]>>((all, application) => {
       (all[application.stage] ??= []).push(application);
@@ -206,11 +211,20 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     }, {});
     // These are the persisted Application stages in the backend; unknown future stages remain visible.
     const normalizedQuery = query.trim().toLocaleLowerCase();
-    const visibleOffers = offerItems.filter((offer) => !normalizedQuery || offer.application.candidate_name.toLocaleLowerCase().includes(normalizedQuery));
-    const offeredApplicationIds = new Set(visibleOffers.map((offer) => offer.application_id));
+    const scopedOffers = offerStageUnavailable || !canViewOffers ? [] : offerItems;
+    const offeredApplicationIds = new Set(scopedOffers.map((offer) => offer.application_id));
+    const matchedApplicationIds = new Set(items.map((item) => item.application_id));
+    const visibleOffers = scopedOffers.filter(({ application_id, application }) =>
+      !normalizedQuery || matchedApplicationIds.has(application_id) ||
+      application.candidate_name.toLocaleLowerCase().includes(normalizedQuery)
+    );
     const stages = ["NEW", "SCREEN", "INTERVIEW", ...(canViewOffers ? ["OFFER"] : []), "HIRED", "REJECTED", ...Object.keys(grouped).filter((stage) => !PIPELINE_STAGES.includes(stage as typeof PIPELINE_STAGES[number]))];
-    return stages.map((stage) => [stage, stage === "OFFER" ? visibleOffers.map((offer) => offer.application) : (grouped[stage] ?? []).filter((application) => !offeredApplicationIds.has(application.application_id))] as [string, Application[]]);
-  }, [items, offerItems, canViewOffers, query]);
+    return stages.map((stage): [string, Application[]] => {
+      if (stage === "OFFER") return [stage, visibleOffers.map((offer) => offer.application)];
+      if (stage === "INTERVIEW" && offerStageUnavailable) return [stage, []];
+      return [stage, (grouped[stage] ?? []).filter((application) => !offeredApplicationIds.has(application.application_id))];
+    });
+  }, [items, offerItems, canViewOffers, offerStageUnavailable, query]);
   const visibleStages = stageFilter ? stages.filter(([stage]) => stage === stageFilter) : stages;
 
   const openDetail = useCallback(async (application: Application, restoredTab?: CandidateTab | "interview") => {
@@ -263,12 +277,12 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   }, [job.id, onSessionLost, onSelectionChange, en]);
 
   useEffect(() => {
-    if (candidateViewRestored.current || (state !== "ready" && state !== "empty")) return;
+    if (candidateViewRestored.current || !listLoaded || offerStageUnavailable) return;
     candidateViewRestored.current = true;
     const saved = restoreCandidateView.current;
-    const application = saved.applicationId ? items.find((item) => item.application_id === saved.applicationId) : undefined;
+    const application = saved.applicationId ? stages.flatMap(([, applications]) => applications).find((item) => item.application_id === saved.applicationId) : undefined;
     if (application) void openDetail(application, saved.tab);
-  }, [state, items, openDetail]);
+  }, [listLoaded, offerStageUnavailable, stages, openDetail]);
 
   useEffect(() => {
     if (!candidateViewRestored.current) return;
@@ -389,10 +403,14 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     }
   }, [applicationDetails]);
 
+  const visibleCandidateCount = visibleStages.reduce((total, [, applications]) => total + applications.length, 0);
+  const rawInterviewTotal = job.metrics?.interview_count;
+  const interviewTotal = rawInterviewTotal == null ? undefined
+    : Math.max(0, rawInterviewTotal - (canViewOffers ? offerItems.length : 0));
   const filteredTotal = stageFilter === "OFFER" ? offerItems.length
     : stageFilter === "NEW" ? job.metrics?.new_count
     : stageFilter === "SCREEN" ? job.metrics?.screening_count
-    : stageFilter === "INTERVIEW" ? (job.metrics?.interview_count == null ? undefined : Math.max(0, job.metrics.interview_count - offerItems.length))
+    : stageFilter === "INTERVIEW" ? interviewTotal
     : stageFilter === "HIRED" ? job.metrics?.hired_count
     : stageFilter === "REJECTED" ? job.metrics?.rejected_count
     : job.metrics?.total_candidates;
@@ -439,12 +457,16 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       <div className={styles.stageSummary} data-offers={canViewOffers} role="group" aria-label={copy.counts}>
         {(["NEW", "SCREEN", "INTERVIEW", "OFFER", "HIRED"] as const).filter((stage) => stage !== "OFFER" || canViewOffers).map((stage) => {
           const loaded = stages.find(([value]) => value === stage)?.[1].length ?? 0;
-          const total = stage === "NEW" ? job.metrics?.new_count : stage === "SCREEN" ? job.metrics?.screening_count : stage === "INTERVIEW" ? (job.metrics?.interview_count == null ? undefined : Math.max(0, job.metrics.interview_count - offerItems.length)) : stage === "HIRED" ? job.metrics?.hired_count : undefined;
+          const total = stage === "NEW" ? job.metrics?.new_count : stage === "SCREEN" ? job.metrics?.screening_count : stage === "INTERVIEW" ? interviewTotal : stage === "OFFER" ? offerItems.length : stage === "HIRED" ? job.metrics?.hired_count : undefined;
           const active = stageFilter === stage;
+          const countUnavailable = offerStageUnavailable && (stage === "INTERVIEW" || stage === "OFFER");
+          const countLabel = countUnavailable
+            ? state === "loading" ? (en ? "Loading…" : "Đang tải…") : (en ? "Unavailable" : "Chưa tải được")
+            : total == null ? (en ? "Loaded" : "Đã tải") : (en ? "Overall" : "Tổng số");
           return <button type="button" aria-pressed={active} aria-label={copy.filterStage(copy.stageLabel(stage))} title={copy.filterStage(copy.stageLabel(stage))} className={`${styles.stageCell} ${stage === "INTERVIEW" && !stageFilter ? styles.stageHighlight : ""} ${active ? styles.stageSelected : ""}`} key={stage} onClick={() => setStageFilter((current) => current === stage ? null : stage)}>
             <span>{copy.stageLabel(stage)}</span>
-            <strong>{total ?? loaded}</strong>
-            <small>{total == null ? (en ? "Loaded" : "Đã tải" ) : (en ? "Overall" : "Tổng số")}</small>
+            <strong>{countUnavailable ? "—" : total ?? loaded}</strong>
+            <small>{countLabel}</small>
           </button>;
         })}
       </div>
@@ -452,11 +474,11 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     </div>
     <div className={styles.listSection}>
     <div className={styles.toolbar}>
-      <h2 className={styles.tableHeading}>{copy.candidates} ({filteredTotal ?? items.length})</h2>
+      <h2 className={styles.tableHeading}>{copy.candidates} ({filteredStageUnavailable ? "—" : filteredTotal ?? visibleCandidateCount})</h2>
       {stageFilter && <><span className={styles.filterStatus} role="status">{copy.filteredBy(copy.stageLabel(stageFilter))}</span><button type="button" className={styles.actionSecondary} onClick={() => setStageFilter(null)}>{copy.clearFilter}</button></>}
       {canManageApplications && (state === "ready" || state === "empty" || state === "error") && <details className={styles.disclosure}><summary><span aria-hidden="true">＋</span> {copy.addCandidate}</summary><ManualCandidateForm job={job} onCreated={refreshAfterCandidateCreated} onSessionLost={onSessionLost} /></details>}
       <label className={styles.search}><span aria-hidden="true">⌕</span><input aria-label={copy.candidatesLabel} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={en ? "Search candidates…" : "Tìm ứng viên…"} /></label>
-      {state === "ready" && <span className={styles.muted}>{stageFilter === "OFFER" ? copy.offerCount(visibleStages[0]?.[1].length ?? 0) : copy.pageCount(items.length)}</span>}
+      {state === "ready" && !filteredStageUnavailable && <span className={styles.muted}>{stageFilter === "OFFER" ? copy.offerCount(visibleCandidateCount) : copy.pageCount(visibleCandidateCount)}</span>}
     </div>
     {!canManageApplications && <div className={styles.notice} role="status">{copy.readOnly}</div>}
     {state === "loading" && <p role="status" aria-live="polite">{copy.loading}</p>}
@@ -491,7 +513,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           ); }))}
         </tbody>
       </table>
-      {(stageFilter && !(stageFilter === "OFFER" && offerError) ? !visibleStages.some(([, applications]) => applications.length > 0) : !stageFilter && !items.length && !offerItems.length) && <p className={styles.empty}>{stageFilter ? copy.noStageResults : copy.emptyPage}</p>}
+      {!filteredStageUnavailable && (stageFilter ? !visibleStages.some(([, applications]) => applications.length > 0) : !items.length && !offerItems.length) && <p className={styles.empty}>{stageFilter ? copy.noStageResults : copy.emptyPage}</p>}
     </div>}
     {state === "ready" && stageFilter !== "OFFER" && <div className={styles.pagination}><button className={styles.actionSecondary} disabled={offset === 0} title={offset === 0 ? copy.firstPage : copy.prevPage} onClick={() => { const next = Math.max(0, offset - PAGE_SIZE); setOffset(next); void load(next, query); }}>{copy.prevPage}</button><span>{copy.page(offset / PAGE_SIZE + 1)}</span><button className={styles.actionSecondary} disabled={items.length < PAGE_SIZE} title={items.length < PAGE_SIZE ? copy.lastPage : copy.nextPage} onClick={() => { const next = offset + PAGE_SIZE; setOffset(next); void load(next, query); }}>{copy.nextPage}</button></div>}
     </div>
