@@ -113,6 +113,10 @@ export function offerError(error: unknown, en = false) {
       "Người duyệt cần đăng nhập ATS trước và có tài khoản đang hoạt động.",
       "The approver must first sign in to ATS and have an active account.",
     ],
+    OFFER_APPROVED_REQUIRED: [
+      "DH/CEO cần duyệt đề xuất trước khi TA gửi Offer Letter.",
+      "DH/CEO approval is required before TA can send the Offer Letter.",
+    ],
     TEMPLATE_REQUIRED: [
       "Chọn mẫu Offer Letter đã đăng ký.",
       "Select a registered Offer Letter template.",

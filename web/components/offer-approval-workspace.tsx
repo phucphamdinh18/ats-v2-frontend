@@ -355,7 +355,6 @@ export default function OfferApprovalWorkspace({
             ? ""
             : config.approvers.find((a) => a.id !== identity?.id)?.id || "",
         );
-        setTemplateId(config.templates[0]?.id || "");
         if (ticket === candidateTicket.current) {
           setCandidates(readyApplications(result));
         }
@@ -390,6 +389,7 @@ export default function OfferApprovalWorkspace({
     setReviewId(null);
     setDecisionNote("");
     setWithdrawNote("");
+    setTemplateId("");
     try {
       const result = await offerWorkflow<WorkflowOffer[]>({
         action: "detail",
@@ -435,7 +435,14 @@ export default function OfferApprovalWorkspace({
         setForm(emptyFields);
         setApplicationId("");
       }
-      setNotice(tr("Đã lưu kết quả.", "Result saved."));
+      setNotice(
+        command.action === "send_letter"
+          ? tr(
+              "Đã xếp Offer Letter vào hàng đợi gửi.",
+              "Offer Letter queued for delivery.",
+            )
+          : tr("Đã lưu kết quả.", "Result saved."),
+      );
       try {
         const refreshed = await refreshRows(
           offset,
@@ -687,23 +694,18 @@ export default function OfferApprovalWorkspace({
           "Chọn DH/CEO được cấp quyền duyệt cho Job này.",
           "Select an eligible DH/CEO approver assigned to this Job.",
         )
-      : !setup.templates.some((template) => template.id === templateId)
+      : showComposer || !hasValidCompensation
         ? tr(
-            "Chọn mẫu Offer Letter đã đăng ký.",
-            "Select a registered Offer Letter template.",
+            "Hoàn tất và lưu thông tin đãi ngộ trước khi gửi.",
+            "Complete and save the compensation details before submitting.",
           )
-        : showComposer || !hasValidCompensation
+        : teamDecision !== "PROCEED" ||
+            selected?.fields.team_decision !== "PROCEED"
           ? tr(
-              "Hoàn tất và lưu thông tin đãi ngộ trước khi gửi.",
-              "Complete and save the compensation details before submitting.",
+              "Lưu quyết định Tiếp tục làm offer trong bản nháp trước khi gửi.",
+              "Save a Proceed to offer decision in the draft before submitting.",
             )
-          : teamDecision !== "PROCEED" ||
-              selected?.fields.team_decision !== "PROCEED"
-            ? tr(
-                "Lưu quyết định Tiếp tục làm offer trong bản nháp trước khi gửi.",
-                "Save a Proceed to offer decision in the draft before submitting.",
-              )
-            : "");
+          : "");
   const approverName =
     setup.approvers.find((a) => a.id === selected?.approver_id)?.display_name ||
     (selected?.can_approve
@@ -736,11 +738,82 @@ export default function OfferApprovalWorkspace({
               </>
             )}
           {tr(
-            "Offer Letter được gửi sau khi DH/CEO duyệt.",
-            "The Offer Letter is sent after DH/CEO approval.",
+            "Sau khi DH/CEO duyệt, TA chọn mẫu và gửi Offer Letter.",
+            "After DH/CEO approval, TA selects a template and sends the Offer Letter.",
           )}
         </span>
       </p>
+    );
+  const letterDelivery = selected?.deliveries.find(
+    (item) => item.kind === "OFFER_LETTER",
+  );
+  const sendLetter = manager &&
+    selected?.status === "APPROVED" &&
+    !letterDelivery && (
+      <section
+        className={styles.approvalActions}
+        aria-label={tr("Gửi Offer Letter", "Send Offer Letter")}
+      >
+        <h3>{tr("Offer Letter cho ứng viên", "Candidate Offer Letter")}</h3>
+        <p className={styles.small}>
+          {tr(
+            "Soạn nội dung trong Google Docs rồi chọn đúng phiên bản mẫu để gửi.",
+            "Prepare the letter in Google Docs, then select the correct template version.",
+          )}
+        </p>
+        <label>
+          {tr("Mẫu Offer Letter", "Offer Letter template")}
+          <select
+            value={templateId}
+            disabled={frozen || !setup.templates.length}
+            onChange={(e) => setTemplateId(e.target.value)}
+          >
+            <option value="">{tr("Chọn mẫu", "Select template")}</option>
+            {setup.templates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name} · v{template.version}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!setup.templates.length && (
+          <p className={styles.small} role="status">
+            {tr(
+              "Admin cần đăng ký mẫu Google Docs trong Approvers & template settings trước khi gửi thư.",
+              "An admin must register a Google Docs template in Approvers & template settings before sending the letter.",
+            )}
+          </p>
+        )}
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={
+            frozen ||
+            !setup.templates.some((template) => template.id === templateId)
+          }
+          onClick={() => {
+            const recipient =
+              selected.snapshot?.candidate_email || selected.candidate_name;
+            if (
+              !window.confirm(
+                tr(
+                  `Gửi Offer Letter theo mẫu đã chọn đến ${recipient}?`,
+                  `Send the Offer Letter using the selected template to ${recipient}?`,
+                ),
+              )
+            )
+              return;
+            void mutate({
+              action: "send_letter",
+              request_id: crypto.randomUUID(),
+              offer_id: selected.id,
+              template_id: templateId,
+            });
+          }}
+        >
+          {tr("Gửi Offer Letter", "Send Offer Letter")}
+        </button>
+      </section>
     );
   const composer =
     manager && showComposer ? (
@@ -982,8 +1055,8 @@ export default function OfferApprovalWorkspace({
           <strong>{tr("Cách hoạt động", "How it works")}</strong>
           <p>
             {tr(
-              "TA gửi Offer Proposal nội bộ để DH / CEO phê duyệt. Sau khi được duyệt, hệ thống gửi Offer Letter cho ứng viên. ATS chỉ ghi Accepted khi ứng viên đồng ý.",
-              "TA submits an internal Offer Proposal for DH / CEO approval. After approval, the system sends the Offer Letter. ATS shows Accepted only when the candidate agrees.",
+              "TA gửi Offer Proposal nội bộ để DH / CEO phê duyệt. Sau khi được duyệt, TA chuẩn bị và gửi Offer Letter cho ứng viên. ATS chỉ ghi Accepted khi ứng viên đồng ý.",
+              "TA submits an internal Offer Proposal for DH / CEO approval. After approval, TA prepares and sends the Offer Letter. ATS shows Accepted only when the candidate agrees.",
             )}
           </p>
         </div>
@@ -1307,25 +1380,6 @@ export default function OfferApprovalWorkspace({
                         )}
                       </p>
                     )}
-                    <label>
-                      {tr("Mẫu Offer Letter", "Offer Letter template")}
-                      <select
-                        value={templateId}
-                        disabled={frozen}
-                        onChange={(e) => {
-                          setTemplateId(e.target.value);
-                        }}
-                      >
-                        <option value="">
-                          {tr("Chọn mẫu", "Select template")}
-                        </option>
-                        {setup.templates.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} · v{t.version}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
                     <div className={styles.approvalActions}>
                       {submissionBlocker && (
                         <p className={styles.small} role="status">
@@ -1356,7 +1410,6 @@ export default function OfferApprovalWorkspace({
                             offer_id: selected.id,
                             expected_revision: selected.revision,
                             approver_id: approverId,
-                            template_id: templateId,
                           })
                         }
                       >
@@ -1399,6 +1452,7 @@ export default function OfferApprovalWorkspace({
                     </div>
                   </dl>
                 )}
+                {sendLetter}
               </aside>
             </div>
           ) : (
@@ -1940,8 +1994,8 @@ export default function OfferApprovalWorkspace({
                         </label>
                         <p className={styles.small}>
                           {tr(
-                            "Duyệt sẽ tự xếp hàng gửi Offer Letter cho ứng viên.",
-                            "Approval automatically queues the Offer Letter to the candidate.",
+                            "Sau khi bạn duyệt, TA sẽ chuẩn bị và gửi Offer Letter.",
+                            "After you approve, TA prepares and sends the Offer Letter.",
                           )}
                         </p>
                         <div className={styles.bar}>
@@ -1983,6 +2037,7 @@ export default function OfferApprovalWorkspace({
                         {selected.decision_note}
                       </p>
                     )}
+                    {sendLetter}
                     <h3>{tr("Email và tài liệu", "Email and documents")}</h3>
                     {selected.deliveries.map((d) => (
                       <div className={styles.notice} key={d.id}>

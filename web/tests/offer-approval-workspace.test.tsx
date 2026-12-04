@@ -692,7 +692,7 @@ describe("Job Offer proposals and review", () => {
       if (action === "setup")
         return {
           approvers: [{ id: offerId, display_name: "TEST DH" }],
-          templates: [{ id: offerId, name: "TEST Letter", version: 1 }],
+          templates: [],
         };
       if (action === "draft") {
         persistedDecision = input.team_decision;
@@ -802,7 +802,8 @@ describe("Job Offer proposals and review", () => {
           ([command]) =>
             command.action === "submit" &&
             command.expected_revision === 4 &&
-            command.approver_id === offerId,
+            command.approver_id === offerId &&
+            !("template_id" in command),
         ),
       ).toBe(true),
     );
@@ -811,4 +812,59 @@ describe("Job Offer proposals and review", () => {
       expect(screen.queryByRole("button", { name: "Gửi duyệt" })).toBeNull(),
     );
   });
+});
+
+it("queues the selected letter only when TA confirms sending an approved proposal", async () => {
+  mock.roles = ["TA_RECRUITER"];
+  let queued = false;
+  mock.api.mockImplementation(async ({ action }) => {
+    if (action === "setup")
+      return {
+        approvers: [],
+        templates: [{ id: offerId, name: "TEST Letter", version: 1 }],
+      };
+    if (action === "send_letter") {
+      queued = true;
+      return { offer_id: offerId };
+    }
+    return [
+      {
+        ...proposal("APPROVED"),
+        deliveries: queued
+          ? [{ id: userId, kind: "OFFER_LETTER", state: "PENDING" }]
+          : [],
+      },
+    ];
+  });
+  const confirmation = vi
+    .spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  try {
+    renderPage(true);
+    const send = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Gửi Offer Letter",
+    });
+    expect(send.disabled).toBe(true);
+    await screen.findByRole("option", { name: "TEST Letter · v1" });
+    fireEvent.change(screen.getByLabelText("Mẫu Offer Letter"), {
+      target: { value: offerId },
+    });
+    fireEvent.click(send);
+    expect(queued).toBe(false);
+    fireEvent.click(send);
+    await screen.findByText("Đã xếp Offer Letter vào hàng đợi gửi.");
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Gửi Offer Letter" }),
+      ).toBeNull(),
+    );
+    expect(
+      mock.api.mock.calls.filter(
+        ([command]) => command.action === "send_letter",
+      ),
+    ).toHaveLength(1);
+  } finally {
+    confirmation.mockRestore();
+  }
 });

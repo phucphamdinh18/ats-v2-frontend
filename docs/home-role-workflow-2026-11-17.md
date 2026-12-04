@@ -9,8 +9,8 @@
 ### Luồng gửi Offer để duyệt
 
 - Admin gán **Offer Approver (DH / CEO)** cho Job để TA chọn được người đó trên màn Review. Quyền này áp dụng cho luồng duyệt Offer của Job. Quyền xem Job và vai trò ATS được quản lý riêng.
-- TA chuyển ứng viên sang **Offer** trong Pipeline, tạo và lưu bản nháp, rồi xác nhận **Proceed to offer**. TA chọn người duyệt DH/CEO và mẫu Offer Letter đã đăng ký trước khi bấm **Submit for approval**.
-- Sau khi gửi, proposal chuyển sang **Pending approval** và xuất hiện trong hàng chờ của đúng người được chọn. Bản **Draft** chỉ thuộc luồng chuẩn bị.
+- TA chuyển ứng viên sang **Offer** trong Pipeline, tạo và lưu bản nháp, rồi xác nhận **Proceed to offer**. TA chọn người duyệt DH/CEO rồi bấm **Submit for approval**.
+- Sau khi gửi, proposal chuyển sang **Pending approval** và xuất hiện trong hàng chờ của đúng người được chọn. Sau khi proposal chuyển sang **Approved**, TA chuẩn bị mẫu Google Docs, chọn phiên bản đã đăng ký và chủ động bấm **Send Offer Letter**. ATS chỉ hiển thị **Sent** sau khi tác vụ gửi xác nhận thành công.
 
 ## Implemented in the redesign branch
 
