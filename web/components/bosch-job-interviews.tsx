@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { listApplications, type Application } from "@/lib/applications";
 import { cancelInterview, completeInterview, createInterview, rescheduleInterview, listInterviewAvailability, listInterviewDecisions, listInterviewFeedback, listInterviewRoster, listInterviewWorklist, submitInterviewDecision, submitInterviewFeedback, syncInterviewGoogleCalendar, type InterviewBusySlot, type InterviewDecision, type InterviewFeedback, type InterviewGoogleCalendarStatus, type InterviewRosterMember, type InterviewStatus, type InterviewWorklistItem } from "@/lib/interviews";
-import { beginGoogleCalendarConnection } from "@/lib/google-calendar";
+import { beginGoogleCalendarConnection, getGoogleCalendarConnectionStatus, type GoogleCalendarConnection } from "@/lib/google-calendar";
 import InterviewFeedbackFields from "./interview-feedback-fields";
 import FeedbackSummary, { FEEDBACK_SUMMARY_LIMIT } from "./feedback-summary";
 import { ApiError } from "@/lib/supabase";
@@ -188,6 +188,31 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
   const [weekAvailabilityError, setWeekAvailabilityError] = useState("");
   const [weekRefresh, setWeekRefresh] = useState(0);
   const [bookingBusy, setBookingBusy] = useState(false);
+  const [connection, setConnection] = useState<GoogleCalendarConnection | null>(null);
+  const [connectionError, setConnectionError] = useState("");
+  const [connecting, setConnecting] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void getGoogleCalendarConnectionStatus().then((value) => {
+      if (active) setConnection(value);
+    }).catch((cause) => {
+      if (!active) return;
+      if (cause instanceof ApiError && cause.status === 401) onAccessLost();
+      setConnectionError(en ? "Could not check your Google Calendar connection. Reload to try again." : "Chưa kiểm tra được kết nối Google Calendar. Hãy tải lại trang.");
+    });
+    return () => { active = false; };
+  }, [en, onAccessLost]);
+  async function connectCalendar() {
+    setConnecting(true);
+    setConnectionError("");
+    try {
+      await beginGoogleCalendarConnection();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onAccessLost();
+      setConnectionError(cause instanceof Error ? cause.message : (en ? "Could not connect Google Calendar." : "Không kết nối được Google Calendar."));
+      setConnecting(false);
+    }
+  }
   const [bookingError, setBookingError] = useState("");
   const [bookingSuccess, setBookingSuccess] = useState("");
   const [calendarSyncRetryId, setCalendarSyncRetryId] = useState<string | null>(null);
@@ -217,8 +242,14 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
   const bookingHasUnknownCalendar = !weekAvailabilityCurrent || bookingCalendarStatuses.some((value) => value !== "AVAILABLE");
   const calendarHasUnknownStatus = !weekAvailabilityCurrent || selectedCalendarStatuses.some((value) => value !== "AVAILABLE");
   const organizerId = bookingParticipantIds[0];
-  const organizerCanCreateEvents = Boolean(organizerId && weekAvailabilityCurrent && weekAvailability?.calendars.find((entry) => entry.participant_id === organizerId)?.can_create_events);
-  const bookingWriteScopeRequired = weekAvailabilityCurrent && !bookingHasUnknownCalendar && !organizerCanCreateEvents;
+  const organizerCalendar = weekAvailabilityCurrent ? weekAvailability?.calendars.find((entry) => entry.participant_id === organizerId) : undefined;
+  const organizerCanCreateEvents = organizerCalendar?.can_create_events === true;
+  const organizer = roster.find((person) => person.id === organizerId);
+  const ownOrganizerStatus = organizer?.is_current_actor ? organizerCalendar : undefined;
+  const calendarNeedsReconnect = connection?.reauth_required || ownOrganizerStatus?.status === "REAUTH_REQUIRED";
+  const calendarNeedsEventAccess = !calendarNeedsReconnect && connection?.connected && (ownOrganizerStatus?.status === "AVAILABLE" ? !organizerCanCreateEvents : !connection.can_create_events);
+  const bookingWriteScopeRequired = organizerCalendar?.status === "AVAILABLE" && !organizerCanCreateEvents;
+  const organizerLabel = organizer?.email || (organizerId ? rosterLabels.get(organizerId) : undefined);
   const canCreateBooking = Boolean(bookingApplicationId && bookingParticipantIds.length && Number.isFinite(bookingStartMs) && Number.isFinite(bookingEndMs) && bookingStartMs > Date.now() && bookingEndMs > bookingStartMs && weekAvailabilityCurrent && !bookingHasUnknownCalendar && organizerCanCreateEvents && bookingConflicts.length === 0);
   useEffect(() => {
     let active = true;
@@ -362,6 +393,11 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
       if (latestStatuses.some((value) => value !== "AVAILABLE")) {
         setBookingStart(""); setBookingEnd(""); setWeekRefresh((value) => value + 1);
         setBookingError(en ? "At least one interviewer’s Google calendar could not be verified. No interview was booked." : "Không xác minh được Google Calendar của ít nhất một người phỏng vấn. Chưa đặt lịch.");
+        return;
+      }
+      if (!latest.google_calendars.find((entry) => entry.participant_id === organizerId)?.can_create_events) {
+        setWeekRefresh((value) => value + 1);
+        setBookingError(en ? "The Organizer needs permission to create Google Calendar events." : "Người tổ chức cần cấp quyền tạo sự kiện trên Google Calendar.");
         return;
       }
       if (latestConflicts.length) {
@@ -578,6 +614,25 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
       <h2>{en ? "Interview scheduling" : "Lập lịch phỏng vấn"}</h2>
       <span>{isVietnamTimezone ? (en ? "Vietnam time" : "Giờ Việt Nam") : bookingTimezone} · {timezoneLabel}</span>
     </header>
+    <div className={styles.calendarConnection} aria-label="Google Calendar">
+      <div>
+        <strong>{calendarNeedsReconnect ? (en ? "Google Calendar connection expired" : "Kết nối Google Calendar đã hết hạn")
+          : calendarNeedsEventAccess ? (en ? "Connected for availability · Event creation access needed" : "Đã kết nối để xem lịch · Còn thiếu quyền tạo sự kiện")
+          : connection?.connected ? (en ? "Google Calendar ready for booking" : "Google Calendar sẵn sàng đặt lịch")
+          : connection ? (en ? "Google Calendar not connected" : "Chưa kết nối Google Calendar")
+          : connectionError ? "Google Calendar" : (en ? "Checking your Google Calendar connection…" : "Đang kiểm tra kết nối Google Calendar…")}</strong>
+        {connection?.google_email && <small>{connection.google_email}</small>}
+        {connectionError && <p role="alert" className={styles.error}>{connectionError}</p>}
+      </div>
+      {connection && (!connection.connected || calendarNeedsReconnect || calendarNeedsEventAccess) && (
+        <button type="button" className={styles.outline} disabled={connecting} onClick={() => void connectCalendar()}>
+          {connecting ? (en ? "Connecting…" : "Đang kết nối…")
+            : calendarNeedsReconnect ? (en ? "Reconnect Google Calendar" : "Kết nối lại Google Calendar")
+            : calendarNeedsEventAccess ? (en ? "Grant event creation access" : "Cấp quyền tạo sự kiện")
+            : (en ? "Connect Google Calendar" : "Kết nối Google Calendar")}
+        </button>
+      )}
+    </div>
     <div className={styles.calendarBookingLayout}>
     <section className={styles.bookingPanel} aria-label={en ? "Book an interview" : "Đặt lịch phỏng vấn"}>
       <h3>{en ? "Book an interview" : "Đặt lịch phỏng vấn"}</h3>
@@ -610,12 +665,15 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
             const name = rosterLabels.get(person.id);
 
             return <div key={person.id} className={styles.bookingMemberCard}>
-              <label><input type="checkbox" checked={calendarParticipantIds.includes(person.id)} disabled={person.is_current_actor} onChange={(event) => toggleCalendarMember(person.id, event.target.checked)} /><span className={styles.bookingParticipantIdentity}><span className={styles.bookingParticipantName}><i style={{ backgroundColor: interviewerColor(person.id) }} />{name}</span>{person.email && person.email !== name && <small className={styles.bookingParticipantEmail}>{person.email}</small>}</span><small>{roleLabel}{person.is_current_actor ? (en ? " · Organizer" : " · Người tổ chức") : ""}</small>{calendarParticipantIds.includes(person.id) && <small className={styles.bookingCalendarStatus}>{weekAvailabilityBusy ? (en ? "Checking Google Calendar…" : "Đang kiểm tra Google Calendar…") : googleStatusLabel(status)}</small>}</label>
+              <label><input type="checkbox" checked={calendarParticipantIds.includes(person.id)} disabled={person.is_current_actor} onChange={(event) => toggleCalendarMember(person.id, event.target.checked)} /><span className={styles.bookingParticipantIdentity}><span className={styles.bookingParticipantName}><i style={{ backgroundColor: interviewerColor(person.id) }} />{name}</span>{person.email && person.email !== name && <small className={styles.bookingParticipantEmail}>{person.email}</small>}</span><small>{roleLabel}{person.id === organizerId ? (en ? " · Organizer" : " · Người tổ chức") : ""}</small>{calendarParticipantIds.includes(person.id) && <small className={styles.bookingCalendarStatus}>{weekAvailabilityBusy ? (en ? "Checking Google Calendar…" : "Đang kiểm tra Google Calendar…") : googleStatusLabel(status)}</small>}</label>
             </div>;
           })}</div>}
         </fieldset>
         {bookingError && <p role="alert" className={styles.error}>{bookingError}</p>}{bookingSuccess && <p role="status" className={styles.bookingSuccess}>{bookingSuccess}</p>}
-        {bookingWriteScopeRequired && <p role="alert" className={styles.error}>{en ? "The first selected interviewer must reconnect Google and grant permission to create events." : "Người phỏng vấn đầu tiên cần kết nối lại Google và cấp quyền tạo sự kiện."}</p>}
+        {bookingWriteScopeRequired && <p role="alert" className={styles.error}>
+          {en ? `Organizer${organizerLabel ? ` (${organizerLabel})` : ""} has shared availability and still needs permission to create Google Calendar events.`
+            : `Người tổ chức${organizerLabel ? ` (${organizerLabel})` : ""} đã chia sẻ lịch rảnh/bận và còn thiếu quyền tạo sự kiện.`}
+        </p>}
         <div className={styles.bookingSelection} aria-live="polite">
           <span>{en ? "Selected time" : "Giờ đã chọn"}</span>
           <strong>{selectedTime || (en ? "Choose a slot in the weekly calendar" : "Chọn một khung giờ trên lịch tuần")}</strong>

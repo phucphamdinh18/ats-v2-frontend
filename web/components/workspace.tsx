@@ -12,7 +12,6 @@ import BoschHomeDashboard from "./bosch-home-dashboard";
 import styles from "./bosch-v2-shell.module.css";
 import BoschModuleLayout from "./bosch-module-layout";
 import { jobOverview } from "@/lib/applications";
-import { getGoogleCalendarConnectionStatus, beginGoogleCalendarConnection } from "@/lib/google-calendar";
 import TalentPool from "./talent-pool";
 import RecruitmentOperations from "./recruitment-operations";
 import AdminConsole from "./admin-console";
@@ -70,10 +69,7 @@ export default function Workspace() {
   const [error, setError] = useState("");
   const [accessRequestStatus, setAccessRequestStatus] = useState<"ACTIVE" | "PENDING" | "REJECTED" | "DISABLED" | null>(null);
   const [accessRequestBusy, setAccessRequestBusy] = useState(false);
-  const [googleCalendarConnected, setGoogleCalendarConnected] = useState<boolean | null>(null);
-  const [calendarPromptOpen, setCalendarPromptOpen] = useState(false);
-  const [calendarPromptBusy, setCalendarPromptBusy] = useState(false);
-  const [calendarPromptError, setCalendarPromptError] = useState("");
+  const [calendarConnectionNotice, setCalendarConnectionNotice] = useState("");
   const [tab, setTab] = useState<WorkspaceTab>("jobs");
   const [homeSourceVersion, setHomeSourceVersion] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -89,7 +85,6 @@ export default function Workspace() {
   const globalSearchContainerRef = useRef<HTMLDivElement>(null);
   const authUser = useRef<string | null>(null);
   const workspaceHydratedUser = useRef<string | null>(null);
-  const calendarPromptDismissed = useRef(false);
   useEffect(() => {
     const isLoopback = ["localhost", "127.0.0.1", "::1"].includes(
       window.location.hostname,
@@ -102,7 +97,9 @@ export default function Workspace() {
     if (!result) return;
     const messages: Record<string, { vi: string; en: string }> = {
       denied: { vi: "Bạn chưa cấp quyền Google Calendar.", en: "Google Calendar permission was not granted." },
-      scope_missing: { vi: "Bạn cần cấp quyền tạo sự kiện trên lịch Google để ATS gửi thư mời.", en: "Grant Google Calendar event access so ATS can create interviews and send invitations." },
+      scope_missing: { vi: "Google chưa cấp quyền xem lịch rảnh/bận. Hãy thử kết nối lại trong Lịch nội bộ.", en: "Google did not grant availability access. Reconnect from Internal calendar." },
+      event_scope_missing: { vi: "Google chưa cấp quyền tạo sự kiện. Hãy mở Lịch nội bộ và chọn Cấp quyền tạo sự kiện.", en: "Google did not grant event creation access. Open Internal calendar and select Grant event creation access." },
+      refresh_token_missing: { vi: "Google chưa cấp quyền dùng lại kết nối. Hãy thử kết nối lại trong Lịch nội bộ.", en: "Google did not grant a reusable connection. Reconnect from Internal calendar." },
       email_mismatch: { vi: "Email Google phải trùng email dùng để đăng nhập ATS.", en: "Connect the Google account that matches your ATS login email." },
       state_expired: { vi: "Yêu cầu kết nối đã hết hạn. Hãy thử lại.", en: "The connection request expired. Please try again." },
       not_configured: { vi: "Kết nối Google chưa được cấu hình.", en: "Google Calendar connection is not configured." },
@@ -110,7 +107,7 @@ export default function Workspace() {
     };
     if (result !== "connected") {
       const message = messages[result];
-      if (message) setCalendarPromptError(locale === "en" ? message.en : message.vi);
+      if (message) setCalendarConnectionNotice(locale === "en" ? message.en : message.vi);
     }
     url.searchParams.delete("calendar_connection");
     window.history.replaceState({}, document.title, url.toString());
@@ -267,11 +264,8 @@ export default function Workspace() {
         // SIGNED_IN also fires when returning to a tab. Recheck permissions without
         // destroying an unchanged user's draft selection or unsaved review form.
         const nextUser = session?.user.id || null;
-        if (event === "SIGNED_OUT" || (nextUser !== null && nextUser !== authUser.current)) {
-          calendarPromptDismissed.current = false;
-          setCalendarPromptOpen(false);
-          setCalendarPromptError("");
-          setGoogleCalendarConnected(null);
+        if (event === "SIGNED_OUT" || (nextUser !== null && authUser.current !== null && nextUser !== authUser.current)) {
+          setCalendarConnectionNotice("");
         }
         const quiet =
           nextUser !== null &&
@@ -299,34 +293,6 @@ export default function Workspace() {
       cleanup();
     };
   }, [refresh]);
-  useEffect(() => {
-    const calendarRoles = ["ADMIN", "TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER"];
-    if (!access?.active || !access.roles.some((role) => calendarRoles.includes(role))) {
-      setGoogleCalendarConnected(null);
-      setCalendarPromptOpen(false);
-      return;
-    }
-    let active = true;
-    void getGoogleCalendarConnectionStatus().then((connection) => {
-      if (!active) return;
-      setGoogleCalendarConnected(connection.connected);
-      if (!connection.connected && !calendarPromptDismissed.current) setCalendarPromptOpen(true);
-    }).catch((cause) => {
-      if (!active) return;
-      // Keep login usable if the calendar status endpoint is temporarily unavailable,
-      // but let the member start the connection from the prompt and see the error.
-      setGoogleCalendarConnected(false);
-      setCalendarPromptError(cause instanceof Error ? cause.message : (locale === "en" ? "Could not check Google Calendar connection." : "Không kiểm tra được kết nối Google Calendar."));
-      if (!calendarPromptDismissed.current) setCalendarPromptOpen(true);
-    });
-    return () => { active = false; };
-  }, [access?.active, access?.userId, access?.roles, locale]);
-  async function connectCalendar() {
-    setCalendarPromptBusy(true);
-    setCalendarPromptError("");
-    try { await beginGoogleCalendarConnection(); }
-    catch (cause) { setCalendarPromptError(cause instanceof Error ? cause.message : (locale === "en" ? "Could not start Google connection." : "Không thể bắt đầu kết nối Google.")); setCalendarPromptBusy(false); }
-  }
   async function login() {
     if (loginStarted.current) return;
     loginStarted.current = true;
@@ -571,21 +537,6 @@ export default function Workspace() {
   }
   return (
     <div className={`${styles.shell} ${sidebarCollapsed ? styles.collapsed : ""}`}>
-      {calendarPromptOpen && access?.active && googleCalendarConnected === false && (
-        <div className={styles.calendarPromptBackdrop}>
-          <section className={styles.calendarPrompt} role="dialog" aria-modal="true" aria-labelledby="calendar-prompt-title">
-            <span className={styles.calendarPromptIcon} aria-hidden="true">▦</span>
-            <h2 id="calendar-prompt-title">{locale === "en" ? "Connect Google Calendar" : "Kết nối Google Calendar"}</h2>
-            <p>{locale === "en" ? "Connect once so ATS can show your busy times to authorized interview schedulers. ATS reads availability only, not event details." : "Kết nối một lần để ATS hiển thị giờ bận cho người được phép đặt lịch phỏng vấn. ATS chỉ xem trạng thái bận/rảnh, không đọc nội dung sự kiện."}</p>
-            {calendarPromptError && <p className={styles.calendarPromptError} role="alert">{calendarPromptError}</p>}
-            <div className={styles.calendarPromptActions}>
-              <button type="button" className={styles.calendarPromptPrimary} onClick={() => void connectCalendar()} disabled={calendarPromptBusy}>{calendarPromptBusy ? (locale === "en" ? "Connecting…" : "Đang kết nối…") : (locale === "en" ? "Continue with Google" : "Tiếp tục với Google")}</button>
-              <button type="button" className={styles.calendarPromptSecondary} onClick={() => { calendarPromptDismissed.current = true; setCalendarPromptOpen(false); }}>{locale === "en" ? "Not now" : "Để sau"}</button>
-            </div>
-            <small>{locale === "en" ? "If you skip, interviewers cannot check your calendar until you connect it." : "Nếu bỏ qua, người đặt lịch sẽ chưa kiểm tra được lịch của bạn cho đến khi bạn kết nối."}</small>
-          </section>
-        </div>
-      )}
       <a className={styles.skip} href="#main-content">{t.navigation}</a>
         <header className={styles.topbar}>
           <div className={styles.topbarBrand}>
@@ -659,6 +610,14 @@ export default function Workspace() {
       </aside>
       <div className={styles.main}>
         <main id="main-content" className={styles.content}>
+          {calendarConnectionNotice && (
+            <div className="notice error" role="alert">
+              {calendarConnectionNotice}
+              <button type="button" className="quiet" onClick={() => setCalendarConnectionNotice("")}>
+                {locale === "en" ? "Dismiss" : "Đóng"}
+              </button>
+            </div>
+          )}
           {error && (
             <div className="notice error" role="alert">
               <Icon name="help" />

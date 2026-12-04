@@ -668,3 +668,21 @@
   .calendarPage .bookingGrid { grid-template-columns: minmax(0, 1fr); }
   .calendarPage .weekToolbar > span { flex-basis: 100%; }
 }
+
+.calendarConnection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block: 0 12px;
+  padding: 12px 16px;
+  border: 1px solid #d5dfe6;
+  border-radius: 6px;
+  background: #f5f8fb;
+}
+
+.calendarConnection small {
+  display: block;
+  margin-top: 3px;
+}

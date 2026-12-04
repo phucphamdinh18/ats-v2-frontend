@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import BoschJobInterviews from "../components/bosch-job-interviews";
 import { ApiError } from "../lib/supabase";
 
-const api = vi.hoisted(() => ({ applications: vi.fn(), roster: vi.fn(), availability: vi.fn(), worklist: vi.fn(), create: vi.fn(), connect: vi.fn() }));
+const api = vi.hoisted(() => ({ applications: vi.fn(), roster: vi.fn(), availability: vi.fn(), worklist: vi.fn(), create: vi.fn(), connect: vi.fn(), connection: vi.fn() }));
 vi.mock("../lib/applications", () => ({ listApplications: api.applications }));
 vi.mock("../lib/interviews", () => ({
   createInterview: api.create,
@@ -12,7 +12,7 @@ vi.mock("../lib/interviews", () => ({
   listInterviewWorklist: api.worklist,
 }));
 vi.mock("../lib/supabase", () => ({ ApiError: class ApiError extends Error { constructor(message: string, public status?: number) { super(message); } } }));
-vi.mock("../lib/google-calendar", () => ({ beginGoogleCalendarConnection: api.connect }));
+vi.mock("../lib/google-calendar", () => ({ beginGoogleCalendarConnection: api.connect, getGoogleCalendarConnectionStatus: api.connection }));
 
 const application = { application_id: "00000000-0000-4000-8000-000000000001", candidate_id: "candidate-1", candidate_name: "Candidate A", stage: "INTERVIEW", status: "ACTIVE", source: null, created_at: "2026-11-19T00:00:00Z" };
 const roster = [{ id: "00000000-0000-4000-8000-000000000002", display_name: "Interviewer A", role: "INTERVIEWER" as const }];
@@ -23,6 +23,7 @@ beforeEach(() => {
   api.applications.mockResolvedValue({ applications: [application], limit: 100, offset: 0 });
   api.roster.mockResolvedValue(roster);
   api.availability.mockResolvedValue(free);
+  api.connection.mockResolvedValue({ connected: true, can_create_events: true });
   api.worklist.mockResolvedValue([]);
   api.create.mockResolvedValue({ interview_id: "interview-1", created: true, calendar_sync: { status: "SYNCED", invitation_requested: true } });
 });
@@ -149,13 +150,16 @@ it("lets the recruiter drag across week cells to choose the full interview time"
   expect(container.querySelector('[data-selected-range="true"]')).toBeNull();
 });
 
-it("requires event permission for the first selected interviewer before booking", async () => {
+it("identifies the Organizer, offers a permission upgrade, and blocks booking with availability-only access", async () => {
+  api.connection.mockResolvedValue({ connected: true, can_create_events: false });
+  api.connect.mockResolvedValue(undefined);
   api.availability.mockResolvedValue({ busy_slots: [], google_calendars: [{ participant_id: roster[0].id, status: "AVAILABLE", can_create_events: false }] });
   render(<BoschJobInterviews jobId="job-1" onAccessLost={vi.fn()} onAllInterviews={vi.fn()} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "Ứng viên" }), { target: { value: application.application_id } });
   fireEvent.click(await screen.findByLabelText(/Interviewer A/));
-  await screen.findByText(/cần kết nối lại Google và cấp quyền tạo sự kiện/);
-  await screen.findByText(/cần kết nối lại Google và cấp quyền tạo sự kiện/);
+  await screen.findByText(/Người tổ chức.*Interviewer A.*còn thiếu quyền tạo sự kiện/);
+  fireEvent.click(await screen.findByRole("button", { name: "Cấp quyền tạo sự kiện" }));
+  expect(api.connect).toHaveBeenCalledTimes(1);
   expect((screen.getByRole("button", { name: "Block lịch & mời người tham dự" }) as HTMLButtonElement).disabled).toBe(true);
   expect(api.create).not.toHaveBeenCalled();
 });
@@ -191,4 +195,18 @@ it("does not allow booking when an ATS appointment overlaps the selected slot", 
   expect(busySlot).toBeTruthy();
   expect((screen.getByRole("button", { name: "Block lịch & mời người tham dự" }) as HTMLButtonElement).disabled).toBe(true);
   expect(api.create).not.toHaveBeenCalled();
+});
+
+it("reuses a ready Calendar connection without launching Google", async () => {
+  render(<BoschJobInterviews jobId="job-1" onAccessLost={vi.fn()} />);
+  await screen.findByText("Google Calendar sẵn sàng đặt lịch");
+  expect(screen.queryByRole("button", { name: /kết nối.*Google Calendar/i })).toBeNull();
+  expect(api.connect).not.toHaveBeenCalled();
+});
+
+it("offers reconnection when Google reports expired authorization", async () => {
+  api.connection.mockResolvedValue({ connected: false, reauth_required: true, can_create_events: true });
+  render(<BoschJobInterviews jobId="job-1" onAccessLost={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "Kết nối lại Google Calendar" })).toBeTruthy();
+  expect(api.connect).not.toHaveBeenCalled();
 });
