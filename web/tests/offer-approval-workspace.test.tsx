@@ -868,3 +868,43 @@ it("queues the selected letter only when TA confirms sending an approved proposa
     confirmation.mockRestore();
   }
 });
+
+it("records acceptance separately before TA confirms the actual onboarding date", async () => {
+  mock.roles = ["TA_RECRUITER"];
+  let accepted = false;
+  let onboarded = false;
+  mock.api.mockImplementation(async ({ action }) => {
+    if (action === "setup") return { approvers: [], templates: [] };
+    if (action === "respond") {
+      accepted = true;
+      return { offer_id: offerId };
+    }
+    if (action === "confirm_onboarding") {
+      onboarded = true;
+      return { offer_id: offerId };
+    }
+    return [{
+      ...proposal(accepted ? "ACCEPTED" : "SENT"),
+      can_record_response: !accepted,
+      can_confirm_onboarding: accepted && !onboarded,
+      actual_onboarding_date: onboarded ? "2026-01-01" : null,
+    }];
+  });
+  renderPage(true);
+  const response = await screen.findByLabelText("Kết quả phản hồi");
+  expect(screen.queryByLabelText("Ngày onboard thực tế")).toBeNull();
+  fireEvent.change(response, { target: { value: "ACCEPTED" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu phản hồi" }));
+  const date = await screen.findByLabelText("Ngày onboard thực tế");
+  const onboard = screen.getByRole<HTMLButtonElement>("button", { name: "Xác nhận onboard và chuyển Hired" });
+  expect(onboard.disabled).toBe(true);
+  expect(onboarded).toBe(false);
+  fireEvent.change(date, { target: { value: "2026-01-01" } });
+  fireEvent.click(onboard);
+  await screen.findByText("Đã onboard · 2026-01-01 · Hired");
+  expect(mock.api).toHaveBeenCalledWith(expect.objectContaining({ action: "respond", accept: true }));
+  expect(mock.api).toHaveBeenCalledWith(expect.objectContaining({
+    action: "confirm_onboarding",
+    actual_onboarding_date: "2026-01-01",
+  }));
+});

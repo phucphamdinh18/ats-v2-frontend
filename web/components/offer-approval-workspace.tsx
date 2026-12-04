@@ -35,6 +35,7 @@ import {
 } from "./offer-proposal-assessment";
 import styles from "./offer-approval-workspace.module.css";
 import OfferLetterComposer from "./offer-letter-composer";
+import OfferResponseActions from "./offer-response-actions";
 const emptyFields = {
   level: "",
   department: "",
@@ -752,6 +753,15 @@ export default function OfferApprovalWorkspace({
       setError(offerError(cause, en));
     }
   }, [clearProtectedOfferData, en, loseAccess]);
+  const responseActions = selected && (
+    <OfferResponseActions
+      key={`response-${selected.id}`}
+      offer={selected}
+      en={en}
+      disabled={frozen}
+      onSave={(command) => void mutate(command)}
+    />
+  );
   const sendLetter = manager && selected?.status === "APPROVED" && !letterDelivery && (
     <OfferLetterComposer
       key={selected.id}
@@ -1412,6 +1422,7 @@ export default function OfferApprovalWorkspace({
                   </dl>
                 )}
                 {sendLetter}
+                {responseActions}
               </aside>
             </div>
           ) : (
@@ -1997,6 +2008,7 @@ export default function OfferApprovalWorkspace({
                       </p>
                     )}
                     {sendLetter}
+                {responseActions}
                     <h3>{tr("Email và tài liệu", "Email and documents")}</h3>
                     {selected.deliveries.map((d) => (
                       <div className={styles.notice} key={d.id}>

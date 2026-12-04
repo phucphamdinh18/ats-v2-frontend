@@ -35,6 +35,9 @@ export type WorkflowOffer = {
   decision_note: string | null;
   created_at: string;
   sent_at: string | null;
+  actual_onboarding_date?: string | null;
+  can_record_response?: boolean;
+  can_confirm_onboarding?: boolean;
   can_edit: boolean;
   can_approve: boolean;
   deliveries: {
@@ -147,6 +150,11 @@ export function offerError(error: unknown, en = false) {
       "Ứng viên đã có đề xuất Offer đang xử lý.",
       "This application already has an open proposal.",
     ],
+    OFFER_EXPIRED: ["Offer đã hết hạn.", "This offer has expired."],
+    OFFER_NOT_SENT: ["Offer chưa ở trạng thái đã gửi.", "This offer is no longer awaiting a response."],
+    OFFER_NOT_ACCEPTED: ["Cần ghi nhận ứng viên đã đồng ý offer trước.", "Record the candidate’s acceptance before confirming onboarding."],
+    APPLICATION_ONBOARDING_ALREADY_RECORDED: ["Đã ghi nhận ngày onboard thực tế.", "Actual onboarding is already recorded."],
+    INVALID_ONBOARDING_DATE: ["Nhập ngày onboard thực tế, không chọn ngày trong tương lai.", "Enter the actual onboarding date. Future dates are not allowed."],
     APPLICATION_NOT_READY: [
       "Hồ sơ phải đang hoạt động và đã được chuyển sang Offer từ Pipeline.",
       "The application must be active and moved to Offer in Pipeline.",
