@@ -955,3 +955,26 @@
 .createPage .form h3 { margin-bottom: 0; }
 
 .requiredMark { color: var(--red); }
+
+.letterHeading, .letterFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.letterHeading h3, .letterTemplate h4 { margin: 0; }
+
+.letterTemplate {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px;
+  padding: 16px;
+  border: 1px solid #d5dfe6;
+  border-radius: 6px;
+  background: #f5f8fb;
+}
+
+.letterFields { justify-content: flex-start; }
+.letterBody { white-space: pre-wrap; overflow-wrap: anywhere; }

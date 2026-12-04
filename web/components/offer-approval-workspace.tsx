@@ -34,6 +34,7 @@ import {
   useOfferAssessment,
 } from "./offer-proposal-assessment";
 import styles from "./offer-approval-workspace.module.css";
+import OfferLetterComposer from "./offer-letter-composer";
 const emptyFields = {
   level: "",
   department: "",
@@ -96,7 +97,6 @@ export default function OfferApprovalWorkspace({
   const [form, setForm] = useState<DraftForm>(emptyFields);
   const [editing, setEditing] = useState<WorkflowOffer | null>(null);
   const [approverId, setApproverId] = useState("");
-  const [templateId, setTemplateId] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
   const [withdrawNote, setWithdrawNote] = useState("");
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
@@ -339,7 +339,6 @@ export default function OfferApprovalWorkspace({
     setCandidates([]);
     setApplicationId("");
     setApproverId("");
-    setTemplateId("");
     setEditing(null);
     setForm(emptyFields);
     if (!manager || !jobId) return;
@@ -389,7 +388,6 @@ export default function OfferApprovalWorkspace({
     setReviewId(null);
     setDecisionNote("");
     setWithdrawNote("");
-    setTemplateId("");
     try {
       const result = await offerWorkflow<WorkflowOffer[]>({
         action: "detail",
@@ -747,74 +745,35 @@ export default function OfferApprovalWorkspace({
   const letterDelivery = selected?.deliveries.find(
     (item) => item.kind === "OFFER_LETTER",
   );
-  const sendLetter = manager &&
-    selected?.status === "APPROVED" &&
-    !letterDelivery && (
-      <section
-        className={styles.approvalActions}
-        aria-label={tr("Gửi Offer Letter", "Send Offer Letter")}
-      >
-        <h3>{tr("Offer Letter cho ứng viên", "Candidate Offer Letter")}</h3>
-        <p className={styles.small}>
-          {tr(
-            "Soạn nội dung trong Google Docs rồi chọn đúng phiên bản mẫu để gửi.",
-            "Prepare the letter in Google Docs, then select the correct template version.",
-          )}
-        </p>
-        <label>
-          {tr("Mẫu Offer Letter", "Offer Letter template")}
-          <select
-            value={templateId}
-            disabled={frozen || !setup.templates.length}
-            onChange={(e) => setTemplateId(e.target.value)}
-          >
-            <option value="">{tr("Chọn mẫu", "Select template")}</option>
-            {setup.templates.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.name} · v{template.version}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!setup.templates.length && (
-          <p className={styles.small} role="status">
-            {tr(
-              "Admin cần đăng ký mẫu Google Docs trong Approvers & template settings trước khi gửi thư.",
-              "An admin must register a Google Docs template in Approvers & template settings before sending the letter.",
-            )}
-          </p>
-        )}
-        <button
-          type="button"
-          className={styles.primary}
-          disabled={
-            frozen ||
-            !setup.templates.some((template) => template.id === templateId)
-          }
-          onClick={() => {
-            const recipient =
-              selected.snapshot?.candidate_email || selected.candidate_name;
-            if (
-              !window.confirm(
-                tr(
-                  `Gửi Offer Letter theo mẫu đã chọn đến ${recipient}?`,
-                  `Send the Offer Letter using the selected template to ${recipient}?`,
-                ),
-              )
-            )
-              return;
-            void mutate({
-              action: "send_letter",
-              request_id: crypto.randomUUID(),
-              offer_id: selected.id,
-              template_id: templateId,
-            });
-          }}
-        >
-          {tr("Gửi Offer Letter", "Send Offer Letter")}
-        </button>
-      </section>
-    );
+  const handleLetterAccessError = useCallback((cause: ApiError) => {
+    if (cause.status === 401) loseAccess();
+    else {
+      clearProtectedOfferData();
+      setError(offerError(cause, en));
+    }
+  }, [clearProtectedOfferData, en, loseAccess]);
+  const sendLetter = manager && selected?.status === "APPROVED" && !letterDelivery && (
+    <OfferLetterComposer
+      key={selected.id}
+      jobId={selected.job_id}
+      offerId={selected.id}
+      recipient={selected.snapshot?.candidate_email || selected.candidate_name}
+      templates={setup.templates}
+      disabled={frozen}
+      en={en}
+      onAccessLost={handleLetterAccessError}
+      onCreated={(template) => setSetup((current) => ({
+        ...current,
+        templates: [template, ...current.templates.filter((entry) => entry.id !== template.id)],
+      }))}
+      onSend={(templateId) => void mutate({
+        action: "send_letter",
+        request_id: crypto.randomUUID(),
+        offer_id: selected.id,
+        template_id: templateId,
+      })}
+    />
+  );
   const composer =
     manager && showComposer ? (
       <div

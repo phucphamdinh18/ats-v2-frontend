@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 const primaryOrigin='https://phucphamdinh18.github.io';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function key(group:string,fallback:string){try{const value=JSON.parse(Deno.env.get(group)||'{}').default;if(typeof value==='string'&&value)return value;}catch{}return Deno.env.get(fallback);}
-const codes:Record<string,number>={APPROVER_ACCOUNT_REQUIRED:409,ADMIN_REQUIRED:403,OFFER_ACCESS_REQUIRED:403,OFFER_APPROVAL_REQUIRED:403,INVALID_INPUT:400,APPLICATION_NOT_FOUND:404,OFFER_NOT_FOUND:404,APPLICATION_NOT_READY:409,OFFER_ALREADY_OPEN:409,OFFER_ALREADY_DECIDED:409,OFFER_IMMUTABLE:409,OFFER_APPROVED_REQUIRED:409,STALE_OFFER:409,INVALID_REQUEST_REUSE:409,TEMPLATE_REQUIRED:409,CANDIDATE_EMAIL_REQUIRED:409,OFFER_NOT_WITHDRAWABLE:409,DELIVERY_CONFLICT:409};
+const codes:Record<string,number>={APPROVER_ACCOUNT_REQUIRED:409,ADMIN_REQUIRED:403,OFFER_ACCESS_REQUIRED:403,OFFER_APPROVAL_REQUIRED:403,INVALID_INPUT:400,APPLICATION_NOT_FOUND:404,OFFER_NOT_FOUND:404,APPLICATION_NOT_READY:409,OFFER_ALREADY_OPEN:409,OFFER_ALREADY_DECIDED:409,OFFER_IMMUTABLE:409,OFFER_APPROVED_REQUIRED:409,STALE_OFFER:409,INVALID_REQUEST_REUSE:409,TEMPLATE_REQUIRED:409,OFFER_TEMPLATE_VARIABLE:400,OFFER_TEMPLATE_VALUE_MISSING:409,OFFER_MAIL_WORKER_UNAVAILABLE:409,CANDIDATE_EMAIL_REQUIRED:409,OFFER_NOT_WITHDRAWABLE:409,DELIVERY_CONFLICT:409};
 type Input=Record<string,unknown>;
 function id(value:unknown){return typeof value==='string'&&uuid.test(value);}
 function integer(value:unknown,min:number,max:number){return Number.isInteger(value)&&Number(value)>=min&&Number(value)<=max;}
@@ -13,6 +13,8 @@ function command(i:Input,actor:string):[string,Input]|null{
  switch(i.action){
   case 'grant_approver_email':return id(i.job_id)&&typeof i.email==='string'&&i.email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.email)&&typeof i.enabled==='boolean'?['configure_offer_approver_email',{...a,p_job_id:i.job_id,p_email:i.email,p_enabled:i.enabled}]:null;
   case 'grant_approver':return id(i.job_id)&&id(i.user_id)&&typeof i.enabled==='boolean'?['configure_offer_approver',{...a,p_job_id:i.job_id,p_user_id:i.user_id,p_enabled:i.enabled}]:null;
+  case 'create_letter_template':return id(i.job_id)&&id(i.request_id)&&text(i.name,120)&&text(i.subject,240)&&text(i.body_text,12000)?['create_offer_letter_template',{...a,p_job_id:i.job_id,p_request_id:i.request_id,p_name:i.name,p_subject:i.subject,p_body_text:i.body_text}]:null;
+  case 'preview_letter':return id(i.offer_id)&&id(i.template_id)?['preview_offer_letter',{...a,p_offer_id:i.offer_id,p_template_id:i.template_id}]:null;
   case 'register_template':return text(i.name,120)&&typeof i.drive_file_id==='string'&&/^[A-Za-z0-9_-]{10,200}$/.test(i.drive_file_id)&&integer(i.version,1,100000)?['register_offer_letter_template',{...a,p_name:i.name,p_drive_file_id:i.drive_file_id,p_version:i.version}]:null;
   case 'setup':return id(i.job_id)?['get_offer_workflow_setup',{...a,p_job_id:i.job_id}]:null;
   case 'move_to_offer':return id(i.request_id)&&id(i.application_id)?['move_application_to_offer',{...a,p_request_id:i.request_id,p_application_id:i.application_id}]:null;
@@ -38,7 +40,7 @@ Deno.serve(async r=>{
  const token=r.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return reply({error:'Đăng nhập lại để tiếp tục.'},401);
  try{
   const auth=createClient(url,pub,{auth:{persistSession:false}});const {data,error}=await auth.auth.getUser(token);if(error||!data.user)return reply({error:'Phiên đăng nhập không hợp lệ.'},401);
-  const raw=await r.text();if(new TextEncoder().encode(raw).length>32768)return reply({error:'Yêu cầu quá dài.'},413);
+  const raw=await r.text();if(new TextEncoder().encode(raw).length>65536)return reply({error:'Yêu cầu quá dài.'},413);
   let i:Input;try{i=JSON.parse(raw);if(!i||typeof i!=='object'||Array.isArray(i))throw Error();}catch{return reply({error:'JSON không hợp lệ.'},400);}
   const c=command(i,data.user.id);if(!c)return reply({error:'Thông tin đề xuất không hợp lệ.'},400);
   const db=createClient(url,secret,{auth:{persistSession:false}});const result=await db.rpc(c[0],c[1]);

@@ -46,9 +46,15 @@ export type WorkflowOffer = {
   }[];
   events: { type: string; actor_name: string | null; at: string }[];
 };
+export type OfferLetterTemplate = {
+  id: string;
+  name: string;
+  version: number;
+  format?: "ATS" | "DOCS";
+};
 export type OfferSetup = {
   approvers: { id: string; display_name: string | null }[];
-  templates: { id: string; name: string; version: number }[];
+  templates: OfferLetterTemplate[];
 };
 export const OFFER_RETURN_KEY = "ats.offer.return";
 export const offerUuid =
@@ -116,6 +122,18 @@ export function offerError(error: unknown, en = false) {
     OFFER_APPROVED_REQUIRED: [
       "DH/CEO cần duyệt đề xuất trước khi TA gửi Offer Letter.",
       "DH/CEO approval is required before TA can send the Offer Letter.",
+    ],
+    OFFER_MAIL_WORKER_UNAVAILABLE: [
+      "Dịch vụ gửi Offer Letter chưa sẵn sàng.",
+      "The Offer Letter delivery service is not ready.",
+    ],
+    OFFER_TEMPLATE_VARIABLE: [
+      "Mẫu có biến không hợp lệ. Hãy dùng các biến được liệt kê.",
+      "The template contains an invalid field. Use the listed placeholders.",
+    ],
+    OFFER_TEMPLATE_VALUE_MISSING: [
+      "Proposal đã duyệt thiếu dữ liệu cho một biến trong mẫu.",
+      "The approved proposal is missing a value required by the template.",
     ],
     TEMPLATE_REQUIRED: [
       "Chọn mẫu Offer Letter đã đăng ký.",
