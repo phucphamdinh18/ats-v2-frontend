@@ -220,7 +220,7 @@ it("signed-out login starts only one OAuth request on repeated clicks", async ()
 
 it("same-user auth refresh preserves the new Job form",async()=>{
  scope(true,["ADMIN"]);render(<Workspace/>);
- fireEvent.click(await screen.findByRole("button",{name:"Để sau"}));
+ expect(screen.queryByRole("button",{name:"Để sau"})).toBeNull();
  fireEvent.click(await screen.findByRole("button",{name:"Thao tác Job"})); fireEvent.click(screen.getByRole("menuitem",{name:"Thêm Job"}));
  fireEvent.change(screen.getByLabelText("Tên vị trí"),{target:{value:"Unsaved role"}});
  const before=mocks.session.mock.calls.length;
