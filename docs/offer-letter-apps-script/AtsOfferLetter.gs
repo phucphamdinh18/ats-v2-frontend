@@ -35,9 +35,9 @@ function deliverAtsOfferLetter() {
       finish.document_id = source.getId();
       finish.pdf_id = pdf.getId();
 
-      const draft = GmailApp.createDraft(job.recipient, letter.subject, letter.body_text, {attachments: [attachment]});
       sending = true;
-      finish.reference = draft.send().getId();
+      MailApp.sendEmail({to: job.recipient, subject: letter.subject, body: letter.body_text, attachments: [attachment]});
+      finish.reference = 'mailapp:' + job.delivery_id;
       finish.outcome = 'SENT';
     } catch (error) {
       finish.outcome = sending ? 'UNCERTAIN' : 'FAILED';
