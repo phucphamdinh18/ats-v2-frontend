@@ -9,6 +9,7 @@ import BoschJobInterviews from "./bosch-job-interviews";
 import BoschInterviewTemplates from "./bosch-interview-templates";
 import BoschJobInterviewReport from "./bosch-job-interview-report";
 import BoschJobActivity from "./bosch-job-activity";
+import OfferProposalActivity from "./offer-proposal-activity";
 import type { Job } from "@/lib/policy";
 import { ArrowLeft, CalendarDays, CalendarPlus, ChevronDown, Layers3, MapPin, Pencil, Target } from "lucide-react";
 import styles from "./bosch-v2-job-detail.module.css";
@@ -62,6 +63,13 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   const tab = (requestedTab === "analysis" && !canViewAnalysis) || (requestedTab === "offers" && !canViewOffers)
     ? "pipeline" : requestedTab;
   const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
+  const [activityView, setActivityView] = useState<"applications" | "offers">("applications");
+  const [activityOfferId, setActivityOfferId] = useState<string>();
+  const openOfferActivity = (offerId: string) => {
+    setActivityOfferId(offerId);
+    setActivityView("offers");
+    setTab("activity");
+  };
   const [actionsOpen, setActionsOpen] = useState(false);
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
   const [initialBookingApplicationId, setInitialBookingApplicationId] = useState<string | undefined>();
@@ -154,7 +162,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       </div>
     </section>}
     {tab === "offers" && canViewOffers && <section className={styles.embedded} aria-label="Job Offers">
-      <BoschOffersWorkspace key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS}/>
+      <BoschOffersWorkspace key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS} onViewActivity={openOfferActivity}/>
     </section>}
     {tab === "analysis" && <div className={styles.interviewWorkspace}>
       <BoschJobInterviewReport key={job.id} jobId={job.id} view="analysis" onAccessLost={onAccessLost || NOOP_ACCESS}/>
@@ -166,7 +174,17 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       <p>{membershipLoadFailed ? (en ? "Could not verify Job role assignments." : "Không xác minh được phân công vai trò trên Job.")
         : (en ? "Team details are available to assigned Job members." : "Danh sách đội ngũ dành cho thành viên được phân công vào Job.")}</p>
     </section>)}
-    {tab === "activity" && <BoschJobActivity key={job.id} jobId={job.id} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
+    {tab === "activity" && <div className={styles.interviewWorkspace}>
+      {canViewOffers && <nav className={styles.interviewViews} aria-label={en ? "Activity views" : "Loại hoạt động"}>
+        <button type="button" aria-pressed={activityView === "applications"} className={activityView === "applications" ? styles.interviewViewActive : ""}
+          onClick={() => setActivityView("applications")}>{en ? "Applications" : "Hồ sơ ứng viên"}</button>
+        <button type="button" aria-pressed={activityView === "offers"} className={activityView === "offers" ? styles.interviewViewActive : ""}
+          onClick={() => setActivityView("offers")}>{en ? "Offer proposals" : "Đề xuất Offer"}</button>
+      </nav>}
+      {canViewOffers && activityView === "offers"
+        ? <OfferProposalActivity key={job.id} jobId={job.id} initialOfferId={activityOfferId} onAccessLost={onAccessLost || NOOP_ACCESS}/>
+        : <BoschJobActivity key={job.id} jobId={job.id} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
+    </div>}
   </section>;
 }
 

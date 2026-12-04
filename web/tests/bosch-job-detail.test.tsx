@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import BoschJobDetail from "../components/bosch-job-detail";
 import type { Job } from "../lib/policy";
 import { LanguageProvider, useLanguage } from "../components/language";
-const { listRecruitingTeam } = vi.hoisted(() => ({ listRecruitingTeam: vi.fn() }));
+const { listRecruitingTeam, offerWorkflow } = vi.hoisted(() => ({ listRecruitingTeam: vi.fn(), offerWorkflow: vi.fn() }));
+vi.mock("../lib/offer-approval", async (original) => ({
+ ...await original<typeof import("../lib/offer-approval")>(), offerWorkflow,
+}));
 vi.mock("../lib/admin-jobs", async (original) => ({
  ...await original<typeof import("../lib/admin-jobs")>(), listRecruitingTeam,
 }));
@@ -12,6 +15,7 @@ afterEach(() => {
  sessionStorage.clear();
  localStorage.removeItem("ats.locale");
  listRecruitingTeam.mockReset();
+ offerWorkflow.mockReset();
 });
 const job = {id:"job-1", job_code:"JOB-1001", title:"Senior Embedded Software Engineer (EPC)", status:"OPEN", location:"Ho Chi Minh City",business_unit:"EPC – Embedded Systems",req_date:"2026-10-10"};
 const next = {id:"job-2",job_code:"JOB-1002",title:"Software Tester",status:"DRAFT"};
@@ -143,4 +147,30 @@ it("switches Job Detail metadata, tabs and permission labels from VI to EN", () 
  fireEvent.click(screen.getByRole("button", { name: "Job Details" }));
  expect(screen.getByRole("heading", { name: "Hiring Settings" })).toBeTruthy();
  expect(screen.getByRole("region", { name: "Job Details" })).toBeTruthy();
+});
+
+it("opens the selected version's authorized Offer history in Job Activity", async () => {
+ const proposal = {
+   id: "offer-2", job_id: job.id, candidate_name: "Test candidate", version: 2,
+   events: [{ type: "APPROVED", actor_name: "Test approver", at: "2026-12-04T10:00:00Z" }],
+ };
+ offerWorkflow.mockResolvedValueOnce([proposal, { ...proposal, id: "outside", job_id: next.id, candidate_name: "Other Job candidate" }]);
+ offerWorkflow.mockResolvedValueOnce([proposal]);
+ render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers canAdmin><span>Work</span></BoschJobDetail>);
+ fireEvent.click(screen.getByRole("button", { name: "Hoạt động" }));
+ fireEvent.click(screen.getByRole("button", { name: "Đề xuất Offer" }));
+ const offer = await screen.findByRole("button", { name: "Test candidate · v2" });
+ expect(screen.queryByText("Other Job candidate")).toBeNull();
+ expect(offerWorkflow).toHaveBeenCalledWith({ action: "list", job_id: job.id, limit: 25, offset: 0 });
+ fireEvent.click(offer);
+ expect(await screen.findByText("APPROVED")).toBeTruthy();
+ expect(screen.getByText(/Test approver.*GMT\+7/)).toBeTruthy();
+ expect(offerWorkflow).toHaveBeenLastCalledWith({ action: "detail", offer_id: proposal.id });
+});
+
+it("keeps Offer activity hidden for users without Offer access", () => {
+ render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false}><span>Work</span></BoschJobDetail>);
+ fireEvent.click(screen.getByRole("button", { name: "Hoạt động" }));
+ expect(screen.queryByRole("button", { name: "Đề xuất Offer" })).toBeNull();
+ expect(offerWorkflow).not.toHaveBeenCalled();
 });

@@ -36,6 +36,7 @@ import {
 import styles from "./offer-approval-workspace.module.css";
 import OfferLetterComposer from "./offer-letter-composer";
 import OfferResponseActions from "./offer-response-actions";
+import { OfferActivityTimeline } from "./offer-proposal-activity";
 const emptyFields = {
   level: "",
   department: "",
@@ -62,7 +63,8 @@ export default function OfferApprovalWorkspace({
   embedded = false,
   scopedJob,
   onAccessLost,
-}: { embedded?: boolean; scopedJob?: Job; onAccessLost?: () => void } = {}) {
+  onViewActivity,
+}: { embedded?: boolean; scopedJob?: Job; onAccessLost?: () => void; onViewActivity?: (offerId: string) => void } = {}) {
   const { locale, setLocale } = useLanguage();
   const en = locale === "en";
   const tr = (vi: string, english: string) => (en ? english : vi);
@@ -2069,23 +2071,16 @@ export default function OfferApprovalWorkspace({
                           )}
                       </div>
                     ))}
-                    <h3>
-                      {tr("Lịch sử", "History")}{" "}
-                      <span className={styles.small}>GMT+7</span>
-                    </h3>
-                    <ol className={styles.events}>
-                      {selected.events.map((e, i) => (
-                        <li key={`${e.at}-${i}`}>
-                          {e.type} · {e.actor_name || "—"} ·{" "}
-                          {new Date(e.at).toLocaleString(
-                            en ? "en-GB" : "vi-VN",
-                            {
-                              timeZone: "Asia/Ho_Chi_Minh",
-                            },
-                          )}
-                        </li>
-                      ))}
-                    </ol>
+                    {embedded ? onViewActivity && (
+                      <button type="button" className={styles.link} onClick={() => onViewActivity(selected.id)}>
+                        {tr("Xem trong Hoạt động", "View in Activity")}
+                      </button>
+                    ) : (
+                      <details key={selected.id}>
+                        <summary>{tr("Hoạt động", "Activity")}</summary>
+                        <OfferActivityTimeline events={selected.events} />
+                      </details>
+                    )}
                   </>
                 )}
               </aside>

@@ -5,9 +5,11 @@ import type { Job } from "@/lib/policy";
 export default function BoschOffersWorkspace({
   job,
   onAccessLost,
+  onViewActivity,
 }: {
   job: Job;
   onAccessLost: () => void;
+  onViewActivity?: (offerId: string) => void;
 }) {
   return (
     <OfferApprovalWorkspace
@@ -15,6 +17,7 @@ export default function BoschOffersWorkspace({
       embedded
       scopedJob={job}
       onAccessLost={onAccessLost}
+      onViewActivity={onViewActivity}
     />
   );
 }
