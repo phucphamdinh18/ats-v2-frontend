@@ -184,6 +184,47 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("Offer approval workflow", () => {
+  it.each(["PENDING", "APPROVED", "SENT", "ACCEPTED"])(
+    "distinguishes the approval email queue from proposal status %s",
+    async (status) => {
+      mock.roles = ["ADMIN"];
+      const proposalWithDeliveries = {
+        ...proposal(status),
+        deliveries: [
+          {
+            id: "approval-email",
+            kind: "APPROVAL_REQUEST",
+            state: "PENDING",
+            drive_pdf_id: null,
+          },
+          {
+            id: "candidate-letter",
+            kind: "OFFER_LETTER",
+            state: "SENT",
+            drive_pdf_id: "test-letter-pdf",
+          },
+        ].slice(0, ["SENT", "ACCEPTED"].includes(status) ? 2 : 1),
+      };
+      mock.api.mockImplementation(async ({ action }) =>
+        ["list", "detail"].includes(action)
+          ? [proposalWithDeliveries]
+          : { approvers: [], templates: [] },
+      );
+
+      renderPage();
+      await screen.findByText("TEST Candidate", { selector: "h2" });
+
+      if (status === "PENDING") {
+        expect(screen.getByText("Email mời duyệt nội bộ")).toBeTruthy();
+        expect(screen.getByText("Đang chờ gửi email")).toBeTruthy();
+      } else {
+        expect(screen.queryByText("Email mời duyệt nội bộ")).toBeNull();
+      }
+      if (["SENT", "ACCEPTED"].includes(status)) {
+        expect(screen.getByRole("link", { name: "Mở Offer Letter trên Drive" })).toBeTruthy();
+      }
+    },
+  );
   it("assigned approver without global role sees no recruiter/admin forms", async () => {
     renderPage();
     await screen.findByRole("button", { name: "Phê duyệt" });

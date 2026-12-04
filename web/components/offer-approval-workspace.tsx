@@ -746,6 +746,12 @@ export default function OfferApprovalWorkspace({
   const letterDelivery = selected?.deliveries.find(
     (item) => item.kind === "OFFER_LETTER",
   );
+  const visibleDeliveries = selected?.deliveries.filter(
+    (delivery) =>
+      delivery.kind !== "APPROVAL_REQUEST" ||
+      selected.status === "PENDING" ||
+      delivery.state === "SENT",
+  ) ?? [];
   const handleLetterAccessError = useCallback((cause: ApiError) => {
     if (cause.status === 401) loseAccess();
     else {
@@ -2009,18 +2015,24 @@ export default function OfferApprovalWorkspace({
                     )}
                     {sendLetter}
                 {responseActions}
-                    <h3>{tr("Email và tài liệu", "Email and documents")}</h3>
-                    {selected.deliveries.map((d) => (
+                    {visibleDeliveries.length > 0 && (
+                      <h3>{tr("Email và tài liệu", "Email and documents")}</h3>
+                    )}
+                    {visibleDeliveries.map((d) => (
                       <div className={styles.notice} key={d.id}>
                         <strong>
                           {d.kind === "APPROVAL_REQUEST"
-                            ? tr("Đề xuất nội bộ", "Internal proposal")
+                            ? tr("Email mời duyệt nội bộ", "Internal approval email")
                             : tr(
                                 "Offer Letter cho ứng viên",
                                 "Candidate Offer Letter",
                               )}
                         </strong>
-                        <p>{d.state}</p>
+                        <p>
+                          {d.kind === "APPROVAL_REQUEST" && d.state === "PENDING"
+                            ? tr("Đang chờ gửi email", "Email queued to send")
+                            : d.state}
+                        </p>
                         {d.state === "UNCERTAIN" && (
                           <p>
                             {tr(
