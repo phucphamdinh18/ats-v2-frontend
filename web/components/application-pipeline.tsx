@@ -8,6 +8,7 @@ import {
   applicationDetail,
   currentInterviewRounds,
   interviewApplication,
+  jobOverview,
   moveApplicationBack,
   listApplications,
   screenApplication,
@@ -63,6 +64,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   };
   const [items, setItems] = useState<Application[]>([]);
   const [offerItems, setOfferItems] = useState<OfferBoardItem[]>([]);
+  const [pipelineMetrics, setPipelineMetrics] = useState(job.metrics);
   const [offerError, setOfferError] = useState("");
   const [rounds, setRounds] = useState<Map<string, ApplicationInterviewRound> | null>(null);
   const [roundsError, setRoundsError] = useState(false);
@@ -175,7 +177,8 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     setStageFilter(null);
     setQuery("");
     setOffset(0);
-  }, [job.id]);
+    setPipelineMetrics(job.metrics);
+  }, [job.id, job.metrics]);
 
   useEffect(() => {
     // Changing the search scope invalidates the selected record and any in-flight detail read.
@@ -289,6 +292,16 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     writeViewState(`ats-v2:pipeline-view:${job.id}`, { applicationId: selected?.application_id || null, tab: candidateTab });
   }, [job.id, selected?.application_id, candidateTab]);
 
+  async function refreshPipelineMetrics() {
+    try {
+      const result = await jobOverview();
+      const metrics = result.jobs.find((row) => row.job_id === job.id);
+      if (metrics) setPipelineMetrics(metrics);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onSessionLost();
+    }
+  }
+
   async function moveApplication(application: Application, targetStage: TransitionStage) {
     if (!canManageApplications) return;
     const isForward = NEXT_STAGE[application.stage] === targetStage;
@@ -311,6 +324,20 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       else if (targetStage === "OFFER") await moveApplicationToOffer(application.application_id, requestId);
       else await interviewApplication(application.application_id, requestId);
       transitionRequestIds.current.delete(requestKey);
+      setPipelineMetrics((current) => {
+        if (!current) return current;
+        const next = { ...current };
+        if (targetStage === "OFFER") {
+          if (typeof next.offer_count === "number") next.offer_count += 1;
+        } else {
+          const sourceKey = application.stage === "NEW" ? "new_count" : application.stage === "SCREEN" ? "screening_count" : application.stage === "INTERVIEW" ? "interview_count" : null;
+          const targetKey = targetStage === "NEW" ? "new_count" : targetStage === "SCREEN" ? "screening_count" : targetStage === "INTERVIEW" ? "interview_count" : null;
+          if (sourceKey && sourceKey !== targetKey) next[sourceKey] = Math.max(0, next[sourceKey] - 1);
+          if (targetKey && sourceKey !== targetKey) next[targetKey] += 1;
+        }
+        return next;
+      });
+      await refreshPipelineMetrics();
       if (selectedId.current === application.application_id) {
         setTransitionRequestId(null);
         setTransitionRequestTarget(null);
@@ -362,6 +389,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     setQuery("");
     setStageFilter(null);
     setOffset(0);
+    await refreshPipelineMetrics();
     await load(0, "", null);
   }, [load]);
 
@@ -404,16 +432,17 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   }, [applicationDetails]);
 
   const visibleCandidateCount = visibleStages.reduce((total, [, applications]) => total + applications.length, 0);
-  const rawInterviewTotal = job.metrics?.interview_count;
-  const interviewTotal = rawInterviewTotal == null ? undefined
-    : Math.max(0, rawInterviewTotal - (canViewOffers ? offerItems.length : 0));
-  const filteredTotal = stageFilter === "OFFER" ? offerItems.length
-    : stageFilter === "NEW" ? job.metrics?.new_count
-    : stageFilter === "SCREEN" ? job.metrics?.screening_count
+  const rawInterviewTotal = pipelineMetrics?.interview_count;
+  const offerTotal = pipelineMetrics?.offer_count;
+  const interviewTotal = rawInterviewTotal == null || (canViewOffers && offerTotal == null) ? undefined
+    : Math.max(0, rawInterviewTotal - (canViewOffers ? offerTotal! : 0));
+  const filteredTotal = stageFilter === "OFFER" ? offerTotal
+    : stageFilter === "NEW" ? pipelineMetrics?.new_count
+    : stageFilter === "SCREEN" ? pipelineMetrics?.screening_count
     : stageFilter === "INTERVIEW" ? interviewTotal
-    : stageFilter === "HIRED" ? job.metrics?.hired_count
-    : stageFilter === "REJECTED" ? job.metrics?.rejected_count
-    : job.metrics?.total_candidates;
+    : stageFilter === "HIRED" ? pipelineMetrics?.hired_count
+    : stageFilter === "REJECTED" ? pipelineMetrics?.rejected_count
+    : pipelineMetrics?.total_candidates;
   const MatchHeading = applicationDetails ? "h2" : "h3";
 
   const moveStage = selected && canManageApplications && !editingCandidate && (previousStage || nextStage) && <details
@@ -451,31 +480,27 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     <div className={styles.mainColumn} hidden={applicationDetails}>
     <div className={styles.summary}>
       <div className={styles.summaryHeader}>
-        <h2>{copy.pipeline} <span aria-hidden="true" title={en ? "Counts from Job overview when available; otherwise loaded records only." : "Số liệu từ tổng quan vị trí; nếu chưa có thì tính từ hồ sơ đã tải."}>ⓘ</span></h2>
+        <h2>{copy.pipeline} <span aria-hidden="true" title={en ? "Stage totals come from the preloaded Job overview." : "Tổng số từng vòng lấy từ thống kê Job đã tải sẵn."}>ⓘ</span></h2>
         <span className={styles.summaryScope}>{copy.jobPipeline}</span>
       </div>
       <div className={styles.stageSummary} data-offers={canViewOffers} role="group" aria-label={copy.counts}>
         {(["NEW", "SCREEN", "INTERVIEW", "OFFER", "HIRED"] as const).filter((stage) => stage !== "OFFER" || canViewOffers).map((stage) => {
-          const loaded = stages.find(([value]) => value === stage)?.[1].length ?? 0;
-          const total = stage === "NEW" ? job.metrics?.new_count : stage === "SCREEN" ? job.metrics?.screening_count : stage === "INTERVIEW" ? interviewTotal : stage === "OFFER" ? offerItems.length : stage === "HIRED" ? job.metrics?.hired_count : undefined;
+          const total = stage === "NEW" ? pipelineMetrics?.new_count : stage === "SCREEN" ? pipelineMetrics?.screening_count : stage === "INTERVIEW" ? interviewTotal : stage === "OFFER" ? offerTotal : stage === "HIRED" ? pipelineMetrics?.hired_count : undefined;
           const active = stageFilter === stage;
-          const countUnavailable = offerStageUnavailable && (stage === "INTERVIEW" || stage === "OFFER");
-          const countLabel = countUnavailable
-            ? state === "loading" ? (en ? "Loading…" : "Đang tải…") : (en ? "Unavailable" : "Chưa tải được")
-            : total == null ? (en ? "Loaded" : "Đã tải") : (en ? "Overall" : "Tổng số");
-          const loadingCount = countUnavailable && state === "loading";
-          return <button type="button" aria-pressed={active} aria-busy={loadingCount || undefined} aria-label={copy.filterStage(copy.stageLabel(stage))} title={copy.filterStage(copy.stageLabel(stage))} className={`${styles.stageCell} ${stage === "INTERVIEW" && !stageFilter ? styles.stageHighlight : ""} ${active ? styles.stageSelected : ""}`} key={stage} onClick={() => setStageFilter((current) => current === stage ? null : stage)}>
+          const countUnavailable = total == null;
+          const countLabel = countUnavailable ? (en ? "Unavailable" : "Chưa có số liệu") : (en ? "Overall" : "Tổng số");
+          return <button type="button" aria-pressed={active} aria-label={copy.filterStage(copy.stageLabel(stage))} title={copy.filterStage(copy.stageLabel(stage))} className={`${styles.stageCell} ${stage === "INTERVIEW" && !stageFilter ? styles.stageHighlight : ""} ${active ? styles.stageSelected : ""}`} key={stage} onClick={() => setStageFilter((current) => current === stage ? null : stage)}>
             <span>{copy.stageLabel(stage)}</span>
-            <strong>{loadingCount ? <span className={`${styles.loadingBar} ${styles.loadingMetric}`} aria-hidden="true" /> : countUnavailable ? "—" : total ?? loaded}</strong>
-            <small>{loadingCount ? <><span className={`${styles.loadingBar} ${styles.loadingMetricLabel}`} aria-hidden="true" /><span className={styles.srOnly}>{copy.loadingStages}</span></> : countLabel}</small>
+            <strong>{total ?? "—"}</strong>
+            <small>{countLabel}</small>
           </button>;
         })}
       </div>
-      {job.metrics?.rejected_count != null && <button type="button" aria-pressed={stageFilter === "REJECTED"} className={`${styles.rejected} ${stageFilter === "REJECTED" ? styles.rejectedSelected : ""}`} onClick={() => setStageFilter((current) => current === "REJECTED" ? null : "REJECTED")}>{en ? "Rejected" : "Từ chối"}: {job.metrics.rejected_count}</button>}
+      {pipelineMetrics?.rejected_count != null && <button type="button" aria-pressed={stageFilter === "REJECTED"} className={`${styles.rejected} ${stageFilter === "REJECTED" ? styles.rejectedSelected : ""}`} onClick={() => setStageFilter((current) => current === "REJECTED" ? null : "REJECTED")}>{en ? "Rejected" : "Từ chối"}: {pipelineMetrics.rejected_count}</button>}
     </div>
     <div className={styles.listSection}>
     <div className={styles.toolbar}>
-      <h2 className={styles.tableHeading}>{copy.candidates} ({filteredStageUnavailable ? "—" : filteredTotal ?? visibleCandidateCount})</h2>
+      <h2 className={styles.tableHeading}>{copy.candidates} ({filteredStageUnavailable || (stageFilter && filteredTotal == null) ? "—" : filteredTotal ?? visibleCandidateCount})</h2>
       {stageFilter && <><span className={styles.filterStatus} role="status">{copy.filteredBy(copy.stageLabel(stageFilter))}</span><button type="button" className={styles.actionSecondary} onClick={() => setStageFilter(null)}>{copy.clearFilter}</button></>}
       {canManageApplications && (state === "ready" || state === "empty" || state === "error") && <details className={styles.disclosure}><summary><span aria-hidden="true">＋</span> {copy.addCandidate}</summary><ManualCandidateForm job={job} onCreated={refreshAfterCandidateCreated} onSessionLost={onSessionLost} /></details>}
       <label className={styles.search}><span aria-hidden="true">⌕</span><input aria-label={copy.candidatesLabel} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={en ? "Search candidates…" : "Tìm ứng viên…"} /></label>
