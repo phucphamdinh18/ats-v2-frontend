@@ -1,5 +1,7 @@
 # ATS V2 frontend
 
+Project overview, access boundaries, service references and Claude handoff: [docs/CLAUDE_PROJECT_HANDOFF.md](docs/CLAUDE_PROJECT_HANDOFF.md).
+
 The Bosch frontend in `web/` is the single maintained application.
 
 Main URL: https://phucphamdinh18.github.io/ats-v2-frontend/
