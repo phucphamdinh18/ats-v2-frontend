@@ -240,6 +240,24 @@
 .side .profileCard h3{font-size:20px;line-height:1.4}
 .side .profileCard,.side .profileCard p,.side .profileCard dl,.side .profileCard ol,.side .profileMuted{font-size:16px;line-height:1.5}
 
+/* Consistent loading state for all Job pipelines: keep table geometry visible while requests settle. */
+.loadingStatus{display:flex;align-items:center;gap:9px;margin:0;padding:12px 16px;border-bottom:1px solid #e5e7eb;background:#f8fafc;color:#526174;font-size:15px;font-weight:600}
+.loadingSpinner{width:16px;height:16px;flex:0 0 16px;border:2px solid #cbd5e1;border-top-color:#0756bd;border-radius:50%;animation:pipeline-spin .75s linear infinite}
+.loadingRow td{background:#fff}
+.loadingBar{display:block;min-height:10px;border-radius:5px;background:linear-gradient(90deg,#edf1f5 20%,#f7f9fb 42%,#edf1f5 64%);background-size:240% 100%;animation:pipeline-shimmer 1.25s ease-in-out infinite}
+.loadingCheck{width:16px;height:16px;min-height:16px;margin:auto;border-radius:4px}
+.loadingCandidate{width:72%;height:14px}
+.loadingBadge{width:58px;height:22px;margin:auto;border-radius:999px}
+.loadingRound{width:62%;height:12px;margin:auto}
+.loadingShort{width:48%;height:12px;margin:auto}
+.loadingSource{width:68%;height:12px}
+.loadingMetric{width:38px;height:25px;min-height:25px}
+.loadingMetricLabel{width:70px;height:10px;min-height:10px}
+.srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@keyframes pipeline-spin{to{transform:rotate(360deg)}}
+@keyframes pipeline-shimmer{to{background-position:-240% 0}}
+@media(prefers-reduced-motion:reduce){.loadingSpinner,.loadingBar{animation:none}}
+
 
 /* Job Pipeline reference treatment: blue selection and active navigation, with a soft gray table header and the interview metric as the main focus. */
 .stageHighlight{background:#e8f1ff}
