@@ -110,15 +110,17 @@ export function TeamPanel<T extends RecruitingTeamMember>({ group, tr, members, 
     <div className={styles.panelHead}><h3><Icon size={21} aria-hidden="true"/>{heading}</h3>{headerAction}</div>
     {members?.length ? <table className={styles.table}>
       <thead><tr>
-        <th scope="col">{tr("Thành viên", "Member")}</th><th scope="col">{tr("Vai trò", "Role")}</th>
+        <th scope="col">{tr("Email thành viên", "Team member email")}</th><th scope="col">{tr("Vai trò", "Role")}</th>
         {actions && <th scope="col">{tr("Thao tác", "Action")}</th>}
       </tr></thead>
       <tbody>{members.map(member => {
-        const name = member.display_name?.trim() || tr("Thành viên", "Team member");
-        const words = name.split(/\s+/);
+        const name = member.display_name?.trim();
+        const email = member.email?.trim();
+        const identity = email || name || tr("Chưa có email", "Email unavailable");
+        const words = (name || email || "?").split(/[\s@.]+/);
         const initials = ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "")).toLocaleUpperCase();
         return <tr key={member.user_id + ":" + member.role}>
-          <td><span className={styles.person}><span className={styles.avatar} aria-hidden="true">{initials}</span>{name}</span></td>
+          <td><span className={styles.person}><span className={styles.avatar} aria-hidden="true">{initials}</span><span className={styles.identity}><strong>{identity}</strong>{email && name && email !== name && <small>{name}</small>}</span></span></td>
           <td><span className={styles.badge}><Icon size={14} aria-hidden="true"/>{roleLabel(member, tr)}</span></td>
           {actions && <td>{actions(member)}</td>}
         </tr>;

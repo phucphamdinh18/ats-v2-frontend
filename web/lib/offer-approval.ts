@@ -56,7 +56,7 @@ export type OfferLetterTemplate = {
   format?: "ATS" | "DOCS";
 };
 export type OfferSetup = {
-  approvers: { id: string; display_name: string | null }[];
+  approvers: { id: string; display_name: string | null; email?: string | null }[];
   templates: OfferLetterTemplate[];
 };
 export const OFFER_RETURN_KEY = "ats.offer.return";

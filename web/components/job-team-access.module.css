@@ -91,6 +91,8 @@
 .table th:last-child:nth-child(3) { width: clamp(90px, 18%, 145px); }
 .table tbody tr + tr td { border-top: 1px solid #e8edf4; }
 .person { flex-wrap: nowrap; gap: 9px; font-weight: 650; }
+.identity { display: grid; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
+.identity small { color: #53647a; font-size: .9em; font-weight: 450; }
 .avatar { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 50%; background: #e2eefc; color: #0b4d9d; font-weight: 750; }
 .table tr:nth-child(even) .avatar { background: #eee9fb; color: #514092; }
 .empty, .info { color: #41566d; padding: 10px 12px; }

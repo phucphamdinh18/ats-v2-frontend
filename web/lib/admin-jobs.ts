@@ -9,7 +9,9 @@ export type JobMember = {
   display_name?: string | null;
   ta_assignment?: "PRIMARY" | "SUPPORT" | null;
 };
-export type RecruitingTeamMember = Pick<JobMember, "user_id" | "display_name" | "role" | "ta_assignment">;
+export type RecruitingTeamMember = Pick<JobMember, "user_id" | "display_name" | "role" | "ta_assignment"> & {
+  email: string | null;
+};
 export type AdminUserAccess = {
   user_id: string;
   email: string;

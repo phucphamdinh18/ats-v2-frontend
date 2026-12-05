@@ -139,7 +139,7 @@ export default function JobTeamAccess({
       if (approversResult.status === "fulfilled") {
         const configured = approversResult.value.approvers || [];
         let named = configured;
-        if (configured.some(approver => !approver.display_name?.trim())) {
+        if (configured.length) {
           try {
             const { users } = await listAdminUserAccess();
             const accounts = new Map(users.map(user => [user.user_id, user]));
@@ -148,6 +148,7 @@ export default function JobTeamAccess({
               return {
                 ...approver,
                 display_name: approver.display_name?.trim() || account?.display_name?.trim() || account?.email || null,
+                email: account?.email || null,
               };
             });
           } catch (cause) {
@@ -308,6 +309,7 @@ export default function JobTeamAccess({
   const approvalTeam = loading || approvalError ? undefined : approvers.map(a => ({
     user_id: a.id,
     display_name: a.display_name || tr("Chưa xác định tên", "Name unavailable"),
+    email: a.email || null,
     role: "OFFER_APPROVER" as const,
   }));
 
