@@ -356,16 +356,15 @@ it("Home only shows actual authorized metrics, without fabricating Offer/SLA or 
       : options.body?.action === "worklist" ? { interviews: [] }
         : { applications: [], limit: 25, offset: 0 }, error: null }));
   render(<Workspace />);
-  await screen.findByRole("button", { name: "Mở pipeline Authorized A" });
-  fireEvent.click(screen.getByRole("button", { name: "Home" }));
-  await screen.findByRole("heading", { name: /Xin chào/, level: 1 });
+  fireEvent.click(await screen.findByRole("button", { name: "Home" }));
+  await screen.findByRole("region", { name: "Tổng quan tuyển dụng" });
   const home = screen.getByRole("region", { name: "Tổng quan tuyển dụng" });
   expect(home.textContent).not.toContain("Offer chờ duyệt");
   expect(home.textContent).not.toContain("API");
   await screen.findByText("Hôm nay chưa có lịch phỏng vấn.");
   expect(home.textContent).not.toContain("Nguồn chính");
   expect(home.textContent).toContain("Authorized A");
-  fireEvent.click(screen.getByRole("button", { name: "Mở pipeline Authorized A" }));
+  fireEvent.click(within(screen.getByRole("row", { name: /Authorized A/ })).getByRole("button", { name: "Mở Job" }));
   expect(await screen.findByRole("region", { name: "Tiến độ tuyển dụng Authorized A" })).toBeTruthy();
 });
 
