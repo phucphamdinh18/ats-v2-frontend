@@ -750,10 +750,13 @@ export default function OfferApprovalWorkspace({
   const letterDelivery = selected?.deliveries.find(
     (item) => item.kind === "OFFER_LETTER",
   );
-  // Approval requests are in-ATS only (Peter, 2026-12-05): no approval email is
-  // sent, so its outbox row is never shown as a queued email.
+  // Approvers get both the in-ATS notification and an approval email (Peter,
+  // 2026-12-05). Show the email's real delivery state while it matters.
   const visibleDeliveries = selected?.deliveries.filter(
-    (delivery) => delivery.kind !== "APPROVAL_REQUEST",
+    (delivery) =>
+      delivery.kind !== "APPROVAL_REQUEST" ||
+      selected.status === "PENDING" ||
+      delivery.state === "SENT",
   ) ?? [];
   const handleLetterAccessError = useCallback((cause: ApiError) => {
     if (cause.status === 401) loseAccess();
@@ -1982,10 +1985,12 @@ export default function OfferApprovalWorkspace({
                         {visibleDeliveries.map((d) => (
                           <div className={styles.notice} key={d.id}>
                         <strong>
-                          {tr(
-                            "Offer Letter cho ứng viên",
-                            "Candidate Offer Letter",
-                          )}
+                          {d.kind === "APPROVAL_REQUEST"
+                            ? tr("Email mời duyệt nội bộ", "Internal approval email")
+                            : tr(
+                                "Offer Letter cho ứng viên",
+                                "Candidate Offer Letter",
+                              )}
                         </strong>
                         <p>
                           {deliveryStateLabel(d.state, en)}

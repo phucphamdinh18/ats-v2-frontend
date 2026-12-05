@@ -8,6 +8,7 @@
  * ATS_OFFER_ARCHIVE_FOLDER_ID (restricted Google Drive folder, see
  * prepareAtsOfferPreview).
  *
+ * Delivers OFFER_LETTER (Doc + PDF attachment) and APPROVAL_REQUEST (plain email).
  * ATS_PREVIEW_RECIPIENT_PATTERN must list the same mailboxes as
  * ats_private.is_preview_test_mailbox on TEST. Errors inside a job are recorded as
  * FAILED/UNCERTAIN through finish_ats, so the Executions page still shows
@@ -15,7 +16,7 @@
  */
 // ATS V2 Preview only. TA queues approved letters from ATS.
 // Must match ats_private.is_preview_test_mailbox on TEST.
-const ATS_PREVIEW_RECIPIENT_PATTERN = /^(phuc\.phamdinh18|dinhphuc18101993)(\+[a-z0-9_-]{1,40})?@gmail\.com$/;
+const ATS_PREVIEW_RECIPIENT_PATTERN = /^((phuc\.phamdinh18|dinhphuc18101993)(\+[a-z0-9_-]{1,40})?|nguyen\.trong\.nghia\.81002119)@gmail\.com$/;
 const ATS_PREVIEW_DISPATCH = 'https://gizkwboagulytbmbkire.supabase.co/functions/v1/offer-mail-dispatch';
 
 function deliverAtsOfferLetter() {
@@ -41,17 +42,24 @@ function deliverAtsOfferLetter() {
       if (!letter || typeof letter.subject !== 'string' || typeof letter.body_text !== 'string') {
         throw new Error('Invalid Offer Letter content.');
       }
-      const doc = DocumentApp.create('Offer Letter - ' + job.delivery_id);
-      doc.getBody().setText(letter.body_text);
-      doc.saveAndClose();
-      const source = DriveApp.getFileById(doc.getId());
-      source.moveTo(archive);
-      const attachment = source.getAs(MimeType.PDF).setName('Offer Letter.pdf');
-      const pdf = archive.createFile(attachment.copyBlob().setName('Offer Letter - ' + job.delivery_id + '.pdf'));
-      finish.document_id = source.getId();
-      finish.pdf_id = pdf.getId();
-      sending = true;
-      MailApp.sendEmail({ to: recipient, subject: '[ATS PREVIEW] ' + letter.subject, body: letter.body_text, attachments: [attachment] });
+      if (job.kind === 'APPROVAL_REQUEST') {
+        // Internal approval email: plain text, no document or attachment.
+        sending = true;
+        MailApp.sendEmail({ to: recipient, subject: '[ATS PREVIEW] ' + letter.subject, body: letter.body_text });
+      } else {
+        if (job.kind !== 'OFFER_LETTER') throw new Error('Unsupported delivery kind.');
+        const doc = DocumentApp.create('Offer Letter - ' + job.delivery_id);
+        doc.getBody().setText(letter.body_text);
+        doc.saveAndClose();
+        const source = DriveApp.getFileById(doc.getId());
+        source.moveTo(archive);
+        const attachment = source.getAs(MimeType.PDF).setName('Offer Letter.pdf');
+        const pdf = archive.createFile(attachment.copyBlob().setName('Offer Letter - ' + job.delivery_id + '.pdf'));
+        finish.document_id = source.getId();
+        finish.pdf_id = pdf.getId();
+        sending = true;
+        MailApp.sendEmail({ to: recipient, subject: '[ATS PREVIEW] ' + letter.subject, body: letter.body_text, attachments: [attachment] });
+      }
       finish.reference = 'mailapp:' + job.delivery_id;
       finish.outcome = 'SENT';
     } catch (error) {
