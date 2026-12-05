@@ -102,14 +102,14 @@ test("Candidate Profile aligns authorized contact and work fields with labelled 
 });
 
 
-test("Jobs Overview uses six-column grid and reusable shared table primitives", () => {
+test("Jobs Overview uses seven-column grid and reusable shared table primitives", () => {
   const css = file("bosch-v2-jobs.module.css");
   const shared = file("ats-table.module.css");
   const view = file("bosch-jobs-master.tsx");
-  for (const width of ['"30%"', '"15%"', '"13%"', '"12%"', '"17%"']) {
+  for (const width of ['"24%"', '"13%"', '"11%"', '"11%"', '"13%"', '"16%"', '"12%"']) {
     assert.ok(view.includes(width), `Missing column width ${width}`);
   }
-  assert.ok(view.includes("<colgroup>"), "Six-column table still needs colgroup");
+  assert.ok(view.includes("<colgroup>"), "Seven-column table still needs colgroup");
   assert.ok(view.includes("title={job.title}"), "Full title still accessible");
   assert.ok(css.includes(".table tbody tr{height:64px"), "Updated reference uses 64px rows");
   assert.ok(css.includes("-webkit-line-clamp:2"), "Long job names remain at most two visible lines");
