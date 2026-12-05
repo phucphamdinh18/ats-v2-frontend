@@ -100,9 +100,9 @@ it("opens the main Analysis tab when restoring an old Interviews Analysis sessio
 it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recruiting roster and Activity while hiding Offer and Analysis", async (role) => {
  sessionStorage.setItem("ats-v2:job-detail-tab:job-1", JSON.stringify("analysis"));
  listRecruitingTeam.mockResolvedValue({ members: [
-   { user_id: "team-1", display_name: "Test Recruiter", role: "TA_RECRUITER", ta_assignment: "PRIMARY" },
-   { user_id: "team-2", display_name: "Test Reviewer", role: "INTERVIEWER" },
-   { user_id: "team-3", display_name: "Test Approver", role: "OFFER_APPROVER" },
+   { user_id: "team-1", display_name: "Test Recruiter", email: "recruiter@example.test", role: "TA_RECRUITER", ta_assignment: "PRIMARY" },
+   { user_id: "team-2", display_name: "Test Reviewer", email: "reviewer@example.test", role: "INTERVIEWER" },
+   { user_id: "team-3", display_name: "Test Approver", email: "approver@example.test", role: "OFFER_APPROVER" },
  ] });
  render(<BoschJobDetail job={job} onBack={vi.fn()} onModule={vi.fn()}
    canViewOffers={false} canManageApplications={false} roles={[role]} canAdmin={false}><span>Pipeline</span></BoschJobDetail>);
@@ -111,17 +111,18 @@ it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recru
  expect(screen.queryByRole("button",{name:"Offers"})).toBeNull();
  expect(screen.queryByRole("button",{name:"Phân tích tuyển dụng"})).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Nhóm & Quyền"}));
- const roster = within(await screen.findByRole("region", { name: "Nhóm & Phân quyền" }));
- const interviewers = within(roster.getByRole("region", { name: "Người phỏng vấn" }));
- expect(await interviewers.findByText("Test Reviewer")).toBeTruthy();
- expect(interviewers.getByText("Interviewer")).toBeTruthy();
+ const roster = within(await screen.findByRole("region", { name: "Team & Access" }));
+ const hiringTeam = within(roster.getByRole("region", { name: "Hiring team" }));
+ expect(await hiringTeam.findByText("Test Reviewer")).toBeTruthy();
+ expect(hiringTeam.getByText("Interviewer")).toBeTruthy();
  expect(roster.getByText("Test Approver")).toBeTruthy();
- expect(interviewers.getAllByRole("columnheader")).toHaveLength(2);
+ expect(hiringTeam.getByText("reviewer@example.test")).toBeTruthy();
+ expect(roster.getByText("approver@example.test")).toBeTruthy();
  expect(roster.queryByRole("button", { name: "Thêm thành viên" })).toBeNull();
  expect(screen.queryByRole("button", { name: "Thao tác Job" })).toBeNull();
- fireEvent.click(roster.getByRole("button", { name: /^Đội ngũ TA/ }));
  const team = within(roster.getByRole("region", { name: "Đội ngũ TA" }));
  expect(team.getByText("Test Recruiter")).toBeTruthy();
+ expect(team.getByText("recruiter@example.test")).toBeTruthy();
  expect(team.getByText("TA chính")).toBeTruthy();
  expect(listRecruitingTeam).toHaveBeenCalledWith(job.id);
  expect(screen.queryByRole("button",{name:"Quản lý phân quyền"})).toBeNull();

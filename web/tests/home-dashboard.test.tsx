@@ -167,3 +167,27 @@ it("shows the Job SLA instead of TA assignment in Home tasks", async () => {
  expect(screen.queryByText("Phuc (TA chính)")).toBeNull();
  expect(screen.queryByText("Linh (TA hỗ trợ)")).toBeNull();
 });
+
+it("filters the priority queue and renders only sourced Job attention fields", async () => {
+ mock.tasks.mockResolvedValue([task(1)]);
+ mock.interviews.mockImplementation(async (status: string) => status === "SCHEDULED" ? [interview(1)] : []);
+ const job = {id:"job-attention",title:"Embedded Engineer",job_code:"EMB-1",status:"OPEN",priority:"HIGH" as const,sla_target_workdays:35,metrics:{total_candidates:2,new_count:2,screening_count:0,interview_count:0,hired_count:0,rejected_count:0,source_summary:[]}};
+ render(<Home {...props} roles={["ADMIN"]} jobs={[job]}/>);
+ await screen.findByText("Review 2 new applications");
+ expect(screen.getByRole("heading", {name:"Priority queue"})).toBeTruthy();
+ expect(screen.getByRole("columnheader", {name:"SLA mục tiêu"})).toBeTruthy();
+ expect(screen.queryByText("Open applications")).toBeNull();
+ fireEvent.click(screen.getByRole("button", {name:"Application review (1)"}));
+ expect(screen.getByText("Review 2 new applications")).toBeTruthy();
+ expect(screen.queryByText("Assigned task 1")).toBeNull();
+ const agenda = screen.getByRole("region", {name:"Cuộn để xem tất cả lịch hôm nay"});
+ expect(within(agenda).getAllByRole("button")).toHaveLength(1);
+});
+
+it("shows a real empty state when the task queue and jobs needing attention are empty", async () => {
+ mock.tasks.mockResolvedValue([]);
+ mock.interviews.mockResolvedValue([]);
+ render(<Home {...props} roles={["ADMIN"]} jobs={[]}/>);
+ await screen.findByText("Bạn đã xử lý hết việc cần chú ý.");
+ expect(screen.getByText("Hiện không có Job cần chú ý.")).toBeTruthy();
+});

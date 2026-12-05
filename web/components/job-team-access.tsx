@@ -26,6 +26,7 @@ import AddJobTeamMemberDialog, { type NewTeamAssignment } from "./add-job-team-m
 import styles from "./job-team-access.module.css";
 import { TeamLayout, TeamPanel, type TeamRole, type Group } from "./job-team-layout";
 const names: Record<Group, string> = {
+  HIRING_TEAM: "Hiring team",
   TA_RECRUITER: "TA / Recruiter",
   HIRING_MANAGER: "Hiring Manager",
   INTERVIEWER: "Interviewer",
@@ -61,9 +62,13 @@ export function JobTeamDirectory({ jobId, onAccessLost }: { jobId: string; onAcc
         {tr("Thử lại", "Try again")}
       </button>
     </div>}
-    renderTeam={group => <TeamPanel tr={tr} group={group} members={team?.filter(member => member.role === group)}
+    renderTeam={(group, search) => <TeamPanel tr={tr} group={group}
+      search={search}
+      members={team?.filter(member => group === "HIRING_TEAM"
+        ? member.role === "INTERVIEWER" || member.role === "HIRING_MANAGER"
+        : member.role === "TA_RECRUITER")}
       empty={!team && <span role={error ? undefined : "status"}>{unavailable}</span>}/>}
-    renderApprovers={() => <TeamPanel tr={tr} group="OFFER_APPROVER" members={approvers}
+    renderApprovers={search => <TeamPanel tr={tr} group="OFFER_APPROVER" members={approvers} search={search}
       empty={!approvers && <span role={error ? undefined : "status"}>{unavailable}</span>}/>}
   />;
 }
@@ -308,7 +313,7 @@ export default function JobTeamAccess({
   const team = loading ? undefined : members?.map(member => ({ ...member, display_name: member.display_name || member.email }));
   const approvalTeam = loading || approvalError ? undefined : approvers.map(a => ({
     user_id: a.id,
-    display_name: a.display_name || tr("Chưa xác định tên", "Name unavailable"),
+    display_name: a.display_name,
     email: a.email || null,
     role: "OFFER_APPROVER" as const,
   }));
@@ -345,9 +350,14 @@ export default function JobTeamAccess({
 
   const canAddApprover = assignable && job.status !== "DRAFT";
   return <TeamLayout tr={tr} admin members={team} approvers={approvalTeam}
-    toolbar={<button type="button" className={styles.button} disabled={frozen || loading} onClick={() => void load()}>
-      <RefreshCw size={15} aria-hidden="true"/>{tr("Tải lại", "Refresh")}
-    </button>}
+    toolbar={<div className={styles.teamToolbar}>
+      <button type="button" className={styles.button} disabled={frozen || loading} onClick={() => void load()}>
+        <RefreshCw size={15} aria-hidden="true"/>{tr("Tải lại", "Refresh")}
+      </button>
+      <button type="button" className={styles.primary} disabled={frozen || loading || !team || !assignable} onClick={openAddMember}>
+        <UserPlus size={16} aria-hidden="true"/>{tr("Thêm thành viên", "Add team member")}
+      </button>
+    </div>}
     notice={<>
       {error && !addOpen && <p className={styles.error} role="alert">{error}</p>}
       {message && <p className={styles.success} role="status">{message}</p>}
@@ -396,14 +406,15 @@ export default function JobTeamAccess({
         </div>
       </div>}
     </>}
-    renderTeam={group => <TeamPanel tr={tr} group={group} members={team?.filter(member => member.role === group)} actions={memberActions}
-      headerAction={<button type="button" className={styles.primary} disabled={frozen || loading || !team || !assignable} onClick={openAddMember}>
-        <UserPlus size={16} aria-hidden="true"/>{tr("Thêm thành viên", "Add team member")}
-      </button>}
+    renderTeam={(group, search) => <TeamPanel tr={tr} group={group} search={search}
+      members={team?.filter(member => group === "HIRING_TEAM"
+        ? member.role === "INTERVIEWER" || member.role === "HIRING_MANAGER"
+        : member.role === "TA_RECRUITER")}
+      actions={memberActions}
       empty={loading ? <span role="status">{tr("Đang tải đội ngũ…", "Loading team…")}</span>
         : error ? tr("Chưa tải được đội ngũ.", "Team unavailable.") : undefined}
     />}
-    renderApprovers={() => <TeamPanel tr={tr} group="OFFER_APPROVER" members={approvalTeam}
+    renderApprovers={search => <TeamPanel tr={tr} group="OFFER_APPROVER" members={approvalTeam} search={search}
       headerAction={canAddApprover && <button type="button" className={styles.button} disabled={frozen || loading || !!approvalError}
         onClick={() => openEditor({ kind: "approver" })}>{tr("Quản lý người duyệt", "Manage approvers")}</button>}
       actions={a => <details className={styles.dropdown}>

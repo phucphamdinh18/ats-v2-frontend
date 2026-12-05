@@ -185,10 +185,9 @@ it("requires explicit confirmation before revoking and clears roster on forbidde
   });
   const lost = vi.fn();
   render(<JobTeamAccess job={job} onAccessLost={lost} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Hiring Manager/ }));
-  fireEvent.click(
-    await screen.findByLabelText("Thao tác hm@example.invalid"),
-  );
+  const member = await screen.findByText("hm@example.invalid");
+  const memberCard = member.closest("article")!;
+  fireEvent.click(within(memberCard).getByLabelText("Thao tác hm@example.invalid"));
   fireEvent.click(screen.getByRole("button", { name: "Thu hồi quyền" }));
   expect(api.remove).not.toHaveBeenCalled();
   api.remove.mockRejectedValueOnce(new ApiError("revoked", 403));
@@ -196,7 +195,7 @@ it("requires explicit confirmation before revoking and clears roster on forbidde
   await screen.findByRole("alert");
   expect(lost).not.toHaveBeenCalled();
   expect(api.remove).toHaveBeenCalledWith(job.id, "u", "HIRING_MANAGER");
-  expect(screen.queryByRole("cell", { name: "hm@example.invalid" })).toBeNull();
+  expect(screen.queryByText("hm@example.invalid")).toBeNull();
 });
 it("preserves per-job DH/CEO approver assignment in Team and Access without granting a team role", async () => {
   render(<JobTeamAccess job={{...job,status:"OPEN"}} onAccessLost={noop} />);
@@ -214,16 +213,15 @@ it("classifies existing TAs explicitly and confirms replacement of the current p
  api.list.mockResolvedValue({members});
  const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
  render(<JobTeamAccess job={job} onAccessLost={noop}/>);
- fireEvent.click(screen.getByRole("button", { name: /^Đội ngũ TA/ }));
  await screen.findByText("TA · Chưa phân loại");
- const supportRow=screen.getByRole("row",{name:/support@test.invalid/});
- const openActions=()=>fireEvent.click(supportRow.querySelector("summary")!);
+ const supportCard=screen.getByText("support@test.invalid").closest("article")!;
+ const openActions=()=>fireEvent.click(supportCard.querySelector("summary")!);
  openActions();
- fireEvent.click(within(supportRow).getByRole("button",{name:"Đặt TA chính"}));
+ fireEvent.click(within(supportCard).getByRole("button",{name:"Đặt TA chính"}));
  expect(confirm).toHaveBeenCalled();expect(api.recruiter).not.toHaveBeenCalled();
  confirm.mockReturnValue(true);
  openActions();
- fireEvent.click(within(supportRow).getByRole("button",{name:"Đặt TA chính"}));
+ fireEvent.click(within(supportCard).getByRole("button",{name:"Đặt TA chính"}));
  await waitFor(()=>expect(api.recruiter).toHaveBeenCalledOnce());
  expect(api.recruiter.mock.calls[0][0]).toMatchObject({jobId:job.id,email:"support@test.invalid",assignment:"PRIMARY",expectedPrimary:"one"});
  confirm.mockRestore();
@@ -296,7 +294,7 @@ it("keeps the modal open while saving and reloads team members on success", asyn
   await act(async () => { finish({ member: { added: true } }); });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(await screen.findByText(recruiter.display_name)).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^Người phỏng vấn\s*1$/ })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Hiring team" })).toBeTruthy();
 });
 
 it("assigns an Offer Approver from the modal through the existing separate grant action", async () => {
@@ -315,8 +313,8 @@ it("assigns an Offer Approver from the modal through the existing separate grant
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(api.workflow).toHaveBeenCalledWith({ action: "grant_approver_email", job_id: job.id, email: recruiter.email, enabled: true });
   const approvers = within(screen.getByRole("region", { name: "Người duyệt Offer · DH / CEO" }));
-  expect(approvers.getByRole("cell", { name: `${recruiter.email}${recruiter.display_name}` })).toBeTruthy();
-  expect(approvers.getByRole("cell", { name: inactive.email })).toBeTruthy();
+  expect(approvers.getByText(recruiter.email)).toBeTruthy();
+  expect(approvers.getByText(inactive.email)).toBeTruthy();
   expect(api.assign).not.toHaveBeenCalled();
 });
 

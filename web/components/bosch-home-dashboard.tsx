@@ -104,6 +104,7 @@ export default function BoschHomeDashboard({
   const [selected, setPerspective] = useState<HomePerspective | null>(() => savedHomeView.current.perspective),
     [page, setPage] = useState(() => savedHomeView.current.page),
     [jobPage, setJobPage] = useState(() => savedHomeView.current.jobPage);
+  const [taskFilter, setTaskFilter] = useState<HomeTask["group"] | "ALL">("ALL");
   const [chosen, setChosen] = useState<{
     taskId?: string;
     interview?: InterviewWorklistItem;
@@ -205,9 +206,11 @@ export default function BoschHomeDashboard({
     (perspective !== "APPROVER" && !!errors.interviews) ||
     (["APPROVER", "ADMIN", "RECRUITER"].includes(perspective) &&
       !!errors.offers);
-  const lastPage = Math.max(0, Math.ceil(allTasks.length / SIZE) - 1),
+  const filteredTasks = taskFilter === "ALL" ? allTasks : allTasks.filter(task => task.group === taskFilter);
+  const taskFilters = Object.keys(groups).filter(key => allTasks.some(task => task.group === key)) as HomeTask["group"][];
+  const lastPage = Math.max(0, Math.ceil(filteredTasks.length / SIZE) - 1),
     activePage = Math.min(page, lastPage),
-    rows = allTasks.slice(activePage * SIZE, (activePage + 1) * SIZE);
+    rows = filteredTasks.slice(activePage * SIZE, (activePage + 1) * SIZE);
   const attention = jobs.filter(
     (j) =>
       j.status === "DRAFT" ||
@@ -431,6 +434,7 @@ export default function BoschHomeDashboard({
               onClick={() => {
                 setPerspective(p);
                 setPage(0);
+                setTaskFilter("ALL");
               }}
             >
               {labels[p][en ? 1 : 0]}
@@ -485,92 +489,64 @@ export default function BoschHomeDashboard({
       )}
       <div className={styles.contentGrid}>
         <section
-          className={styles.card}
+          className={`${styles.card} ${styles.queueCard}`}
           id="home-tasks"
           tabIndex={-1}
-          aria-label={tr("Việc cần làm tiếp theo", "Next actions")}
+          aria-label={tr("Hàng đợi ưu tiên", "Priority queue")}
         >
           <div className={styles.cardHeading}>
             <div>
               <h2>
-                {perspective === "APPROVER"
-                  ? tr("Đề xuất & việc của tôi", "My approvals & tasks")
-                  : tr("Việc cần làm", "My tasks")}
+                {tr("Hàng đợi ưu tiên", "Priority queue")}
               </h2>
               <p className={styles.subtitle}>
                 {tr(
-                  "Công việc và phân công thực tế trong phạm vi của bạn.",
-                  "Action items and real assignments in your workspace.",
+                  "Các việc cần bạn xử lý tiếp theo.",
+                  "Action items that need your attention.",
                 )}
               </p>
             </div>
             <span className={styles.countBadge}>
-              {busy || taskError ? "—" : allTasks.length}
+              {busy || taskError ? "—" : filteredTasks.length}
             </span>
+          </div>
+          <div className={styles.queueFilters} role="group" aria-label={tr("Lọc hàng đợi", "Filter priority queue")}>
+            <button type="button" aria-pressed={taskFilter === "ALL"} onClick={() => { setTaskFilter("ALL"); setPage(0); }}>
+              {tr("Tất cả", "All")} ({busy || taskError ? "—" : allTasks.length})
+            </button>
+            {taskFilters.map(filter => <button key={filter} type="button" aria-pressed={taskFilter === filter}
+              onClick={() => { setTaskFilter(filter); setPage(0); }}>
+              {groups[filter][en ? 1 : 0]} ({busy || taskError ? "—" : allTasks.filter(task => task.group === filter).length})
+            </button>)}
           </div>
           {busy && (
             <p role="status" className={styles.loading}>
               {tr("Đang tải đầy đủ công việc…", "Loading all tasks…")}
             </p>
           )}
-          {!busy &&
-            Object.keys(groups).map((key) => {
-              const g = key as HomeTask["group"],
-                items = rows.filter((t) => t.group === g),
-                Icon = icons[g];
-              return items.length ? (
-                <div key={g} className={styles.taskGroup}>
-                  <h3>
-                    <Icon size={18} />
-                    {groups[g][en ? 1 : 0]}{" "}
-                    <span>
-                      ({allTasks.filter((t) => t.group === g).length})
-                    </span>
-                  </h3>
-                  {items.map((t) => (
-                    <div key={t.id} className={styles.richTask}>
-                      <div className={styles.taskCopy}>
-                        <button
-                          type="button"
-                          className={styles.taskTitle}
-                          onClick={() => openTask(t)}
-                        >
-                          {t.title}
-                        </button>
-                        <small>{t.context}</small>
-                      </div>
-                      <span
-                        className={`${styles.taskDue} ${t.due && Date.parse(t.due) < now ? styles.overdue : ""}`}
-                      >
-                        <CalendarClock size={16} />
-                        {due(t.due)}
-                      </span>
-                      <span className={styles.taskSla}>
-                        <Target size={16} />
-                        <span>
-                          {t.slaTargetWorkdays == null
-                            ? "—"
-                            : tr(`SLA: ${t.slaTargetWorkdays} ngày làm việc`, `SLA: ${t.slaTargetWorkdays} workdays`)}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        className={styles.outlineAction}
-                        onClick={() => openTask(t)}
-                      >
-                        {t.action === "offer"
-                          ? tr("Xem đề xuất", "View proposal")
-                          : t.action === "interview"
-                            ? t.group === "feedback" ? tr("Viết feedback", "Write feedback") : tr("Xem feedback", "View feedback")
-                            : t.action === "task"
-                              ? tr("Xem công việc", "View task")
-                              : tr("Mở Job", "Open job")}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : null;
-            })}
+          {!busy && rows.map(t => {
+            const Icon = icons[t.group];
+            return <div key={t.id} className={styles.richTask}>
+              <span className={styles.taskType}><Icon size={16}/>{groups[t.group][en ? 1 : 0]}</span>
+              <div className={styles.taskCopy}>
+                <button type="button" className={styles.taskTitle} onClick={() => openTask(t)}>{t.title}</button>
+                <small>{t.context}</small>
+              </div>
+              <span className={`${styles.taskDue} ${t.due && Date.parse(t.due) < now ? styles.overdue : ""}`}>
+                <CalendarClock size={15}/>{due(t.due)}
+              </span>
+              <span className={styles.taskSla}><Target size={15}/><span>{t.slaTargetWorkdays == null
+                ? "—" : tr(`SLA: ${t.slaTargetWorkdays} ngày làm việc`, `SLA: ${t.slaTargetWorkdays} workdays`)}</span></span>
+              <button type="button" className={styles.outlineAction} onClick={() => openTask(t)}>
+                {t.action === "offer" ? tr("Xem đề xuất", "View proposal")
+                  : t.action === "interview" ? t.group === "feedback" ? tr("Viết feedback", "Write feedback") : tr("Xem feedback", "View feedback")
+                    : t.action === "task" ? tr("Xem công việc", "View task") : tr("Mở Job", "Open job")}
+              </button>
+            </div>;
+          })}
+          {!busy && !!allTasks.length && !rows.length && !taskError && <div className={styles.emptyState}>
+            <CheckCircle2 size={22}/><p>{tr("Không có việc trong bộ lọc này.", "No tasks match this filter.")}</p>
+          </div>}
           {!busy && !allTasks.length && !taskError && (
             <div className={styles.emptyState}>
               <CheckCircle2 size={22} />
@@ -586,8 +562,8 @@ export default function BoschHomeDashboard({
             <div className={styles.pager}>
               <span>
                 {tr("Đang xem", "Showing")} {activePage * SIZE + 1}–
-                {Math.min((activePage + 1) * SIZE, allTasks.length)} /{" "}
-                {allTasks.length}
+                {Math.min((activePage + 1) * SIZE, filteredTasks.length)} /{" "}
+                {filteredTasks.length}
                 {taskError ? tr(" việc đã tải", " loaded tasks") : ""}
               </span>
               <button
@@ -903,39 +879,34 @@ export default function BoschHomeDashboard({
                 <ArrowRight size={15} />
               </button>
             </div>
-            {attention.slice(jp * SIZE, (jp + 1) * SIZE).map((j) => (
-              <button
-                type="button"
-                key={j.id}
-                className={styles.jobRow}
-                aria-label={`${tr("Mở pipeline", "Open pipeline")} ${j.title}`}
-                onClick={() => onOpenJob(j)}
-              >
-                <span className={styles.jobBrief}>
-                  <strong>{j.title}</strong>
-                  <small>
-                    {[j.job_code, j.business_unit]
-                      .filter(Boolean)
-                      .join(" · ") || "—"}
-                  </small>
-                </span>
-                <span
-                  className={`${styles.jobReason} ${j.status === "DRAFT" ? styles.draftReason : ""}`}
-                >
-                  {j.status === "DRAFT"
-                    ? tr("Cần hoàn thiện bản nháp", "Draft needs completion")
-                    : tr("Ưu tiên cao", "High priority")}
-                </span>
-                <span
-                  className={`${styles.jobState} ${j.status === "DRAFT" ? styles.jobDraft : ""}`}
-                >
-                  {j.status === "DRAFT"
-                    ? tr("Bản nháp", "Draft")
-                    : tr("Đang tuyển", "Open")}
-                </span>
-                <ChevronRight size={16} />
-              </button>
-            ))}
+            {attention.length ? <div className={styles.jobsTableWrap}>
+              <table className={styles.jobsTable}>
+                <thead><tr>
+                  <th>{tr("Job", "Job")}</th>
+                  <th>{tr("Trạng thái", "Status")}</th>
+                  <th>{tr("Ưu tiên", "Priority")}</th>
+                  <th>{tr("SLA mục tiêu", "SLA target")}</th>
+                  <th>{tr("Thao tác", "Action")}</th>
+                </tr></thead>
+                <tbody>{attention.slice(jp * SIZE, (jp + 1) * SIZE).map(j => <tr key={j.id}>
+                  <td><span className={styles.jobBrief}>
+                    <strong>{j.title}</strong>
+                    <small>{[j.job_code, j.business_unit].filter(Boolean).join(" · ") || "—"}</small>
+                  </span></td>
+                  <td><span className={`${styles.jobState} ${j.status === "DRAFT" ? styles.jobDraft : ""}`}>
+                    {j.status === "DRAFT" ? tr("Bản nháp", "Draft") : tr("Đang tuyển", "Open")}
+                  </span></td>
+                  <td>{j.status === "DRAFT" ? tr("Cần hoàn thiện", "Needs completion")
+                    : j.priority === "CRITICAL" ? tr("Khẩn cấp", "Critical") : tr("Cao", "High")}</td>
+                  <td>{j.sla_target_workdays == null ? "—" : tr(`${j.sla_target_workdays} ngày làm việc`, `${j.sla_target_workdays} workdays`)}</td>
+                  <td><button type="button" className={styles.outlineAction} onClick={() => onOpenJob(j)}>
+                    {tr("Mở Job", "Open job")}
+                  </button></td>
+                </tr>)}</tbody>
+              </table>
+            </div> : <div className={styles.emptyState}>
+              <CheckCircle2 size={22}/><p>{tr("Hiện không có Job cần chú ý.", "No jobs need attention right now.")}</p>
+            </div>}
             {attention.length > SIZE && (
               <div className={styles.pager}>
                 <span>
