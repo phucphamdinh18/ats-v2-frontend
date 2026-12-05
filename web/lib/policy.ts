@@ -17,7 +17,7 @@ export type Job = {
   sla_target_workdays?: number | null;
   metrics?: {
     total_candidates: number; new_count: number; screening_count: number;
-    interview_count: number; hired_count: number; rejected_count: number;
+    interview_count: number; offer_count?: number | null; hired_count: number; rejected_count: number;
     source_summary: { source: string; sub_source: string; source_ownership: string; count: number }[];
   };
 };
