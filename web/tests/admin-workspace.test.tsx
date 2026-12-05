@@ -315,7 +315,7 @@ it("assigns an Offer Approver from the modal through the existing separate grant
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(api.workflow).toHaveBeenCalledWith({ action: "grant_approver_email", job_id: job.id, email: recruiter.email, enabled: true });
   const approvers = within(screen.getByRole("region", { name: "Người duyệt Offer · DH / CEO" }));
-  expect(approvers.getByRole("cell", { name: recruiter.display_name })).toBeTruthy();
+  expect(approvers.getByRole("cell", { name: `${recruiter.email}${recruiter.display_name}` })).toBeTruthy();
   expect(approvers.getByRole("cell", { name: inactive.email })).toBeTruthy();
   expect(api.assign).not.toHaveBeenCalled();
 });
