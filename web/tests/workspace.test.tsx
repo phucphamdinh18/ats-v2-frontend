@@ -370,14 +370,14 @@ it("Home only shows actual authorized metrics, without fabricating Offer/SLA or 
 });
 
 
-it("Job Summary has seven real status counts and retains the authorized scope while filtering", async () => {
+it("Job Summary restores its five status counts and retains the authorized scope while filtering", async () => {
   const statuses = ["OPEN", "OPEN", "OPEN", "OPEN", "OPEN", "DRAFT", "DRAFT", "ON_HOLD", "CLOSED"];
   scope(true, ["HIRING_MANAGER"], statuses.map((status, index) => ({
     id: `summary-test-${index}`, title: `TEST Summary ${index}`, status, job_code: `TEST-SUM-${index}`,
   })));
   render(<Workspace />);
-  const summary = await screen.findByRole("region", { name: "Job theo trạng thái" });
-  const expected = [["Tổng số Job", "9"], ["Đang tuyển", "5"], ["Bản nháp", "2"], ["Tạm dừng", "1"], ["Đã đóng", "1"], ["Đã tuyển đủ", "0"], ["Đã hủy", "0"]];
+  const summary = await screen.findByRole("region", { name: "Tổng quan Job" });
+  const expected = [["Tổng số Job", "9"], ["Đang tuyển", "5"], ["Bản nháp", "2"], ["Tạm dừng", "1"], ["Đã đóng", "1"]];
   for (const [label, count] of expected) {
     expect(within(summary).getByText(label).previousElementSibling?.textContent).toBe(count);
   }
