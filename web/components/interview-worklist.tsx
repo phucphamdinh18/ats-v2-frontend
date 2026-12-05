@@ -12,7 +12,7 @@ const LIMIT = 25;
 function dateLabel(iso: string, locale: "vi" | "en"): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(date);
 }
 function safeMeetingUrl(value: string | null): string | null {
   if (!value) return null;
@@ -84,13 +84,13 @@ export default function InterviewWorklist({ onAccessLost }: { onAccessLost: () =
         <div className={styles.summary} aria-label={en ? "Schedule summary" : "Tổng quan lịch trong trang"}>
           <div><span>{en ? "Status" : "Trạng thái"}</span><strong>{statuses.find((item) => item.id === status)?.label || status}</strong></div>
           <div><span>{en ? "Appointments on this page" : "Lịch trong trang"}</span><strong>{rows.length}</strong></div>
-          <div><span>{en ? "Displayed time zone" : "Múi giờ hiển thị"}</span><strong>{Intl.DateTimeFormat().resolvedOptions().timeZone || "Local"}</strong></div>
+          <div><span>{en ? "Displayed time zone" : "Múi giờ hiển thị"}</span><strong>{en ? "Vietnam time (GMT+7)" : "Giờ Việt Nam (GMT+7)"}</strong></div>
         </div>
         <div className={styles.sectionTitle}><h3>{en ? "Interview Schedule" : "Danh sách lịch phỏng vấn"}</h3><small>{en ? "Authorized appointments" : "Lịch theo quyền truy cập"}</small></div>
         {error && <div className={styles.notice} role="alert">{error}</div>}
         {loading ? <p className={styles.empty} role="status">{en ? "Loading interviews…" : "Đang tải lịch phỏng vấn…"}</p> : <div className={styles.tableScroll}>
           <table className={styles.table}>
-            <thead><tr><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Job opening" : "Vị trí tuyển dụng"}</th><th>{en ? "Type" : "Loại lịch"}</th><th>{en ? "Starts (local time)" : "Bắt đầu (giờ địa phương)"}</th><th>{en ? "Feedback" : "Đánh giá"}</th></tr></thead>
+            <thead><tr><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Job opening" : "Vị trí tuyển dụng"}</th><th>{en ? "Type" : "Loại lịch"}</th><th>{en ? "Starts (GMT+7)" : "Bắt đầu (GMT+7)"}</th><th>{en ? "Feedback" : "Đánh giá"}</th></tr></thead>
             <tbody>{rows.map((item) => <tr key={item.id} className={selectedId === item.id ? styles.selected : ""}>
               <td><button type="button" aria-pressed={selectedId === item.id} onClick={() => setSelectedId(item.id)}>{item.candidate_name}</button></td>
               <td><strong>{item.job_code || item.job_title || "—"}</strong>{item.job_code && item.job_title && <small>{item.job_title}</small>}</td>

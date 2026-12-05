@@ -100,6 +100,6 @@ it("switches Interview schedule and detail to English without changing selected 
   expect(screen.getByRole("heading", { name: "Interview Schedule" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Schedule Details" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Open meeting" })).toBeTruthy();
-  expect(screen.getByRole("columnheader", { name: "Starts (local time)" })).toBeTruthy();
+  expect(screen.getByRole("columnheader", { name: "Starts (GMT+7)" })).toBeTruthy();
   expect(screen.queryByText("Đang tải lịch phỏng vấn…")).toBeNull();
 });

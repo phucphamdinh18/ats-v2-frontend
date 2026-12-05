@@ -35,6 +35,12 @@ async function loadJobInterviews(jobId: string, status: InterviewStatus): Promis
     .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
 }
 const statuses: InterviewStatus[] = ["SCHEDULED", "COMPLETED", "CANCELLED"];
+function deviceZoneLabel() {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh";
+  const offset = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "shortOffset" })
+    .formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value;
+  return offset ? `${zone}, ${offset}` : zone;
+}
 function localInputValue(value: Date) {
   const pad = (part: number) => String(part).padStart(2, "0");
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
@@ -114,6 +120,7 @@ export function InterviewLifecycleActions({ item, en, onChanged, onAccessLost }:
       <div className={styles.bookingParticipants}>
         <label className={styles.bookingField}><span>{en ? "New start" : "Giờ bắt đầu mới"}</span><input type="datetime-local" required value={rescheduleStart} min={localInputValue(new Date())} onChange={(event) => setRescheduleStart(event.target.value)} /></label>
         <label className={styles.bookingField}><span>{en ? "New end" : "Giờ kết thúc mới"}</span><input type="datetime-local" required value={rescheduleEnd} min={rescheduleStart || localInputValue(new Date())} onChange={(event) => setRescheduleEnd(event.target.value)} /></label>
+        <p>{en ? "Enter the new time in your device time zone" : "Nhập giờ mới theo múi giờ trên máy"} ({deviceZoneLabel()}).</p>
         <p>{en ? "Internal Google Calendar invitees will receive the updated time. Send the candidate an updated email separately." : "Người được mời trong Google Calendar sẽ nhận giờ mới. Hãy gửi email cập nhật cho ứng viên riêng."}</p>
         <div className={styles.bookingActions}>
           <button type="submit" className={styles.outline} disabled={busy}>{busy ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save new time" : "Lưu lịch mới")}</button>
@@ -352,7 +359,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
   const active = items.find((item) => item.id === selectedId);
   const date = (value: string) => {
     const d = new Date(value);
-    return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {dateStyle:"medium", timeStyle:"short"}).format(d) : "—";
+    return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Ho_Chi_Minh"}).format(d) : "—";
   };
   async function loadParticipantAvailability(item: InterviewWorklistItem) {
     const ticket = ++availabilityVersion.current;
@@ -743,7 +750,7 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {busy ? <p role="status">{en ? "Loading schedule…" : "Đang tải lịch…"}</p> :
       <div className={styles.twoColumn}>
-        <div className={styles.tableScroll}><table className={styles.nativeTable}><thead><tr><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Start" : "Bắt đầu"}</th><th>{en ? "Interview type" : "Loại phỏng vấn"}</th></tr></thead>
+        <div className={styles.tableScroll}><table className={styles.nativeTable}><thead><tr><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Start (GMT+7)" : "Bắt đầu (GMT+7)"}</th><th>{en ? "Interview type" : "Loại phỏng vấn"}</th></tr></thead>
           <tbody>{items.map((item) => <tr key={item.id}><td><button className={styles.linkButton} aria-pressed={selectedId === item.id} type="button" onClick={() => setSelectedId(item.id)}>{item.candidate_name}</button></td>
             <td>{date(item.starts_at)}</td><td>{item.interview_type === "PHONE_SCREEN" ? (en ? "Phone screen" : "Sơ loại qua điện thoại")
               : item.interview_type === "FINAL" ? (en ? "Final interview" : "Phỏng vấn cuối")
@@ -755,8 +762,8 @@ export default function BoschJobInterviews({ jobId, initialApplicationId, onAcce
           {active && <strong className={styles.interviewDetailName}>{active.candidate_name}</strong>}
           {active ? <dl className={styles.facts}>
             <dt>{en ? "Status" : "Trạng thái"}</dt><dd>{statusText(active.status)}</dd>
-            <dt>{en ? "Start" : "Bắt đầu"}</dt><dd>{date(active.starts_at)}</dd>
-            <dt>{en ? "End" : "Kết thúc"}</dt><dd>{date(active.ends_at)}</dd>
+            <dt>{en ? "Start (GMT+7)" : "Bắt đầu (GMT+7)"}</dt><dd>{date(active.starts_at)}</dd>
+            <dt>{en ? "End (GMT+7)" : "Kết thúc (GMT+7)"}</dt><dd>{date(active.ends_at)}</dd>
             <dt>{en ? "Location" : "Địa điểm"}</dt><dd>{active.location || "—"}</dd>
             <dt>{en ? "Feedback" : "Đánh giá"}</dt><dd>{active.feedback_count}</dd>
             <dt>{en ? "Interviewers" : "Người phỏng vấn"}</dt><dd>{active.participants?.map((p) => p.display_name).join(", ") || "—"}</dd>

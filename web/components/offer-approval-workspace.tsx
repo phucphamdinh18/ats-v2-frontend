@@ -58,6 +58,19 @@ function readyApplications(board: Awaited<ReturnType<typeof listOfferBoard>>) {
     .map((item) => item.application);
 }
 type Identity = { id: string; email: string; roles: string[]; active: boolean };
+const DELIVERY_STATE_LABELS: Record<string, [string, string]> = {
+  PENDING: ["Đang chờ gửi", "Queued"],
+  PROCESSING: ["Đang gửi", "Sending"],
+  SENT: ["Đã gửi", "Sent"],
+  FAILED: ["Gửi thất bại", "Failed"],
+  UNCERTAIN: ["Chưa rõ kết quả gửi", "Outcome uncertain"],
+  CANCELLED: ["Đã huỷ", "Cancelled"],
+};
+function deliveryStateLabel(state: string, en: boolean) {
+  const label = DELIVERY_STATE_LABELS[state];
+  return label ? label[en ? 1 : 0] : state;
+}
+
 export default function OfferApprovalWorkspace({
   embedded = false,
   scopedJob,
@@ -1975,7 +1988,7 @@ export default function OfferApprovalWorkspace({
                         <p>
                           {d.kind === "APPROVAL_REQUEST" && d.state === "PENDING"
                             ? tr("Đang chờ gửi email", "Email queued to send")
-                            : d.state}
+                            : deliveryStateLabel(d.state, en)}
                         </p>
                         {d.state === "UNCERTAIN" && (
                           <p>

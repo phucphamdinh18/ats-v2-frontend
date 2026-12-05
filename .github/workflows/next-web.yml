@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ['web/**', '.github/workflows/next-web.yml', '.github/workflows/publish-pages.yml', '.github/workflows/publish-calendar-preview.yml']
   push:
-    branches: [main]
+    branches: [main, 'preview/**']
     paths: ['web/**', '.github/workflows/next-web.yml', '.github/workflows/publish-pages.yml', '.github/workflows/publish-calendar-preview.yml']
 
 permissions:

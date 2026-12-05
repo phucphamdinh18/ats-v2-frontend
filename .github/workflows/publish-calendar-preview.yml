@@ -6,7 +6,7 @@ on:
       preview_ref:
         description: Branch or commit with the Google Calendar preview to publish
         required: true
-        default: feat/interview-participant-availability-2026-11-18
+        default: preview/ats-unified-2026-11-25
         type: string
 
 permissions:
