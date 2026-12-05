@@ -80,7 +80,8 @@ describe("Bosch list-only hiring pipeline", () => {
     api.list.mockResolvedValue({ applications: [application("Ada")], limit: 25, offset: 0 });
     api.detail.mockResolvedValue(detail("Ada"));
     renderPipeline();
-    expect(await screen.findByRole("table")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ada" })).toBeTruthy();
+    expect(screen.getByRole("table")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Số hồ sơ theo giai đoạn" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kanban" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Giai đoạn NEW" })).toBeNull();
@@ -108,12 +109,12 @@ describe("Bosch list-only hiring pipeline", () => {
     render(<ApplicationPipeline job={scopedJob} onSessionLost={vi.fn()} canViewOffers />);
     const interviewStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Phỏng vấn" });
     const offerStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Offer" });
-    expect(interviewStage.querySelector("strong")?.textContent).toBe("—");
-    expect(offerStage.querySelector("strong")?.textContent).toBe("—");
-    expect(within(interviewStage).getByText("Đang tải…")).toBeTruthy();
+    expect(interviewStage.getAttribute("aria-busy")).toBe("true");
+    expect(offerStage.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText("Đang tải ứng viên…")).toBeTruthy();
 
     await waitFor(() => expect(api.invoke).toHaveBeenCalledWith("offers", { body: { action: "board", job_id: job.id } }));
-    expect(interviewStage.querySelector("strong")?.textContent).toBe("—");
+    expect(interviewStage.getAttribute("aria-busy")).toBe("true");
     await act(async () => board.resolve({ data: { applications: [
       { application_id: offer.application_id, offer_status: "READY", application: { ...offer, stage: "OFFER" } },
     ] } }));
