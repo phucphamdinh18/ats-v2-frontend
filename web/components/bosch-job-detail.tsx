@@ -57,8 +57,8 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   const canReadTeam = canManageApplications || roles.some(role => ["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"].includes(role));
   const [requestedTab, setTab] = useState<Tab>(() => {
     const saved = readViewState<Tab | "templates" | "analysis">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
-    if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return "details";
-    return saved === "templates" ? "interviews" : saved === "analysis" ? "details" : saved;
+    if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return canViewAnalysis ? "details" : "pipeline";
+    return saved === "templates" ? "interviews" : saved === "analysis" ? (canViewAnalysis ? "details" : "pipeline") : saved;
   });
   const tab = (requestedTab === "offers" && !canViewOffers)
     ? "pipeline" : requestedTab;

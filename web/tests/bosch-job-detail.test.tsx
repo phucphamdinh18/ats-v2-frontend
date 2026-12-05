@@ -45,12 +45,13 @@ it("shows the reference Job ID layout and navigates with actual Job data",()=>{
  expect(within(interviewViews).getAllByRole("tab").map((item) => item.textContent))
    .toEqual(["Lịch nội bộ", "Thư mời ứng viên", "Feedback"]);
  const sections = screen.getByRole("navigation", { name: "Các tab của Job" });
- const analysis = within(sections).getByRole("button", { name: "Phân tích tuyển dụng" });
+ const combined = within(sections).getByRole("button", { name: "Chi tiết Job & Phân tích" });
  expect(within(sections).getAllByRole("button").map((item) => item.textContent)).toEqual([
-   "Pipeline", "Chi tiết Job", "Phỏng vấn", "Offers", "Phân tích tuyển dụng", "Nhóm & Quyền", "Hoạt động",
+   "Pipeline", "Chi tiết Job & Phân tích", "Phỏng vấn", "Offers", "Nhóm & Quyền", "Hoạt động",
  ]);
- fireEvent.click(analysis);
- expect(analysis.getAttribute("aria-current")).toBe("page");
+ fireEvent.click(combined);
+ expect(combined.getAttribute("aria-current")).toBe("page");
+ expect(screen.getByRole("heading", { name: "Chi tiết Job & Phân tích tuyển dụng" })).toBeTruthy();
  expect(screen.getByRole("heading", { name: "Phân tích tuyển dụng" })).toBeTruthy();
  expect(screen.queryByRole("tablist", { name: "Các chế độ phỏng vấn" })).toBeNull();
  fireEvent.click(within(sections).getByRole("button", { name: "Phỏng vấn" }));
@@ -68,8 +69,8 @@ it("hides unauthorized Offer navigation on Job Detail",()=>{
 it("Job Details shows real requisition metadata and configured SLA without inventing actual SLA", () => {
  const rich: Job = {...job, level:52, function_group:"Tech/Product", request_type:"REPLACEMENT", replacement_for:"Previous engineer", hiring_season:"Normal Time", priority:"HIGH", sla_target_workdays:35};
  render(<BoschJobDetail job={rich} onBack={vi.fn()} onModule={vi.fn()} canViewOffers={false} canAdmin={false}><span>Pipeline</span></BoschJobDetail>);
- fireEvent.click(screen.getByRole("button",{name:"Chi tiết Job"}));
- const detail=screen.getByRole("region",{name:"Chi tiết Job"});
+ fireEvent.click(screen.getByRole("button",{name:"Chi tiết Job & Phân tích"}));
+ const detail=screen.getByRole("region",{name:"Chi tiết Job và Phân tích tuyển dụng"});
  expect(detail.textContent).toContain("Previous engineer");
  expect(detail.textContent).toContain("35 ngày làm việc");
  expect(detail.textContent).toContain("Normal Time");
@@ -85,19 +86,20 @@ it("returns to Pipeline when the session used the removed Sourcing tab", () => {
  expect(screen.queryByRole("button", { name: "Nguồn tuyển" })).toBeNull();
 });
 
-it("opens the main Analysis tab when restoring an old Interviews Analysis session", () => {
+it("opens the combined details and analysis tab when restoring an old Analysis session", () => {
  const tabKey = "ats-v2:job-detail-tab:job-1";
  const subtabKey = "ats-v2:job-interview-view:job-1";
  sessionStorage.setItem(tabKey, JSON.stringify("interviews"));
  sessionStorage.setItem(subtabKey, JSON.stringify("analysis"));
  render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications><span>Pipeline fixture</span></BoschJobDetail>);
- expect(screen.getByRole("button", { name: "Phân tích tuyển dụng" }).getAttribute("aria-current")).toBe("page");
+ expect(screen.getByRole("button", { name: "Chi tiết Job & Phân tích" }).getAttribute("aria-current")).toBe("page");
+ expect(screen.getByRole("heading", { name: "Chi tiết Job & Phân tích tuyển dụng" })).toBeTruthy();
  expect(screen.getByRole("heading", { name: "Phân tích tuyển dụng" })).toBeTruthy();
- expect(sessionStorage.getItem(tabKey)).toBe(JSON.stringify("analysis"));
+ expect(sessionStorage.getItem(tabKey)).toBe(JSON.stringify("details"));
  fireEvent.click(screen.getByRole("button", { name: "Phỏng vấn" }));
  expect(screen.getByRole("tabpanel", { name: "Lịch nội bộ" })).toBeTruthy();
 });
-it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recruiting roster and Activity while hiding Offer and Analysis", async (role) => {
+it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recruiting roster while keeping Analysis data restricted", async (role) => {
  sessionStorage.setItem("ats-v2:job-detail-tab:job-1", JSON.stringify("analysis"));
  listRecruitingTeam.mockResolvedValue({ members: [
    { user_id: "team-1", display_name: "Test Recruiter", email: "recruiter@example.test", role: "TA_RECRUITER", ta_assignment: "PRIMARY" },
@@ -109,7 +111,10 @@ it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recru
  expect(screen.getByRole("button",{name:"Pipeline"}).getAttribute("aria-current")).toBe("page");
  expect(screen.getByRole("button",{name:"Hoạt động"})).toBeTruthy();
  expect(screen.queryByRole("button",{name:"Offers"})).toBeNull();
- expect(screen.queryByRole("button",{name:"Phân tích tuyển dụng"})).toBeNull();
+ const combined = screen.getByRole("button", { name: "Chi tiết Job & Phân tích" });
+ fireEvent.click(combined);
+ expect(screen.getByRole("heading", { name: "Hiring Settings" })).toBeTruthy();
+ expect(screen.queryByRole("heading", { name: "Phân tích tuyển dụng" })).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Nhóm & Quyền"}));
  const roster = within(await screen.findByRole("region", { name: "Team & Access" }));
  const hiringTeam = within(roster.getByRole("region", { name: "Hiring team" }));
@@ -139,15 +144,15 @@ it("switches Job Detail metadata, tabs and permission labels from VI to EN", () 
    onBack={vi.fn()} onModule={vi.fn()} canViewOffers={false} canAdmin={false}>
    <span>Pipeline fixture</span>
  </BoschJobDetail></LanguageProvider>);
- expect(screen.getByRole("button", { name: "Chi tiết Job" })).toBeTruthy();
+ expect(screen.getByRole("button", { name: "Chi tiết Job & Phân tích" })).toBeTruthy();
  fireEvent.click(screen.getByRole("button", { name: "Switch English" }));
- expect(screen.getByRole("button", { name: "Job Details" })).toBeTruthy();
+ expect(screen.getByRole("button", { name: "Job Details & Analysis" })).toBeTruthy();
  expect(screen.queryByRole("button", { name: "Recruitment Analysis" })).toBeNull();
  expect(screen.queryByRole("button", { name: "Sourcing" })).toBeNull();
  expect(screen.getByText("Open")).toBeTruthy();
- fireEvent.click(screen.getByRole("button", { name: "Job Details" }));
+ fireEvent.click(screen.getByRole("button", { name: "Job Details & Analysis" }));
  expect(screen.getByRole("heading", { name: "Hiring Settings" })).toBeTruthy();
- expect(screen.getByRole("region", { name: "Job Details" })).toBeTruthy();
+ expect(screen.getByRole("region", { name: "Job Details and Recruitment Analysis" })).toBeTruthy();
 });
 
 it("opens the selected version's authorized Offer history in Job Activity", async () => {
