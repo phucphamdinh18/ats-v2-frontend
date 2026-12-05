@@ -185,7 +185,7 @@ beforeEach(() => {
 afterEach(cleanup);
 describe("Offer approval workflow", () => {
   it.each(["PENDING", "APPROVED", "SENT", "ACCEPTED"])(
-    "distinguishes the approval email queue from proposal status %s",
+    "keeps approval requests in ATS only and never shows a queued approval email for status %s",
     async (status) => {
       mock.roles = ["ADMIN"];
       const proposalWithDeliveries = {
@@ -214,11 +214,10 @@ describe("Offer approval workflow", () => {
       renderPage();
       await screen.findByText("TEST Candidate", { selector: "h2" });
 
-      if (status === "PENDING") {
-        expect(screen.getByText("Email mời duyệt nội bộ")).toBeTruthy();
-        expect(screen.getByText("Đang chờ gửi email")).toBeTruthy();
-      } else {
-        expect(screen.queryByText("Email mời duyệt nội bộ")).toBeNull();
+      expect(screen.queryByText("Email mời duyệt nội bộ")).toBeNull();
+      expect(screen.queryByText("Đang chờ gửi email")).toBeNull();
+      if (!["SENT", "ACCEPTED"].includes(status)) {
+        expect(screen.queryByText(/Email và tài liệu/)).toBeNull();
       }
       if (["SENT", "ACCEPTED"].includes(status)) {
         expect(screen.getByRole("link", { name: "Mở Offer Letter trên Drive" })).toBeTruthy();
