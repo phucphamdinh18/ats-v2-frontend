@@ -282,7 +282,7 @@ it("keeps the Jobs table heading and removes the repeated page heading and subti
 });
 
 
-it("Jobs Overview displays the six-column table and keeps requisition details in Job Snapshot", async () => {
+it("Jobs Overview displays the seven-column table and keeps requisition details in Job Snapshot", async () => {
   scope(true, ["HIRING_MANAGER"], [
     { id: "overview-1", title: "ATS Test Embedded", status: "OPEN", job_code: "ATS-101",
       business_unit: "EPC", function_group: "Tech/Product", request_type: "NEW", req_date: "2026-10-15",
@@ -297,8 +297,9 @@ it("Jobs Overview displays the six-column table and keeps requisition details in
   expect(screen.getByRole("columnheader", { name: "Đơn vị" })).toBeTruthy();
   expect(screen.getByRole("columnheader", { name: "Trạng thái" })).toBeTruthy();
   expect(screen.getByRole("columnheader", { name: "Hồ sơ" })).toBeTruthy();
+  expect(screen.getByRole("columnheader", { name: "Interview / Offer / Đã tuyển" })).toBeTruthy();
   expect(screen.getByRole("columnheader", { name: "Thao tác" })).toBeTruthy();
-  expect(screen.getAllByRole("columnheader")).toHaveLength(6);
+  expect(screen.getAllByRole("columnheader")).toHaveLength(7);
   expect(screen.getByRole("columnheader", { name: "Chức năng" })).toBeTruthy();
   expect(screen.getAllByRole("row")[1].children[2].textContent).toBe("Tech/Product");
   expect(screen.queryByRole("columnheader", { name: "Loại Req / Ngày" })).toBeNull();
@@ -369,14 +370,14 @@ it("Home only shows actual authorized metrics, without fabricating Offer/SLA or 
 });
 
 
-it("Job Summary has five real status counts and retains the authorized scope while filtering", async () => {
+it("Job Summary has seven real status counts and retains the authorized scope while filtering", async () => {
   const statuses = ["OPEN", "OPEN", "OPEN", "OPEN", "OPEN", "DRAFT", "DRAFT", "ON_HOLD", "CLOSED"];
   scope(true, ["HIRING_MANAGER"], statuses.map((status, index) => ({
     id: `summary-test-${index}`, title: `TEST Summary ${index}`, status, job_code: `TEST-SUM-${index}`,
   })));
   render(<Workspace />);
-  const summary = await screen.findByRole("region", { name: "Tổng quan Job" });
-  const expected = [["Tổng số Job", "9"], ["Đang tuyển", "5"], ["Bản nháp", "2"], ["Tạm dừng", "1"], ["Đã đóng", "1"]];
+  const summary = await screen.findByRole("region", { name: "Job theo trạng thái" });
+  const expected = [["Tổng số Job", "9"], ["Đang tuyển", "5"], ["Bản nháp", "2"], ["Tạm dừng", "1"], ["Đã đóng", "1"], ["Đã tuyển đủ", "0"], ["Đã hủy", "0"]];
   for (const [label, count] of expected) {
     expect(within(summary).getByText(label).previousElementSibling?.textContent).toBe(count);
   }
