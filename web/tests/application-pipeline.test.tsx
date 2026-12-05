@@ -3,11 +3,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import ApplicationPipeline from "../components/application-pipeline";
 import { ApiError } from "../lib/supabase";
 
-const api = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn(), detail: vi.fn(), screen: vi.fn(), interview: vi.fn(), back: vi.fn(), rounds: vi.fn(), worklist: vi.fn(), feedback: vi.fn(), invoke: vi.fn(), profile: vi.fn(), saveProfile: vi.fn(), notes: vi.fn(), addNote: vi.fn(), editNote: vi.fn(), deleteNote: vi.fn() }));
+const api = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn(), detail: vi.fn(), screen: vi.fn(), interview: vi.fn(), back: vi.fn(), rounds: vi.fn(), worklist: vi.fn(), feedback: vi.fn(), invoke: vi.fn(), overview: vi.fn(), profile: vi.fn(), saveProfile: vi.fn(), notes: vi.fn(), addNote: vi.fn(), editNote: vi.fn(), deleteNote: vi.fn() }));
 const confirmMock = vi.hoisted(() => vi.fn());
 const randomUuidMock = vi.hoisted(() => vi.fn());
 vi.mock("../lib/applications", () => ({
   listApplications: api.list,
+  jobOverview: api.overview,
   searchApplications: api.search,
   applicationDetail: api.detail,
   currentInterviewRounds: api.rounds,
@@ -64,6 +65,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
   Object.values(api).forEach((fn) => fn.mockReset());
   api.rounds.mockResolvedValue(new Map());
+  api.overview.mockResolvedValue({ jobs: [] });
   api.worklist.mockResolvedValue([]);
   api.feedback.mockResolvedValue([]);
   api.invoke.mockResolvedValue({ data: { feedback: [] } });
@@ -97,9 +99,9 @@ describe("Bosch list-only hiring pipeline", () => {
     expect((await screen.findByLabelText("Chi tiết ứng viên")).textContent).toContain("Ada");
   });
 
-  it("waits for the Offer board before publishing Interview and Offer counts for a newly opened Job", async () => {
+  it("shows authoritative Interview and Offer counts immediately while the candidate rows load", async () => {
     const scopedJob = { ...job, metrics: { total_candidates: 2, new_count: 0, screening_count: 0,
-      interview_count: 2, hired_count: 0, rejected_count: 0, source_summary: [] } };
+      interview_count: 2, offer_count: 1, hired_count: 0, rejected_count: 0, source_summary: [] } };
     const interview = application("Ada", "INTERVIEW");
     const offer = application("Lin", "INTERVIEW");
     const board = Promise.withResolvers<{ data: { applications: unknown[] } }>();
@@ -109,12 +111,13 @@ describe("Bosch list-only hiring pipeline", () => {
     render(<ApplicationPipeline job={scopedJob} onSessionLost={vi.fn()} canViewOffers />);
     const interviewStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Phỏng vấn" });
     const offerStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Offer" });
-    expect(interviewStage.getAttribute("aria-busy")).toBe("true");
-    expect(offerStage.getAttribute("aria-busy")).toBe("true");
+    expect(interviewStage.querySelector("strong")?.textContent).toBe("1");
+    expect(offerStage.querySelector("strong")?.textContent).toBe("1");
+    expect(interviewStage.getAttribute("aria-busy")).toBeNull();
+    expect(offerStage.getAttribute("aria-busy")).toBeNull();
     expect(screen.getByText("Đang tải ứng viên…")).toBeTruthy();
 
     await waitFor(() => expect(api.invoke).toHaveBeenCalledWith("offers", { body: { action: "board", job_id: job.id } }));
-    expect(interviewStage.getAttribute("aria-busy")).toBe("true");
     await act(async () => board.resolve({ data: { applications: [
       { application_id: offer.application_id, offer_status: "READY", application: { ...offer, stage: "OFFER" } },
     ] } }));
@@ -134,18 +137,20 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(screen.queryByRole("row", { name: /Ada/ })).toBeNull();
   });
 
-  it("shows unavailable stage counts instead of false Interview totals when the Offer request fails", async () => {
+  it("keeps server totals visible when loading the Offer candidate rows fails", async () => {
+    const scopedJob = { ...job, metrics: { total_candidates: 2, new_count: 1, screening_count: 0,
+      interview_count: 1, offer_count: 0, hired_count: 0, rejected_count: 0, source_summary: [] } };
     api.list.mockResolvedValue({ applications: [application("Lin", "INTERVIEW"), application("Sam")] });
     api.invoke.mockResolvedValueOnce({ data: { error: "Offer connection failed" } });
     api.invoke.mockResolvedValueOnce({ data: { applications: [] } });
 
-    render(<ApplicationPipeline job={job} onSessionLost={vi.fn()} canViewOffers />);
+    render(<ApplicationPipeline job={scopedJob} onSessionLost={vi.fn()} canViewOffers />);
     const error = await screen.findByRole("alert");
     expect(error.textContent).toContain("Offer connection failed");
     const interviewStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Phỏng vấn" });
     const offerStage = screen.getByRole("button", { name: "Lọc ứng viên theo vòng Offer" });
-    expect(within(interviewStage).getByText("Chưa tải được")).toBeTruthy();
-    expect(offerStage.querySelector("strong")?.textContent).toBe("—");
+    expect(interviewStage.querySelector("strong")?.textContent).toBe("1");
+    expect(offerStage.querySelector("strong")?.textContent).toBe("0");
     expect(screen.queryByRole("row", { name: /Lin/ })).toBeNull();
     expect(screen.getByRole("row", { name: /Sam/ })).toBeTruthy();
 
