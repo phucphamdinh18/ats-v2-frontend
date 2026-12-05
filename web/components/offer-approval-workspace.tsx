@@ -1748,10 +1748,15 @@ export default function OfferApprovalWorkspace({
                         >
                           <div>
                             <dt>Offer Letter</dt>
-                            <dd data-sent={!!letterSent}>
+                            <dd
+                              data-sent={!!letterSent}
+                              data-state={letterSent ? "SENT" : letterDelivery?.state}
+                            >
                               {letterSent
                                 ? tr("Đã gửi", "Sent")
-                                : tr("Chưa gửi", "Not sent")}
+                                : letterDelivery
+                                  ? deliveryStateLabel(letterDelivery.state, en)
+                                  : tr("Chưa gửi", "Not sent")}
                             </dd>
                           </div>
                           <div>

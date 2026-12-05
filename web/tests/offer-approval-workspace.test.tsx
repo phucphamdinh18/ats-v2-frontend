@@ -643,6 +643,22 @@ describe("Job Offer proposals and review", () => {
     },
   );
 
+  it("shows a failed Offer Letter delivery in the summary instead of Not sent", async () => {
+    mock.api.mockResolvedValue([
+      {
+        ...proposal("APPROVED"),
+        deliveries: [
+          { id: "letter", kind: "OFFER_LETTER", state: "FAILED", drive_pdf_id: null },
+        ],
+      },
+    ]);
+    renderPage(true);
+    await screen.findByRole("list", { name: "Tiến trình đề xuất" });
+    const facts = screen.getByText("Offer Letter", { selector: "dt" }).closest("div");
+    expect(within(facts as HTMLElement).getByText("Gửi thất bại")).toBeTruthy();
+    expect(screen.getAllByText("Chưa gửi")).toHaveLength(1);
+  });
+
   it("shows an accepted response and only shows Hired after actual onboarding is recorded", async () => {
     mock.api.mockResolvedValue([
       {
