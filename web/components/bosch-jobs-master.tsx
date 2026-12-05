@@ -2,7 +2,7 @@
 import { readViewState, writeViewState } from "@/lib/view-state";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, RefreshCw, Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import type { Job } from "@/lib/policy";
 import { useLanguage } from "./language";
 import styles from "./bosch-v2-jobs.module.css";
@@ -13,7 +13,6 @@ type Props = {
   onEdit?: (job: Job) => void;
   jobs: Job[];
   allJobs: Job[];
-  onRefresh?: () => Promise<void>;
   selectedJobId?: string | null;
   query: string;
   onQuery: (query: string) => void;
@@ -49,32 +48,22 @@ function requestLabel(value: Job["request_type"], en: boolean) {
   if (!value) return dash;
   return value === "NEW" ? (en ? "New HC" : "Tuyển mới") : (en ? "Replacement" : "Thay thế");
 }
-function jobStateLabel(value: string, en: boolean) {
-  const labels: Record<string, [string, string]> = {
-    OPEN: ["Open", "Đang tuyển"], DRAFT: ["Draft", "Bản nháp"],
-    ON_HOLD: ["On hold", "Tạm dừng"], PAUSED: ["On hold", "Tạm dừng"],
-    CLOSED: ["Closed", "Đã đóng"], FILLED: ["Filled", "Đã tuyển đủ"],
-    CANCELLED: ["Cancelled", "Đã hủy"],
-  };
-  return labels[value]?.[en ? 0 : 1] || value;
-}
 
 export default function BoschJobsMaster({
-  jobs, allJobs, onRefresh, selectedJobId, query, onQuery, status, onStatus, onSelect, onOpen, onCreate, onEdit,
+  jobs, allJobs, selectedJobId, query, onQuery, status, onStatus, onSelect, onOpen, onCreate, onEdit,
 }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const [priority, setPriority] = useState(() => readViewState("ats-v2:jobs-priority-filter", "ALL"));
   const [page, setPage] = useState(() => readViewState("ats-v2:jobs-list-page", 0));
   const [snapshotId, setSnapshotId] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   useEffect(() => { writeViewState("ats-v2:jobs-list-page", page); }, [page]);
 
   useEffect(() => { writeViewState("ats-v2:jobs-priority-filter", priority); }, [priority]);
 
   const labels = en ? {
     title: "Job Openings",
-    overview: "Job Overview", summary: "Job Summary", total: "Total Jobs", open: "Open", draft: "Draft", onHold: "On Hold", closed: "Closed", filled: "Filled", cancelled: "Cancelled",
+    overview: "Job Overview", summary: "Job Summary", total: "Total Jobs", open: "Open", draft: "Draft", onHold: "On Hold", closed: "Closed",
     search: "Search Job ID / position", allStatuses: "All Statuses", allPriorities: "All Priorities",
     job: "Job Opening", unit: "Department", req: "Req Type / Date", level: "Level / Priority",
     status: "Status", sla: "SLA Target", volume: "Applications", action: "Action",
@@ -86,7 +75,7 @@ export default function BoschJobsMaster({
     notAvailable: "Not available", source: "Source", levelLabel: "Level", candidate: "Candidates",
   } : {
     title: "Vị trí tuyển dụng",
-    overview: "Tổng quan Job", summary: "Job theo trạng thái", total: "Tổng số Job", open: "Đang tuyển", draft: "Bản nháp", onHold: "Tạm dừng", closed: "Đã đóng", filled: "Đã tuyển đủ", cancelled: "Đã hủy",
+    overview: "Tổng quan Job", summary: "Tổng quan Job", total: "Tổng số Job", open: "Đang tuyển", draft: "Bản nháp", onHold: "Tạm dừng", closed: "Đã đóng",
     search: "Tìm mã hoặc tên Job", allStatuses: "Tất cả trạng thái", allPriorities: "Tất cả ưu tiên",
     job: "Vị trí tuyển dụng", unit: "Đơn vị", req: "Loại Req / Ngày", level: "Level / Ưu tiên",
     status: "Trạng thái", sla: "SLA mục tiêu", volume: "Hồ sơ", action: "Thao tác",
@@ -98,7 +87,7 @@ export default function BoschJobsMaster({
     notAvailable: "Chưa có dữ liệu", source: "Nguồn", levelLabel: "Level", candidate: "Ứng viên",
   };
 
-  const statusOptions = ["ALL", "OPEN", "DRAFT", "ON_HOLD", "CLOSED", "FILLED", "CANCELLED", ...allJobs.map((job) => job.status)]
+  const statusOptions = ["ALL", "OPEN", "DRAFT", ...allJobs.map((job) => job.status)]
     .filter((value, index, values) => values.indexOf(value) === index);
   const priorityOptions = ["ALL", "CRITICAL", "HIGH", "NORMAL", "LOW"];
   const visible = useMemo(
@@ -112,28 +101,12 @@ export default function BoschJobsMaster({
     || allJobs.find((job) => job.id === selectedJobId) || visible[0] || null;
   const openCount = allJobs.filter((job) => job.status === "OPEN").length;
   const draftCount = allJobs.filter((job) => job.status === "DRAFT").length;
-  const onHoldCount = allJobs.filter((job) => job.status === "ON_HOLD" || job.status === "PAUSED").length;
+  const onHoldCount = allJobs.filter((job) => job.status === "ON_HOLD").length;
   const closedCount = allJobs.filter((job) => job.status === "CLOSED").length;
-  const filledCount = allJobs.filter((job) => job.status === "FILLED").length;
-  const cancelledCount = allJobs.filter((job) => job.status === "CANCELLED").length;
   const summary = [
     [labels.total, allJobs.length, "ALL"], [labels.open, openCount, "OPEN"],
     [labels.draft, draftCount, "DRAFT"], [labels.onHold, onHoldCount, "ON_HOLD"],
-    [labels.closed, closedCount, "CLOSED"], [labels.filled, filledCount, "FILLED"],
-    [labels.cancelled, cancelledCount, "CANCELLED"],
-  ] as const;
-  // Overview metrics use the same authorized, per-job API snapshot as each Job row.
-  // Keep unknown metrics unknown instead of treating a missing/forbidden API result as zero.
-  const sumMetric = (key: "total_candidates" | "interview_count" | "offer_count" | "hired_count") => {
-    if (!allJobs.length) return 0;
-    if (allJobs.some((job) => job.metrics?.[key] == null)) return dash;
-    return allJobs.reduce((sum, job) => sum + (job.metrics?.[key] || 0), 0);
-  };
-  const funnelSummary = [
-    [en ? "Applications" : "Hồ sơ ứng tuyển", sumMetric("total_candidates")],
-    [en ? "In interview" : "Đang ở vòng Interview", sumMetric("interview_count")],
-    [en ? "In offer" : "Đang ở vòng Offer", sumMetric("offer_count")],
-    [en ? "Hired" : "Đã tuyển", sumMetric("hired_count")],
+    [labels.closed, closedCount, "CLOSED"],
   ] as const;
   const chooseStatus = (nextStatus: string) => {
     onStatus(nextStatus !== "ALL" && status === nextStatus ? "ALL" : nextStatus);
@@ -150,20 +123,6 @@ export default function BoschJobsMaster({
         <JobActionsMenu job={selected} onCreate={onCreate} onEdit={onEdit} en={en}/>
       </div>
     </header>
-    <section className={styles.panel} aria-label={en ? "Recruitment totals across authorized jobs" : "Tổng số liệu tuyển dụng của các Job được phân quyền"}>
-      <div className={styles.panelHead}><div><h2>{en ? "Recruitment overview" : "Tổng quan tuyển dụng"}</h2>
-        <span className={styles.count}>{en ? "Current pipeline by Job" : "Số ứng viên hiện ở từng bước pipeline"}</span></div>
-        {onRefresh && <button className={styles.action} type="button" disabled={refreshing} onClick={async () => {
-          setRefreshing(true);
-          try { await onRefresh(); } finally { setRefreshing(false); }
-        }}><RefreshCw size={14} aria-hidden="true"/>{refreshing ? (en ? "Refreshing…" : "Đang cập nhật…") : (en ? "Refresh data" : "Cập nhật số liệu")}</button>}
-      </div>
-      <div className={`${styles.summary} ${styles.funnelSummary}`}>
-        {funnelSummary.map(([label, count]) => <div className={styles.funnelMetric} key={label}>
-          <strong>{count}</strong><span>{label}</span>
-        </div>)}
-      </div>
-    </section>
     <div className={styles.workspace}>
       <div className={styles.stack}>
         <section className={styles.panel} aria-label={labels.summary}>
@@ -188,7 +147,7 @@ export default function BoschJobsMaster({
               <select className={styles.select} aria-label={en ? "Job status" : "Trạng thái Job"}
                 value={status} onChange={(event) => { onStatus(event.target.value); setPage(0); }}>
                 {statusOptions.map((value) => <option key={value} value={value}>
-                  {value === "ALL" ? labels.allStatuses : jobStateLabel(value, en)}
+                  {value === "ALL" ? labels.allStatuses : value === "OPEN" ? labels.open : value === "DRAFT" ? labels.draft : value}
                 </option>)}
               </select>
               <select className={styles.select} aria-label={en ? "Job priority" : "Ưu tiên Job"}
@@ -201,11 +160,10 @@ export default function BoschJobsMaster({
           </div>
           <div className={styles.tableScroll}>
             <table className={`${styles.table} ${en ? "" : styles.vietnamese}`}>
-              <colgroup><col style={{ width: "24%" }}/><col style={{ width: "13%" }}/><col style={{ width: "11%" }}/><col style={{ width: "11%" }}/><col style={{ width: "13%" }}/><col style={{ width: "16%" }}/><col style={{ width: "12%" }}/></colgroup>
+              <colgroup><col style={{ width: "30%" }}/><col style={{ width: "15%" }}/><col style={{ width: "13%" }}/><col style={{ width: "12%" }}/><col style={{ width: "17%" }}/><col style={{ width: "13%" }}/></colgroup>
               <thead><tr>
                 <th scope="col">{labels.job}</th><th scope="col">{labels.unit}</th><th scope="col">{labels.function}</th>
                 <th scope="col">{labels.status}</th><th scope="col">{labels.volume}</th>
-                <th scope="col">{en ? "Interview / Offer / Hired" : "Interview / Offer / Đã tuyển"}</th>
                 <th scope="col">{labels.action}</th>
               </tr></thead>
               <tbody>{rows.map((job) => <tr key={job.id} className={selected?.id === job.id ? styles.selected : undefined}>
@@ -215,12 +173,9 @@ export default function BoschJobsMaster({
                   <span className={styles.jobCode}>{job.job_code || dash}</span></div></td>
                 <td><div className={styles.departmentCell}><b className={job.business_unit ? styles.department : styles.departmentEmpty}>{job.business_unit || dash}</b></div></td>
                 <td><div className={styles.departmentCell}>{job.function_group || dash}</div></td>
-                <td><span className={`${styles.state} ${job.status === "OPEN" ? styles.open : job.status === "DRAFT" ? styles.draft : ""}`}>{jobStateLabel(job.status, en)}</span></td>
+                <td><span className={`${styles.state} ${job.status === "OPEN" ? styles.open : job.status === "DRAFT" ? styles.draft : ""}`}>{job.status === "OPEN" ? labels.open : job.status === "DRAFT" ? labels.draft : job.status}</span></td>
                 <td><div className={styles.applicationCell}><div><b>{job.metrics?.total_candidates ?? dash}</b> {labels.applications}</div>
                   <div className={styles.dim} title={sourceOf(job)}>{sourceOf(job)}</div></div></td>
-                <td><div className={styles.applicationCell}>
-                  <b>{job.metrics?.interview_count ?? dash}</b> / <b>{job.metrics?.offer_count ?? dash}</b> / <b>{job.metrics?.hired_count ?? dash}</b>
-                </div></td>
                 <td><button className={styles.action} type="button"
                   aria-label={en ? `Open pipeline for ${job.title}` : `Mở pipeline ${job.title}`}
                   onClick={() => onOpen(job)}>{en ? "View detail" : "Chi tiết"} <ChevronRight size={14}/></button></td>
@@ -272,7 +227,7 @@ export default function BoschJobsMaster({
       </aside>
     </div>
     <p className={styles.note}>{en
-      ? "Job counts cover your authorized scope. Application, Interview, Offer and Hired cards show current pipeline stages, not weekly activity totals; refresh to load the latest ATS data. Offer totals may be unavailable for roles without Offer access. SLA is a configured target, not a breach calculation."
-      : "Số Job theo phạm vi bạn được phân quyền. Các thẻ Hồ sơ, Interview, Offer và Đã tuyển là số ứng viên hiện ở pipeline, không phải tổng phát sinh theo tuần; bấm Cập nhật số liệu để lấy dữ liệu ATS mới nhất. Offer có thể không hiển thị với vai trò không được xem Offer. SLA là mục tiêu cấu hình, không phải kết luận quá hạn."}</p>
+      ? "SLA is a configured target, not a breach calculation. Counts and source data come from authorized Job metrics; unavailable fields show —."
+      : "SLA là mục tiêu cấu hình, không phải kết luận quá hạn. Chỉ số lấy từ dữ liệu Job được phân quyền; trường thiếu hiển thị —."}</p>
   </section>;
 }
