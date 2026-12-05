@@ -288,11 +288,12 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
   const [loading, setLoading] = useState(true);
   const [feedbackSaved, setFeedbackSaved] = useState<FeedbackChange>();
   const feedback = view === "feedback";
+  const reportPeriod: InterviewReportPeriod = feedback ? "WEEK" : period;
   const heading = feedback ? (en ? "Interview feedback" : "Feedback phỏng vấn") : (en ? "Recruitment analysis" : "Phân tích tuyển dụng");
 
   useEffect(() => {
     let ignore = false;
-    getJobInterviewFeedbackReport(jobId, period, feedback ? "FEEDBACK" : "ANALYSIS").then((data) => {
+    getJobInterviewFeedbackReport(jobId, reportPeriod, feedback ? "FEEDBACK" : "ANALYSIS").then((data) => {
       if (ignore) return;
       if (!Array.isArray(data.interviews) || !Array.isArray(data.buckets) ||
           (!feedback && (!data.buckets.length || !("new_cv_count" in data.buckets[0])))) {
@@ -307,9 +308,9 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
       if (!ignore) setLoading(false);
     });
     return () => { ignore = true; };
-  }, [jobId, period, requested, en, feedback, onAccessLost]);
+  }, [jobId, reportPeriod, requested, en, feedback, onAccessLost]);
 
-  const buckets = report?.period === period ? report.buckets : [];
+  const buckets = report?.period === reportPeriod ? report.buckets : [];
   const match = buckets.findIndex((bucket) => bucket.period_start === selectedStart);
   const index = match < 0 ? buckets.length - 1 : match;
   const selected = buckets[index];
@@ -335,19 +336,19 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
         {selected && <p>{feedback
           ? (en ? `${selected.interview_count} completed · ${selected.awaiting_feedback_count} awaiting feedback`
             : `${selected.interview_count} buổi hoàn tất · ${selected.awaiting_feedback_count} chờ feedback`)
-          : `${periodLabel(selected.period_start, period, locale, true)} · ${en ? "Vietnam time (GMT+7)" : "Giờ Việt Nam (GMT+7)"}`}</p>}
+          : `${periodLabel(selected.period_start, reportPeriod, locale, true)} · ${en ? "Vietnam time (GMT+7)" : "Giờ Việt Nam (GMT+7)"}`}</p>}
       </div>
       <div className={styles.controls}>
-        <div className={styles.period} role="group" aria-label={en ? "Report period" : "Kỳ báo cáo"}>
+        {!feedback && <div className={styles.period} role="group" aria-label={en ? "Report period" : "Kỳ báo cáo"}>
           <button type="button" aria-pressed={period === "WEEK"} onClick={() => selectPeriod("WEEK")}>{en ? "Weekly" : "Theo tuần"}</button>
           <button type="button" aria-pressed={period === "MONTH"} onClick={() => selectPeriod("MONTH")}>{en ? "Monthly" : "Theo tháng"}</button>
-        </div>
+        </div>}
         {selected && <div className={styles.navigation}>
           {!feedback && <button type="button" className={styles.iconButton} disabled={index <= 0} aria-label={en ? "Previous period" : "Kỳ trước"} onClick={() => setSelectedStart(buckets[index - 1].period_start)}><ChevronLeft size={18}/></button>}
           <label className={styles.dateSelect}>
             <CalendarDays size={17} aria-hidden="true"/>
             <select aria-label={en ? "Select period" : "Chọn khoảng thời gian"} value={selected.period_start} onChange={(event) => setSelectedStart(event.target.value)}>
-              {[...buckets].reverse().map((bucket) => <option key={bucket.period_start} value={bucket.period_start}>{periodLabel(bucket.period_start, period, locale, true)}</option>)}
+              {[...buckets].reverse().map((bucket) => <option key={bucket.period_start} value={bucket.period_start}>{periodLabel(bucket.period_start, reportPeriod, locale, true)}</option>)}
             </select>
           </label>
           {!feedback && <button type="button" className={styles.iconButton} disabled={index >= buckets.length - 1} aria-label={en ? "Next period" : "Kỳ sau"} onClick={() => setSelectedStart(buckets[index + 1].period_start)}><ChevronRight size={18}/></button>}
