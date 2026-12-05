@@ -282,7 +282,7 @@ it("keeps the Jobs table heading and removes the repeated page heading and subti
 });
 
 
-it("Jobs Overview displays the seven-column table and keeps requisition details in Job Snapshot", async () => {
+it("Jobs Overview keeps the original table and requisition details in Job Snapshot", async () => {
   scope(true, ["HIRING_MANAGER"], [
     { id: "overview-1", title: "ATS Test Embedded", status: "OPEN", job_code: "ATS-101",
       business_unit: "EPC", function_group: "Tech/Product", request_type: "NEW", req_date: "2026-10-15",
@@ -297,9 +297,8 @@ it("Jobs Overview displays the seven-column table and keeps requisition details 
   expect(screen.getByRole("columnheader", { name: "Đơn vị" })).toBeTruthy();
   expect(screen.getByRole("columnheader", { name: "Trạng thái" })).toBeTruthy();
   expect(screen.getByRole("columnheader", { name: "Hồ sơ" })).toBeTruthy();
-  expect(screen.getByRole("columnheader", { name: "Interview / Offer / Đã tuyển" })).toBeTruthy();
   expect(screen.getByRole("columnheader", { name: "Thao tác" })).toBeTruthy();
-  expect(screen.getAllByRole("columnheader")).toHaveLength(7);
+  expect(screen.getAllByRole("columnheader")).toHaveLength(6);
   expect(screen.getByRole("columnheader", { name: "Chức năng" })).toBeTruthy();
   expect(screen.getAllByRole("row")[1].children[2].textContent).toBe("Tech/Product");
   expect(screen.queryByRole("columnheader", { name: "Loại Req / Ngày" })).toBeNull();
@@ -310,8 +309,8 @@ it("Jobs Overview displays the seven-column table and keeps requisition details 
   expect(screen.getByText("Level").nextElementSibling?.textContent).toBe("L52");
   expect(screen.getByText("Ưu tiên").nextElementSibling?.textContent).toBe("Cao");
   expect(screen.getAllByText("ATS-101").length).toBeGreaterThan(0);
-  expect(screen.getByText("SLA mục tiêu").nextElementSibling?.textContent).toBe("—");
-  expect(screen.getByText("Nguồn chính").nextElementSibling?.textContent).toBe("—");
+  expect(screen.getByText("SLA mục tiêu").nextElementSibling?.textContent).toBe("32 ngày làm việc");
+  expect(screen.getByText("Nguồn chính").nextElementSibling?.textContent).toBe("Referral");
   expect(screen.getByText("SLA thực tế").nextElementSibling?.textContent).toBe("—");
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "HIGH" } });
   expect(screen.queryByRole("button", { name: "Mở pipeline ATS Draft Role" })).toBeNull();
