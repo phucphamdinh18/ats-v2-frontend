@@ -126,6 +126,10 @@ export function offerError(error: unknown, en = false) {
       "DH/CEO cần duyệt đề xuất trước khi TA gửi Offer Letter.",
       "DH/CEO approval is required before TA can send the Offer Letter.",
     ],
+    OFFER_PREVIEW_RECIPIENT_REQUIRED: [
+      "Bản Preview chỉ gửi Offer Letter tới hộp thư test. Hãy dùng ứng viên test có email hộp thư test.",
+      "Preview only sends Offer Letters to the test mailbox. Use a test candidate with the test mailbox email.",
+    ],
     OFFER_MAIL_WORKER_UNAVAILABLE: [
       "Dịch vụ gửi Offer Letter chưa sẵn sàng.",
       "The Offer Letter delivery service is not ready.",
