@@ -52,7 +52,7 @@ it("shows the reference Job ID layout and navigates with actual Job data",()=>{
  fireEvent.click(combined);
  expect(combined.getAttribute("aria-current")).toBe("page");
  expect(screen.getByRole("heading", { name: "Chi tiết Job & Phân tích tuyển dụng" })).toBeTruthy();
- expect(screen.getByRole("heading", { name: "Phân tích tuyển dụng" })).toBeTruthy();
+ expect(screen.getByRole("heading", { name: "Phân tích tuyển dụng", exact: true })).toBeTruthy();
  expect(screen.queryByRole("tablist", { name: "Các chế độ phỏng vấn" })).toBeNull();
  fireEvent.click(within(sections).getByRole("button", { name: "Phỏng vấn" }));
  expect(screen.getByRole("tabpanel", { name: "Feedback" })).toBeTruthy();
@@ -94,7 +94,7 @@ it("opens the combined details and analysis tab when restoring an old Analysis s
  render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications><span>Pipeline fixture</span></BoschJobDetail>);
  expect(screen.getByRole("button", { name: "Chi tiết Job & Phân tích" }).getAttribute("aria-current")).toBe("page");
  expect(screen.getByRole("heading", { name: "Chi tiết Job & Phân tích tuyển dụng" })).toBeTruthy();
- expect(screen.getByRole("heading", { name: "Phân tích tuyển dụng" })).toBeTruthy();
+ expect(screen.getByRole("heading", { name: "Phân tích tuyển dụng", exact: true })).toBeTruthy();
  expect(sessionStorage.getItem(tabKey)).toBe(JSON.stringify("details"));
  fireEvent.click(screen.getByRole("button", { name: "Phỏng vấn" }));
  expect(screen.getByRole("tabpanel", { name: "Lịch nội bộ" })).toBeTruthy();
@@ -113,8 +113,8 @@ it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recru
  expect(screen.queryByRole("button",{name:"Offers"})).toBeNull();
  const combined = screen.getByRole("button", { name: "Chi tiết Job & Phân tích" });
  fireEvent.click(combined);
- expect(screen.getByRole("heading", { name: "Hiring Settings" })).toBeTruthy();
- expect(screen.queryByRole("heading", { name: "Phân tích tuyển dụng" })).toBeNull();
+ expect(screen.getByRole("heading", { name: "Thông số tuyển dụng", exact: true })).toBeTruthy();
+ expect(screen.queryByRole("heading", { name: "Phân tích tuyển dụng", exact: true })).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Nhóm & Quyền"}));
  const roster = within(await screen.findByRole("region", { name: "Team & Access" }));
  const hiringTeam = within(roster.getByRole("region", { name: "Hiring team" }));
