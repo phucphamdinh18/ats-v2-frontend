@@ -382,7 +382,7 @@ export function ProposalProgress({
     (stage === "SENT" || responded || !!offer?.sent_at);
   const milestone =
     responded && includeResponse
-      ? 4
+      ? 5
       : sent
         ? 3
         : stage === "APPROVED"

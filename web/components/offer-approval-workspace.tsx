@@ -36,7 +36,6 @@ import {
 import styles from "./offer-approval-workspace.module.css";
 import OfferLetterComposer from "./offer-letter-composer";
 import OfferResponseActions from "./offer-response-actions";
-import { OfferActivityTimeline } from "./offer-proposal-activity";
 const emptyFields = {
   level: "",
   department: "",
@@ -578,16 +577,6 @@ export default function OfferApprovalWorkspace({
     const f = o.snapshot || o.fields;
     return `${new Intl.NumberFormat(en ? "en-GB" : "vi-VN").format(f.salary)} ${f.currency} / ${f.salary_period === "YEAR" ? tr("năm", "year") : tr("tháng", "month")}`;
   }
-  const readyCandidates = embedded && manager ? candidates : [];
-  const matchingReadyCandidates = readyCandidates.filter((candidate) =>
-    candidate.candidate_name
-      .toLocaleLowerCase(locale)
-      .includes(search.trim().toLocaleLowerCase(locale)),
-  );
-  const readyCandidateHint = tr(
-    "Chọn ứng viên ở cột Offer để tạo đề xuất.",
-    "Select a candidate in Offer to create a proposal.",
-  );
 
   function openComposer(candidateId?: string) {
     if (candidateId) {
@@ -1568,12 +1557,10 @@ export default function OfferApprovalWorkspace({
                     <p>
                       {rows.length === 0
                         ? manager
-                          ? readyCandidates.length
-                            ? readyCandidateHint
-                            : tr(
-                                "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
-                                "Move a candidate to Offer, then select New proposal.",
-                              )
+                          ? tr(
+                              "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
+                              "Move a candidate to Offer, then select New proposal.",
+                            )
                           : tr(
                               "Đề xuất sẽ xuất hiện tại đây sau khi được gửi.",
                               "Proposals will appear here after submission.",
@@ -1602,47 +1589,6 @@ export default function OfferApprovalWorkspace({
                     {filteredRows.length}{" "}
                     {tr("đề xuất trên trang này", "proposals on this page")}
                   </p>
-                )}
-                {readyCandidates.length > 0 && (
-                  <section
-                    className={styles.readyCandidates}
-                    aria-labelledby="ready-offer-candidates"
-                  >
-                    <h3 id="ready-offer-candidates">
-                      {tr("Ứng viên ở cột Offer", "Candidates in Offer")}
-                    </h3>
-                    <p className={styles.small}>
-                      {tr(
-                        "Đã vào cột Offer, chưa có đề xuất.",
-                        "In Offer stage and awaiting a proposal.",
-                      )}
-                    </p>
-                    {matchingReadyCandidates.length ? (
-                      <ul>
-                        {matchingReadyCandidates.map((candidate) => (
-                          <li key={candidate.application_id}>
-                            <button
-                              type="button"
-                              className={styles.link}
-                              disabled={frozen}
-                              onClick={() =>
-                                openComposer(candidate.application_id)
-                              }
-                            >
-                              {candidate.candidate_name}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className={styles.small}>
-                        {tr(
-                          "Không tìm thấy ứng viên theo tên.",
-                          "No candidates match this search.",
-                        )}
-                      </p>
-                    )}
-                  </section>
                 )}
                 {(!embedded || offset > 0 || rows.length >= 25) && (
                   <div className={styles.bar}>
@@ -1726,17 +1672,6 @@ export default function OfferApprovalWorkspace({
                         <dd>—</dd>
                       </div>
                     </dl>
-                    {manager && (
-                      <p className={styles.stageNote}>
-                        <CircleAlert size={16} aria-hidden="true" />
-                        {readyCandidates.length
-                          ? readyCandidateHint
-                          : tr(
-                              "Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.",
-                              "Move the candidate to Offer, then select New proposal.",
-                            )}
-                      </p>
-                    )}
                   </div>
                 ) : !selected ? (
                   <div className={styles.detailEmpty}>
@@ -1773,7 +1708,7 @@ export default function OfferApprovalWorkspace({
                           </span>
                         </div>
                         <ProposalProgress offer={selected} includeResponse />
-                        <dl className={styles.factRows}>
+                        <dl className={`${styles.factRows} ${styles.proposalFacts}`}>
                           {[
                             [tr("Mức lương", "Salary"), formatSalary(selected)],
                             ["Level", selectedFields?.level],
@@ -1821,6 +1756,11 @@ export default function OfferApprovalWorkspace({
                             </dd>
                           </div>
                         </dl>
+                        {selected.actual_onboarding_date && (
+                          <p className={styles.onboardedStatus} role="status">
+                            {tr("Đã onboard", "Onboarded")} · {selected.actual_onboarding_date} · {tr("Đã tuyển", "Hired")}
+                          </p>
+                        )}
                         {stageNote}
                         {manager && selected.can_edit && (
                           <button
@@ -2018,10 +1958,12 @@ export default function OfferApprovalWorkspace({
                     {sendLetter}
                 {responseActions}
                     {visibleDeliveries.length > 0 && (
-                      <h3>{tr("Email và tài liệu", "Email and documents")}</h3>
-                    )}
-                    {visibleDeliveries.map((d) => (
-                      <div className={styles.notice} key={d.id}>
+                      <details className={styles.documentsDetails}>
+                        <summary>
+                          {tr("Email và tài liệu", "Email and documents")} ({visibleDeliveries.length})
+                        </summary>
+                        {visibleDeliveries.map((d) => (
+                          <div className={styles.notice} key={d.id}>
                         <strong>
                           {d.kind === "APPROVAL_REQUEST"
                             ? tr("Email mời duyệt nội bộ", "Internal approval email")
@@ -2069,17 +2011,14 @@ export default function OfferApprovalWorkspace({
                               )}
                             </a>
                           )}
-                      </div>
-                    ))}
-                    {embedded ? onViewActivity && (
+                          </div>
+                        ))}
+                      </details>
+                    )}
+                    {embedded && onViewActivity && (
                       <button type="button" className={styles.link} onClick={() => onViewActivity(selected.id)}>
                         {tr("Xem trong Hoạt động", "View in Activity")}
                       </button>
-                    ) : (
-                      <details key={selected.id}>
-                        <summary>{tr("Hoạt động", "Activity")}</summary>
-                        <OfferActivityTimeline events={selected.events} />
-                      </details>
                     )}
                   </>
                 )}

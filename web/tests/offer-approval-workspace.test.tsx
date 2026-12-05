@@ -463,23 +463,22 @@ describe("Offer approval workflow", () => {
     ).toBe(true);
   });
 
-  it("lists Offer-ready candidates even with no proposals and preselects the application without saving", async () => {
+  it("keeps the empty proposal layout compact and uses New proposal as the creation entry point", async () => {
     mock.roles = ["TA_RECRUITER"];
     mock.api.mockImplementation(async (body: { action: string }) =>
-      body.action === "list" ? [] : { approvers: [], templates: [] },
+      body.action === "list" || body.action === "detail"
+        ? []
+        : { approvers: [], templates: [] },
     );
     renderPage(true);
-    const eligible = await screen.findByRole("region", {
-      name: "Ứng viên ở cột Offer",
-    });
-    expect(screen.getByText("Job này chưa có Offer Proposal.")).toBeTruthy();
-    fireEvent.click(
-      within(eligible).getByRole("button", { name: "TEST Candidate" }),
-    );
+    await screen.findByText("Job này chưa có Offer Proposal.");
+    expect(screen.getAllByText("Đưa ứng viên vào cột Offer, rồi chọn Tạo đề xuất.").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "TEST Candidate" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tạo đề xuất" }));
     expect(
-      (screen.getByLabelText("Ứng viên đang ở cột Offer") as HTMLSelectElement)
-        .value,
-    ).toBe(offerId);
+      await screen.findByRole("option", { name: "TEST Candidate" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("History")).toBeNull();
     expect(
       mock.api.mock.calls.some(([command]) => command.action === "draft"),
     ).toBe(false);
@@ -643,6 +642,30 @@ describe("Job Offer proposals and review", () => {
       expect(screen.getAllByText("Chưa gửi")).toHaveLength(2);
     },
   );
+
+  it("shows an accepted response and only shows Hired after actual onboarding is recorded", async () => {
+    mock.api.mockResolvedValue([
+      {
+        ...proposal("ACCEPTED"),
+        sent_at: "2026-12-03T08:00:00Z",
+        actual_onboarding_date: "2026-12-04",
+        deliveries: [
+          {
+            id: "letter",
+            kind: "OFFER_LETTER",
+            state: "SENT",
+            drive_pdf_id: null,
+          },
+        ],
+      },
+    ]);
+    renderPage(true);
+    await screen.findByText("TEST Candidate", { selector: "h3" });
+    expect(screen.getByText("Đã onboard · 2026-12-04 · Đã tuyển")).toBeTruthy();
+    expect(screen.queryByText("History")).toBeNull();
+    const plan = screen.getByRole("list", { name: "Tiến trình đề xuất" });
+    expect(within(plan).getAllByRole("listitem").every((step) => step.getAttribute("data-done") === "true")).toBe(true);
+  });
 
   it("rechecks the Pipeline Offer column for an existing draft", async () => {
     mock.roles = ["ADMIN"];

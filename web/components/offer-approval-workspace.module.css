@@ -660,7 +660,7 @@
 .embedded .grid {
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
   gap: 14px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .embedded .detailPanel {
@@ -840,11 +840,11 @@
 /* Offer workspace hierarchy follows the proposal list and review screens. */
 .embedded .header { padding-bottom: 20px; }
 .embedded .header h2, .reviewHeading h2 { margin: 0 0 4px; font-size: clamp(24px, 2vw, 32px); line-height: 1.2; }
-.embedded .grid > .panel:first-child { display: flex; flex-direction: column; }
+.embedded .grid > .panel:first-child { display: flex; flex-direction: column; align-self: start; }
 .embedded .panelHeading h3, .embedded .detailPanel > h2 { font-size: 23px; }
 .embedded .detailPanel > h2 { padding-bottom: 9px; margin-bottom: 10px; }
 .embedded .detailPanel .sectionTitle > div > h3 { font-size: 22px; line-height: 1.2; }
-.proposalCount { margin: auto 0 0; padding-top: 22px; color: var(--muted); font-size: 13px; }
+.proposalCount { margin: 12px 0 0; padding-top: 0; color: var(--muted); font-size: 13px; }
 .adminOnly { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 500; }
 .root .adminOnly + svg { margin-left: 10px; }
 
@@ -930,6 +930,31 @@
 .createPage .approvalPanel > p { margin: 8px 0 14px; color: var(--muted); }
 .createPage .form { border-top: 1px solid var(--line); padding-top: 12px; }
 .createPage .form h3 { margin-bottom: 0; }
+
+.embedded .proposalFacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 12px; }
+.embedded .proposalFacts > div { display: block; min-width: 0; padding: 8px 10px; border: 1px solid #e3eaf2; border-radius: 5px; background: #fbfcfe; }
+.embedded .proposalFacts dt { margin-bottom: 3px; font-size: 12px; }
+.embedded .proposalFacts dd { font-size: 14px; }
+.embedded .detailPanel .assessmentSummary { margin: 10px 0; padding: 9px 10px; }
+.embedded .detailPanel .assessmentSummary > .sectionTitle { align-items: center; margin-bottom: 5px; }
+.embedded .detailPanel .assessmentSummary > .sectionTitle h3 { margin: 0; font-size: 15px; }
+.embedded .detailPanel .assessmentSummary .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(132px, 1.2fr); margin: 0; }
+.embedded .detailPanel .assessmentSummary .metric { padding: 4px 7px; }
+.embedded .detailPanel .assessmentSummary .metric dt { font-size: 11px; }
+.embedded .detailPanel .assessmentSummary .metric dd { font-size: 16px; }
+.embedded .detailPanel .assessmentSummary .decisionCard { padding: 5px 8px; }
+.embedded .detailPanel .assessmentSummary .decisionCard dt { font-size: 10px; }
+.embedded .detailPanel .assessmentSummary .decisionCard dd { font-size: 12px; }
+.embedded .deliveryFacts { padding: 7px 0 2px; }
+.embedded .onboardedStatus { margin: 8px 0; padding: 7px 10px; border-radius: 5px; background: #e8f5ed; color: #277343; font-weight: 700; }
+.documentsDetails { margin-top: 8px; border: 1px solid var(--line); border-radius: 5px; }
+.documentsDetails > summary { padding: 8px 10px; cursor: pointer; font-weight: 700; }
+.documentsDetails[open] > summary { border-bottom: 1px solid var(--line); }
+.documentsDetails .notice { margin: 8px; }
+@container (max-width: 750px) {
+  .embedded .proposalFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .embedded .detailPanel .assessmentSummary .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 .requiredMark { color: var(--red); }
 
