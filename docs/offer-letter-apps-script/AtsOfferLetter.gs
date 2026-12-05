@@ -3,7 +3,8 @@
  * trigger for deliverAtsOfferLetter. Existing Google Docs template jobs use the
  * old handler and are never picked up by this handler.
  *
- * Script properties: ATS_OFFER_MAIL_SECRET (same as Preview Edge secret),
+ * Script properties: ATS_OFFER_MAIL_SECRET (same value as the Edge secret
+ * ATS_PREVIEW_OFFER_WORKER_SECRET; claim_ats and finish_ats both use it),
  * ATS_OFFER_ARCHIVE_FOLDER_ID (restricted Google Drive folder).
  */
 function deliverAtsOfferLetter() {
@@ -19,7 +20,7 @@ function deliverAtsOfferLetter() {
 
     const job = callAtsOfferDispatch_({action: 'claim_ats', attempt_id: Utilities.getUuid()}, secret);
     if (!job) return;
-    const finish = {action: 'finish', delivery_id: job.delivery_id, attempt_id: job.attempt_id};
+    const finish = {action: 'finish_ats', delivery_id: job.delivery_id, attempt_id: job.attempt_id};
     let sending = false;
     try {
       const letter = job.letter_content;
