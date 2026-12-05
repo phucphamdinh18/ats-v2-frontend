@@ -130,4 +130,13 @@ Use Node 24 as in CI. Tests/builds use the project scripts and test environment;
 - `docs/home-role-workflow-2026-11-17.md` — Home task and role behavior.
 - `docs/team-directory-include-member-emails.sql` — team email display support proposal/source; verify deployment before relying on it.
 
+## 11. Job Details and Recruitment Analysis
+
+- In the Preview UI, `Job Details & Analysis` is one tab. It combines the authorized Job record fields with the existing ATS Recruitment Analysis report. The previous saved `analysis` tab value migrates to this combined view.
+- The ATS database/API remains the source of truth for candidate and interview metrics. The workbook `2026 Weekly Recruitment Report.xlsx` is a manually maintained reporting artifact; use its `Index` as a field glossary and `Guidelines` as business rules, never copy workbook counts into ATS or present them as live data.
+- The existing ATS report provides weekly/monthly new CV, screened, interviewed, passed/failed/mixed/awaiting feedback, offer-proposal, feedback count and average score metrics. The report computes candidate counts from ATS records by period; refresh/fetch behavior is through the existing report API. Do not describe this UI as push-based streaming.
+- Workbook rules for a future requisition-level dashboard: Closed => Remaining HC 0 and Recruited HC 1; Cancelled => Remaining HC 0 and Cancelled HC 1; Processing => Remaining HC 1. Duration is Closed Date minus Approved Date for Closed/Cancelled, and current date minus Approved Date while Processing. Offer validation must satisfy Offered = Accepted + Refused. Onboarding deviation = actual join date minus expected join date, blank for Processing/Cancelled.
+- Do not derive these requisition/headcount measures until ATS has authoritative source fields for requested HC, approved/closed dates, expected/actual onboarding, talent-supply model, and the other required Index dimensions. Current Job Details/API does not expose all of them. Any future data capture requires an explicit schema/API/RLS design review; avoid duplicate counting where one requisition covers multiple headcount/position IDs.
+- Current analysis visibility stays limited to the existing Admin/TA permission check. Combining the tab must not broaden access to Recruitment Analysis or change pipeline stages.
+
 **When in doubt:** inspect first, preserve existing data and access boundaries, and ask for only the missing information needed to safely complete the requested change.

@@ -33,15 +33,15 @@ type Props = {
 };
 const tabs = [
   { id: "pipeline", en: "Pipeline", vi: "Pipeline" },
-  { id: "details", en: "Job Details", vi: "Chi tiết Job" },
+  { id: "details", en: "Job Details & Analysis", vi: "Chi tiết Job & Phân tích" },
   { id: "interviews", en: "Interviews", vi: "Phỏng vấn" },
   { id: "offers", en: "Offers", vi: "Offers" },
-  { id: "analysis", en: "Recruitment Analysis", vi: "Phân tích tuyển dụng" },
   { id: "team", en: "Team & Access", vi: "Nhóm & Quyền" },
   { id: "activity", en: "Activity", vi: "Hoạt động" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
-const savedTabs = [...tabs.map(({ id }) => id), "templates"] as const;
+// `analysis` is accepted only to migrate users' saved tab from the old separate section.
+const savedTabs = [...tabs.map(({ id }) => id), "templates", "analysis"] as const;
 const NOOP_ACCESS = () => {};
 function readableDate(value: string | null | undefined, locale: "vi" | "en") {
   if (!value) return "—";
@@ -56,11 +56,11 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   const canViewAnalysis = canAdmin || canManageApplications;
   const canReadTeam = canManageApplications || roles.some(role => ["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"].includes(role));
   const [requestedTab, setTab] = useState<Tab>(() => {
-    const saved = readViewState<Tab | "templates">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
-    if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return "analysis";
-    return saved === "templates" ? "interviews" : saved;
+    const saved = readViewState<Tab | "templates" | "analysis">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
+    if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return "details";
+    return saved === "templates" ? "interviews" : saved === "analysis" ? "details" : saved;
   });
-  const tab = (requestedTab === "analysis" && !canViewAnalysis) || (requestedTab === "offers" && !canViewOffers)
+  const tab = (requestedTab === "offers" && !canViewOffers)
     ? "pipeline" : requestedTab;
   const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
   const [activityView, setActivityView] = useState<"applications" | "offers">("applications");
@@ -120,14 +120,14 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       <span><Target size={16}/>{en ? "SLA target" : "Mục tiêu SLA"}: {job.sla_target_workdays == null ? "—" : `${job.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}`}</span>
     </div>
     <nav className={styles.tabs} aria-label={en ? "Job sections" : "Các tab của Job"}>
-      {tabs.filter(({ id }) => (id !== "offers" || canViewOffers) && (id !== "analysis" || canViewAnalysis)).map((item) =>
+      {tabs.filter(({ id }) => id !== "offers" || canViewOffers).map((item) =>
         <button type="button" key={item.id} className={tab === item.id ? styles.active : ""}
           aria-current={tab === item.id ? "page" : undefined} onClick={() => setTab(item.id)}>{item[locale]}</button>
       )}
     </nav>
     {tab === "pipeline" && <div className={styles.content}>{pipelineChildren}</div>}
-    {tab === "details" && <section className={styles.aux} aria-label={en ? "Job Details" : "Chi tiết Job"}>
-      <div className={styles.sectionHead}><div><h2>{en ? "Job Details" : "Chi tiết Job"}</h2><p>{en ? "Verified requisition fields from the authorized Job record." : "Thông tin yêu cầu tuyển từ Job đang được phân quyền."}</p></div></div>
+    {tab === "details" && <section className={styles.aux} aria-label={en ? "Job Details and Recruitment Analysis" : "Chi tiết Job và Phân tích tuyển dụng"}>
+      <div className={styles.sectionHead}><div><h2>{en ? "Job Details & Recruitment Analysis" : "Chi tiết Job & Phân tích tuyển dụng"}</h2><p>{en ? "Job information and current ATS recruitment metrics for this requisition." : "Thông tin Job và chỉ số tuyển dụng hiện có trong ATS cho yêu cầu tuyển này."}</p></div></div>
       <div className={styles.detailsGrid}>
         <section className={styles.detailPane}><h3>{en ? "Requisition Information" : "Thông tin yêu cầu tuyển"}</h3><dl className={styles.facts}>
           <dt>{en ? "Job ID" : "Mã Job"}</dt><dd>{job.job_code || "—"}</dd><dt>{en ? "Position" : "Vị trí"}</dt><dd>{job.title}</dd>
@@ -146,6 +146,10 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
           <dt>{en ? "SLA actual" : "SLA thực tế"}</dt><dd>—</dd>
         </dl></section>
       </div><p className={styles.footnote}>{en ? "SLA target is configured by Level/Function/Season. The Job API does not provide actual SLA, Hiring Manager or TA PIC." : "SLA mục tiêu lấy từ ma trận Level/Function/Season. API Job chưa cung cấp SLA thực tế, tên HM hoặc TA PIC."}</p>
+      {canViewAnalysis && <section className={styles.analysisSection} aria-label={en ? "Recruitment analysis" : "Phân tích tuyển dụng"}>
+        <div className={styles.sectionHead}><div><h2>{en ? "Recruitment Analysis" : "Phân tích tuyển dụng"}</h2><p>{en ? "ATS activity grouped by the selected week or month; refresh the report to fetch the latest data." : "Hoạt động ATS nhóm theo tuần hoặc tháng; tải lại báo cáo để lấy dữ liệu mới nhất."}</p></div></div>
+        <BoschJobInterviewReport key={`${job.id}:analysis`} jobId={job.id} view="analysis" onAccessLost={onAccessLost || NOOP_ACCESS}/>
+      </section>}
     </section>}
     {tab === "interviews" && <section className={styles.interviewWorkspace} aria-label={en ? "Interview workspace" : "Không gian phỏng vấn"}>
       <div className={styles.interviewViews} role="tablist" aria-label={en ? "Interview views" : "Các chế độ phỏng vấn"}>
@@ -164,9 +168,6 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
     {tab === "offers" && canViewOffers && <section className={styles.embedded} aria-label="Job Offers">
       <BoschOffersWorkspace key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS} onViewActivity={openOfferActivity}/>
     </section>}
-    {tab === "analysis" && <div className={styles.interviewWorkspace}>
-      <BoschJobInterviewReport key={job.id} jobId={job.id} view="analysis" onAccessLost={onAccessLost || NOOP_ACCESS}/>
-    </div>}
     {tab === "team" && (canAdmin ? <JobTeamAccess key={job.id} job={job} onAccessLost={onAccessLost || NOOP_ACCESS}/>
       : canReadTeam ? <JobTeamDirectory key={job.id} jobId={job.id} onAccessLost={onAccessLost || NOOP_ACCESS}/>
       : <section className={styles.aux} aria-label={en ? "Team & Access" : "Nhóm & Phân quyền"}>
