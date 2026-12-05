@@ -13,7 +13,7 @@ export type Application = {
 export type JobSourceMetric = { source: string; sub_source: string; source_ownership: string; count: number };
 export type JobOverview = {
   job_id: string; total_candidates: number; new_count: number; screening_count: number;
-  interview_count: number; hired_count: number; rejected_count: number; source_summary: JobSourceMetric[];
+  interview_count: number; offer_count?: number | null; hired_count: number; rejected_count: number; source_summary: JobSourceMetric[];
 };
 export type ApplicationStage = "NEW" | "SCREEN" | "INTERVIEW" | "HIRED" | "REJECTED";
 
