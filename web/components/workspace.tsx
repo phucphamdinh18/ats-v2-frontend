@@ -372,7 +372,7 @@ export default function Workspace() {
   }, [access?.active, access?.userId, workspaceReadyUser, tab, selectedJob?.id, jobView, search, status]);
   const jobs = useMemo(() => (access?.jobs || []).filter(
     (job) =>
-      (status === "ALL" || job.status === status) &&
+      (status === "ALL" || job.status === status || (status === "ON_HOLD" && job.status === "PAUSED")) &&
       `${job.title} ${job.job_code || ""}`
         .toLocaleLowerCase(locale)
         .includes(search.toLocaleLowerCase(locale)),
@@ -803,6 +803,7 @@ export default function Workspace() {
                   </> : jobView === "master" ? <BoschJobsMaster
                     onEdit={adminAllowed ? job=>{setSelectedJob(job);setGuideOpen(false);setJobView("edit");} : undefined}
                     onCreate={adminAllowed ? () => { setGuideOpen(false); setJobView("create"); } : undefined}
+                    onRefresh={() => refresh(true)}
                     jobs={jobs}
                     allJobs={access.jobs}
                     selectedJobId={selectedJob?.id}
