@@ -7,6 +7,8 @@ import type { Job } from "@/lib/policy";
 import { useLanguage } from "./language";
 import styles from "./bosch-v2-jobs.module.css";
 import JobActionsMenu from "./job-actions-menu";
+import { durationDays, excelStatus, jobHeadcount } from "@/lib/recruitment-dashboard";
+import { talentSupplyLabel } from "@/lib/talent-supply";
 
 type Props = {
   onCreate?: () => void;
@@ -66,25 +68,27 @@ export default function BoschJobsMaster({
     overview: "Job Overview", summary: "Job Summary", total: "Total Jobs", open: "Open", draft: "Draft", onHold: "On Hold", closed: "Closed",
     search: "Search Job ID / position", allStatuses: "All Statuses", allPriorities: "All Priorities",
     job: "Job Opening", unit: "Department", req: "Req Type / Date", level: "Level / Priority",
-    status: "Status", sla: "SLA Target", volume: "Applications", action: "Action",
+    status: "Status", volume: "Applications", action: "Action",
     noMatch: "No Jobs match these filters.", clear: "Clear filters", select: "Select Job",
-    snapshot: "Job Snapshot", requisition: "Requisition Information", progress: "Hiring Status & SLA",
+    snapshot: "Job Snapshot", requisition: "Requisition Information", progress: "Hiring Status",
     metrics: "Job-level Metrics", department: "Department", function: "Function", requestType: "Request type",
-    reqDate: "Req Date", priority: "Priority", actual: "Actual SLA", applications: "Applications",
+    reqDate: "Req Date", priority: "Priority", applications: "Applications",
     topSource: "Top source", target: "Configured target", openDetail: "Open Job Detail",
     notAvailable: "Not available", source: "Source", levelLabel: "Level", candidate: "Candidates",
+    section: "Section", group: "Group", model: "Talent supply model", headcount: "Headcount", yoe: "YoE", location: "Location", approved: "Approved date", closedDate: "Closed date", expectedOb: "Expected OB date", srLink: "SR link", openDrive: "Open Google Drive", skills: "Skill profile", domain: "Domain", skill: "Skill", skillClass: "Skill classification", scarcity: "Talent scarcity", reportStatus: "Report status", duration: "Duration (CD)", days: "days", recruited: "Recruited / remaining HC", interview: "Interview", offer: "Offer", hired: "Hired", remarks: "Remarks",
   } : {
     title: "Vị trí tuyển dụng",
     overview: "Tổng quan Job", summary: "Tổng quan Job", total: "Tổng số Job", open: "Đang tuyển", draft: "Bản nháp", onHold: "Tạm dừng", closed: "Đã đóng",
     search: "Tìm mã hoặc tên Job", allStatuses: "Tất cả trạng thái", allPriorities: "Tất cả ưu tiên",
     job: "Vị trí tuyển dụng", unit: "Đơn vị", req: "Loại Req / Ngày", level: "Level / Ưu tiên",
-    status: "Trạng thái", sla: "SLA mục tiêu", volume: "Hồ sơ", action: "Thao tác",
+    status: "Trạng thái", volume: "Hồ sơ", action: "Thao tác",
     noMatch: "Không tìm thấy Job phù hợp.", clear: "Xóa bộ lọc", select: "Chọn Job",
-    snapshot: "Tóm tắt Job", requisition: "Thông tin yêu cầu tuyển", progress: "Trạng thái & SLA",
+    snapshot: "Tóm tắt Job", requisition: "Thông tin yêu cầu tuyển", progress: "Trạng thái tuyển",
     metrics: "Số liệu theo Job", department: "Đơn vị", function: "Chức năng", requestType: "Loại yêu cầu",
-    reqDate: "Ngày Req", priority: "Ưu tiên", actual: "SLA thực tế", applications: "Hồ sơ",
+    reqDate: "Ngày Req", priority: "Ưu tiên", applications: "Hồ sơ",
     topSource: "Nguồn chính", target: "Mục tiêu cấu hình", openDetail: "Mở chi tiết Job",
     notAvailable: "Chưa có dữ liệu", source: "Nguồn", levelLabel: "Level", candidate: "Ứng viên",
+    section: "Section", group: "Group", model: "Mô hình nguồn", headcount: "Số HC", yoe: "Kinh nghiệm", location: "Địa điểm", approved: "Ngày duyệt", closedDate: "Ngày đóng", expectedOb: "Ngày OB dự kiến", srLink: "Link SR", openDrive: "Mở Google Drive", skills: "Hồ sơ kỹ năng", domain: "Domain", skill: "Kỹ năng", skillClass: "Phân loại kỹ năng", scarcity: "Độ khan hiếm", reportStatus: "Trạng thái báo cáo", duration: "Duration (CD)", days: "ngày", recruited: "HC đã tuyển / còn lại", interview: "Phỏng vấn", offer: "Offer", hired: "Đã tuyển", remarks: "Ghi chú",
   };
 
   const statusOptions = ["ALL", "OPEN", "DRAFT", ...allJobs.map((job) => job.status)]
@@ -99,6 +103,8 @@ export default function BoschJobsMaster({
   const rows = visible.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const selected = allJobs.find((job) => job.id === snapshotId)
     || allJobs.find((job) => job.id === selectedJobId) || visible[0] || null;
+  const snapshotHc = selected ? jobHeadcount(selected) : { recruited: 0, remaining: 0 };
+  const snapshotDuration = selected ? durationDays(selected, new Date().toISOString().slice(0, 10)) : null;
   const openCount = allJobs.filter((job) => job.status === "OPEN").length;
   const draftCount = allJobs.filter((job) => job.status === "DRAFT").length;
   const onHoldCount = allJobs.filter((job) => job.status === "ON_HOLD").length;
@@ -200,25 +206,49 @@ export default function BoschJobsMaster({
           <div className={styles.snapshotHead}><h2>{selected.title}</h2><p>{selected.job_code || dash}</p></div>
           <div className={styles.snapshotSection}><h3>{labels.requisition}</h3>
             <dl className={styles.facts}>
+              <dt>{labels.section}</dt><dd>{factValue(selected.section || dash)}</dd>
               <dt>{labels.department}</dt><dd>{factValue(selected.business_unit || dash)}</dd>
+              <dt>{labels.group}</dt><dd>{factValue(selected.hiring_group || dash)}</dd>
               <dt>{labels.function}</dt><dd>{factValue(selected.function_group || dash)}</dd>
+              <dt>{labels.model}</dt><dd>{factValue(talentSupplyLabel(selected.talent_supply_model) || dash)}</dd>
               <dt>{labels.requestType}</dt><dd>{factValue(requestLabel(selected.request_type, en))}</dd>
-              <dt>{labels.reqDate}</dt><dd>{factValue(reqDate(selected.req_date, en))}</dd>
+              <dt>{labels.headcount}</dt><dd>{factValue(selected.headcount ?? dash)}</dd>
               <dt>{labels.levelLabel}</dt><dd>{factValue(selected.level == null ? dash : `L${selected.level}`)}</dd>
+              <dt>{labels.yoe}</dt><dd>{factValue(selected.years_of_experience || dash)}</dd>
+              <dt>{labels.location}</dt><dd>{factValue(selected.location || dash)}</dd>
+              <dt>{labels.reqDate}</dt><dd>{factValue(reqDate(selected.req_date, en))}</dd>
+              <dt>{labels.approved}</dt><dd>{factValue(reqDate(selected.approved_date, en))}</dd>
+              <dt>{labels.expectedOb}</dt><dd>{factValue(reqDate(selected.expected_onboard_date, en))}</dd>
               <dt>{labels.priority}</dt><dd>{factValue(priorityLabel(selected.priority, en))}</dd>
+              <dt>{labels.srLink}</dt><dd>{selected.sr_drive_url
+                ? <a href={selected.sr_drive_url} target="_blank" rel="noreferrer noopener">{labels.openDrive}</a> : factValue(dash)}</dd>
+            </dl>
+          </div>
+          <div className={styles.snapshotSection}><h3>{labels.skills}</h3>
+            <dl className={styles.facts}>
+              <dt>{labels.domain}</dt><dd>{factValue(selected.domain || dash)}</dd>
+              <dt>{labels.skill}</dt><dd>{factValue(selected.skill_name || dash)}</dd>
+              <dt>{labels.skillClass}</dt><dd>{factValue(selected.skill_classification || dash)}</dd>
+              <dt>{labels.scarcity}</dt><dd>{factValue(selected.talent_scarcity || dash)}</dd>
             </dl>
           </div>
           <div className={styles.snapshotSection}><h3>{labels.progress}</h3>
             <dl className={styles.facts}>
               <dt>{labels.status}</dt><dd>{factValue(selected.status)}</dd>
-              <dt>{labels.sla}</dt><dd>{factValue(selected.sla_target_workdays == null ? dash : `${selected.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}`)}</dd>
-              <dt>{labels.actual}</dt><dd>{factValue(dash)}</dd>
+              <dt>{labels.reportStatus}</dt><dd>{factValue(excelStatus(selected) || dash)}</dd>
+              <dt>{labels.closedDate}</dt><dd>{factValue(reqDate(selected.closed_date, en))}</dd>
+              <dt>{labels.duration}</dt><dd>{factValue(snapshotDuration == null ? dash : `${snapshotDuration} ${labels.days}`)}</dd>
+              <dt>{labels.recruited}</dt><dd>{factValue(selected.status === "DRAFT" ? dash : `${snapshotHc.recruited} / ${snapshotHc.remaining}`)}</dd>
             </dl>
           </div>
           <div className={styles.snapshotSection}><h3>{labels.metrics}</h3>
             <dl className={styles.facts}>
               <dt>{labels.applications}</dt><dd>{factValue(selected.metrics?.total_candidates ?? dash)}</dd>
+              <dt>{labels.interview}</dt><dd>{factValue(selected.metrics?.interview_count ?? dash)}</dd>
+              <dt>{labels.offer}</dt><dd>{factValue(selected.metrics?.offer_count ?? dash)}</dd>
+              <dt>{labels.hired}</dt><dd>{factValue(selected.metrics?.hired_count ?? dash)}</dd>
               <dt>{labels.topSource}</dt><dd>{factValue(sourceOf(selected))}</dd>
+              {selected.remarks && <><dt>{labels.remarks}</dt><dd>{selected.remarks}</dd></>}
             </dl>
             <button className={styles.primary} type="button" onClick={() => onOpen(selected)}>{labels.openDetail} <ChevronRight size={14}/></button>
           </div>
@@ -227,7 +257,7 @@ export default function BoschJobsMaster({
       </aside>
     </div>
     <p className={styles.note}>{en
-      ? "SLA is a configured target, not a breach calculation. Counts and source data come from authorized Job metrics; unavailable fields show —."
-      : "SLA là mục tiêu cấu hình, không phải kết luận quá hạn. Chỉ số lấy từ dữ liệu Job được phân quyền; trường thiếu hiển thị —."}</p>
+      ? "Job fields follow the Excel recruitment report. Counts and source data come from authorized Job metrics; unavailable fields show —."
+      : "Thông tin Job theo file Excel báo cáo tuyển dụng. Chỉ số lấy từ dữ liệu Job được phân quyền; trường thiếu hiển thị —."}</p>
   </section>;
 }

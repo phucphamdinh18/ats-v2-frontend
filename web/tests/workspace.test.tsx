@@ -309,9 +309,12 @@ it("Jobs Overview keeps the original table and requisition details in Job Snapsh
   expect(screen.getByText("Level").nextElementSibling?.textContent).toBe("L52");
   expect(screen.getByText("Ưu tiên").nextElementSibling?.textContent).toBe("Cao");
   expect(screen.getAllByText("ATS-101").length).toBeGreaterThan(0);
-  expect(screen.getByText("SLA mục tiêu").nextElementSibling?.textContent).toBe("—");
   expect(screen.getByText("Nguồn chính").nextElementSibling?.textContent).toBe("—");
-  expect(screen.getByText("SLA thực tế").nextElementSibling?.textContent).toBe("—");
+  // Snapshot shows the Excel report fields instead of SLA (Peter, 2026-12-06).
+  const snapshot = screen.getByRole("complementary", { name: "Tóm tắt Job" });
+  expect(snapshot.textContent).not.toContain("SLA");
+  expect(within(snapshot).getByText("Hồ sơ kỹ năng")).toBeTruthy();
+  expect(within(snapshot).getByText("Số HC")).toBeTruthy();
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "HIGH" } });
   expect(screen.queryByRole("button", { name: "Mở pipeline ATS Draft Role" })).toBeNull();
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "ALL" } });

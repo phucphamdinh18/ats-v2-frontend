@@ -77,9 +77,14 @@
 - Báo cáo tuyển dụng tính theo công thức Excel (`web/lib/recruitment-dashboard.ts`): STATUS (OPEN→Processing, ON_HOLD/PAUSED→On Hold, FILLED→Closed, CLOSED có người→Closed, còn lại→Cancelled); Duration (CD) = ngày đóng − ngày duyệt khi Closed/Cancelled, hôm nay − ngày duyệt khi Processing; #Recruited = offer được nhận (hoặc số hire nếu lớn hơn, tối đa Số HC); #Remaining = yêu cầu − đã tuyển − hủy; #Offered/accepted/refused lấy từ Offer (refused = DECLINED hoặc EXPIRED); OB Date Deviation = ngày OB của người mới − ngày OB dự kiến; cột kiểm tra #Offer − accepted − refused. Có bảng chi tiết theo Job, xuất CSV đúng thứ tự cột Excel, phân tích theo Domain/Skill classification/Khan hiếm/Group và danh sách kiểm tra dữ liệu theo sheet Guidelines.
 - Còn thiếu so với Excel: cột HRL-TA Partner và Hiring Manager trong bảng (dữ liệu có trong Team của Job), shortlist TA/HM tách riêng, kênh tuyển người mới, HC được duyệt, chỉ tiêu và insight.
 
+### Hiện thông tin Excel trên Job openings và Job detail — 06/12 (Peter yêu cầu)
+- Peter yêu cầu cập nhật thông tin mới trên toàn ATS, nhất là Job và Job detail. Trang Job openings **giữ nguyên bố cục** (5 ô Summary, bảng 6 cột, panel bên phải), chỉ đổi **nội dung panel Tóm tắt Job**: bỏ SLA; thêm Section, Group, mô hình nguồn, Số HC, YoE, địa điểm, ngày duyệt, ngày OB dự kiến, link SR (Drive); khối "Hồ sơ kỹ năng" (Domain, Skill, phân loại, khan hiếm); "Trạng thái tuyển" có trạng thái báo cáo, ngày đóng, Duration, HC đã tuyển/còn lại; số liệu thêm Phỏng vấn/Offer/Đã tuyển và Remarks.
+- Job detail (tab Chi tiết) có thêm Group, YoE, link SR, ngày OB dự kiến, khối "Hồ sơ kỹ năng" và "Trạng thái theo báo cáo".
+- SLA không còn hiển thị ở đâu trong UI. `workspace.tsx` vẫn tải `job_sla_rules` (chỉ để tương thích dữ liệu).
+
 ### Bỏ SLA khỏi giao diện — 06/12
 - SLA đã bỏ khỏi Home, chi tiết Job, chi tiết hồ sơ, form Job. Dữ liệu `job_sla_rules` vẫn giữ. Ô "hiring season" bị ẩn và tự để "Normal Time" vì backend vẫn cần bộ ba level/group/season.
-- Ngoại lệ: trang Job openings của Peter vẫn đọc `job_sla_rules` như bản gốc `33ac1b8` (không sửa).
+- Cập nhật 06/12 chiều: panel Job openings cũng đã bỏ SLA theo yêu cầu của Peter (xem mục trên).
 
 ### Gộp nhánh và giao diện — 06/12
 - Gộp nhánh Claude (`ats-unified`) vào nhánh chung (commit `7ae4db3`).

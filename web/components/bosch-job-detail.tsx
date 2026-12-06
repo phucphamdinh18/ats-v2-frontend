@@ -2,6 +2,7 @@
 
 import { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { readViewState, writeViewState } from "@/lib/view-state";
+import { durationDays, excelStatus, jobHeadcount } from "@/lib/recruitment-dashboard";
 import { useLanguage } from "./language";
 import JobTeamAccess, { JobTeamDirectory } from "./job-team-access";
 import BoschOffersWorkspace from "./bosch-offers-workspace";
@@ -55,6 +56,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   const { locale } = useLanguage();
   const en = locale === "en";
   const canViewAnalysis = canAdmin || canManageApplications;
+  const reportHc = jobHeadcount(job), reportDuration = durationDays(job, new Date().toISOString().slice(0, 10));
   const canReadTeam = canManageApplications || roles.some(role => ["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"].includes(role));
   const [requestedTab, setTab] = useState<Tab>(() => {
     const saved = readViewState<Tab | "templates" | "analysis">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
@@ -133,9 +135,12 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
         <section className={styles.detailPane}><h3>{en ? "Requisition Information" : "Thông tin yêu cầu tuyển"}</h3><dl className={styles.facts}>
           <dt>{en ? "Job ID" : "Mã Job"}</dt><dd>{job.job_code || "—"}</dd><dt>{en ? "Position" : "Vị trí"}</dt><dd>{job.title}</dd>
           <dt>{en ? "Status" : "Trạng thái"}</dt><dd>{job.status}</dd><dt>Section</dt><dd>{job.section || "—"}</dd><dt>{en ? "Department" : "Phòng ban (Dept)"}</dt><dd>{job.business_unit || "—"}</dd>
+          <dt>Group</dt><dd>{job.hiring_group || "—"}</dd>
           <dt>{en ? "Function" : "Nhóm chức năng"}</dt><dd>{job.function_group || "—"}</dd>
           <dt>{en ? "Location" : "Địa điểm"}</dt><dd>{job.location || "—"}</dd>
           <dt>{en ? "Level" : "Cấp bậc"}</dt><dd>{job.level == null ? "—" : `L${job.level}`}</dd>
+          <dt>{en ? "YoE (years)" : "Kinh nghiệm (năm)"}</dt><dd>{job.years_of_experience || "—"}</dd>
+          <dt>{en ? "SR link" : "Link SR"}</dt><dd>{job.sr_drive_url ? <a href={job.sr_drive_url} target="_blank" rel="noreferrer noopener">{en ? "Open Google Drive" : "Mở Google Drive"}</a> : "—"}</dd>
         </dl></section>
         <section className={styles.detailPane}><h3>{en ? "Hiring Settings" : "Thông số tuyển dụng"}</h3><dl className={styles.facts}>
           <dt>{en ? "Request date" : "Ngày Req"}</dt><dd>{readableDate(job.req_date, locale)}</dd>
@@ -145,7 +150,25 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
           <dt>{en ? "Talent supply model" : "Mô hình nguồn"}</dt><dd>{talentSupplyLabel(job.talent_supply_model) || "—"}</dd>
           <dt>{en ? "Approved date" : "Ngày duyệt"}</dt><dd>{readableDate(job.approved_date ?? null, locale)}</dd>
           <dt>{en ? "Closed date" : "Ngày đóng"}</dt><dd>{readableDate(job.closed_date ?? null, locale)}</dd>
+          <dt>{en ? "Expected OB date" : "Ngày onboard dự kiến"}</dt><dd>{readableDate(job.expected_onboard_date ?? null, locale)}</dd>
           <dt>{en ? "Priority" : "Ưu tiên"}</dt><dd>{job.priority || "—"}</dd>
+        </dl></section>
+        <section className={styles.detailPane}><h3>{en ? "Skill profile" : "Hồ sơ kỹ năng"}</h3><dl className={styles.facts}>
+          <dt>Domain</dt><dd>{job.domain || "—"}</dd>
+          <dt>{en ? "Skill" : "Kỹ năng"}</dt><dd>{job.skill_name || "—"}</dd>
+          <dt>{en ? "Skill classification" : "Phân loại kỹ năng"}</dt><dd>{job.skill_classification || "—"}</dd>
+          <dt>{en ? "Talent scarcity" : "Độ khan hiếm"}</dt><dd>{job.talent_scarcity || "—"}</dd>
+          <dt>{en ? "Remarks" : "Ghi chú"}</dt><dd>{job.remarks || "—"}</dd>
+        </dl></section>
+        <section className={styles.detailPane}><h3>{en ? "Recruitment report status" : "Trạng thái theo báo cáo"}</h3><dl className={styles.facts}>
+          <dt>STATUS</dt><dd>{excelStatus(job) || "—"}</dd>
+          <dt>Duration (CD)</dt><dd>{reportDuration == null ? "—" : `${reportDuration} ${en ? "days" : "ngày"}`}</dd>
+          <dt>{en ? "Requested HC" : "HC yêu cầu"}</dt><dd>{reportHc.requested}</dd>
+          <dt>{en ? "Recruited HC" : "HC đã tuyển"}</dt><dd>{job.status === "DRAFT" ? "—" : reportHc.recruited}</dd>
+          <dt>{en ? "Cancelled HC" : "HC đã hủy"}</dt><dd>{job.status === "DRAFT" ? "—" : reportHc.cancelled}</dd>
+          <dt>{en ? "Remaining HC" : "HC còn lại"}</dt><dd>{job.status === "DRAFT" ? "—" : reportHc.remaining}</dd>
+          <dt>{en ? "Applications" : "Hồ sơ"}</dt><dd>{job.metrics?.total_candidates ?? "—"}</dd>
+          <dt>{en ? "Interview / Offer / Hired" : "Phỏng vấn / Offer / Đã tuyển"}</dt><dd>{job.metrics ? `${job.metrics.interview_count} / ${job.metrics.offer_count ?? "—"} / ${job.metrics.hired_count}` : "—"}</dd>
         </dl></section>
       </div>
       {canViewAnalysis && <section className={styles.analysisSection} aria-label={en ? "Recruitment analysis" : "Phân tích tuyển dụng"}>

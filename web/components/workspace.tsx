@@ -192,7 +192,7 @@ export default function Workspace() {
           if (page.length < 100) break;
           if (offset >= 100000) throw new Error("Danh sách Job quá lớn để tải đầy đủ. Liên hệ quản trị viên.");
         }
-        // SLA targets are still shown on the Job openings page (Peter's layout).
+        // SLA is no longer shown in the UI (Peter, 2026-12-06); the value is still loaded for data compatibility.
         const rules = await client.from("job_sla_rules")
           .select("level,function_group,hiring_season,target_workdays");
         if (rules.error) throw rules.error;
