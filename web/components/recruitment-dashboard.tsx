@@ -15,7 +15,7 @@ const dash = "—";
 
 function text(en: boolean) {
   return en ? {
-    crumb: "Reports", title: "Recruitment dashboard",
+    crumb: "Recruitment · all authorized Jobs", title: "Recruitment report",
     subtitle: "Live from ATS Jobs you are authorized to see. Draft Jobs are not counted.",
     year: "Approved year", section: "Section", unit: "Dept.", location: "Location", model: "Talent supply model", all: "All", unset: "Not set", noYear: "No date",
     refresh: "Refresh data", refreshing: "Refreshing…",
@@ -23,7 +23,7 @@ function text(en: boolean) {
     onHold: (n: number) => `${n} on hold`, fillHint: "Recruited ÷ (requested − cancelled)",
     duration: "Avg. time to close", durationValue: (d: number) => `${d} days`, durationHint: (n: number) => `Approved → closed date, ${n} Jobs`, durationNone: "Needs approved and closed dates",
     funnel: "Candidate funnel", funnelHint: "Candidates currently at each pipeline step",
-    applications: "Applications", interview: "Interview", offer: "Offer", hired: "Hired",
+    applications: "Applications", newCount: "New", screening: "Screening", interview: "Interview", offer: "Offer", hired: "Hired",
     byUnit: "Hiring progress by department", byUnitHint: "Like the “MS-Hiring progress” sheet",
     byLocation: "Status by location", byLocationHint: "Like the “Hanoi recruitment status” sheet",
     pivot: "Remaining HC by section and level", pivotHint: "Open and on-hold Jobs; Dept. when Section is empty",
@@ -32,7 +32,7 @@ function text(en: boolean) {
     total: "Total", none: "No Jobs match these filters.", noRemaining: "No remaining HC.",
     hcNote: "HC uses each Job's Headcount field. Recruited = hires (capped at headcount) or the full headcount for Filled Jobs; Closed or Cancelled Jobs count their unfilled HC as cancelled.",
     gapsTitle: "In the Excel report but not yet in ATS",
-    gapsBody: "These still need new data before the dashboard can show them.",
+    gapsBody: "These still need new data before the report can show them.",
     gaps: [
       "Approved HC separate from requested HC",
       "Domain, skill, skill classification and talent scarcity",
@@ -41,7 +41,7 @@ function text(en: boolean) {
     ],
     months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   } : {
-    crumb: "Báo cáo", title: "Dashboard tuyển dụng",
+    crumb: "Tuyển dụng · tất cả Job được phân quyền", title: "Báo cáo tuyển dụng",
     subtitle: "Số liệu trực tiếp từ các Job bạn được phân quyền. Không tính Job bản nháp.",
     year: "Năm duyệt", section: "Section", unit: "Dept", location: "Địa điểm", model: "Mô hình nguồn", all: "Tất cả", unset: "Chưa có", noYear: "Chưa có ngày",
     refresh: "Cập nhật số liệu", refreshing: "Đang cập nhật…",
@@ -49,7 +49,7 @@ function text(en: boolean) {
     onHold: (n: number) => `${n} tạm dừng`, fillHint: "Đã tuyển ÷ (yêu cầu − đã hủy)",
     duration: "Thời gian tuyển TB", durationValue: (d: number) => `${d} ngày`, durationHint: (n: number) => `Từ ngày duyệt đến ngày đóng, ${n} Job`, durationNone: "Cần ngày duyệt và ngày đóng",
     funnel: "Phễu ứng viên", funnelHint: "Số ứng viên hiện ở từng bước pipeline",
-    applications: "Hồ sơ", interview: "Phỏng vấn", offer: "Offer", hired: "Đã tuyển",
+    applications: "Hồ sơ", newCount: "Mới", screening: "Sàng lọc", interview: "Phỏng vấn", offer: "Offer", hired: "Đã tuyển",
     byUnit: "Tiến độ tuyển dụng theo đơn vị", byUnitHint: "Tương tự sheet “MS-Hiring progress”",
     byLocation: "Tình trạng theo địa điểm", byLocationHint: "Tương tự sheet “Hanoi recruitment status”",
     pivot: "HC còn lại theo Section và level", pivotHint: "Job đang tuyển hoặc tạm dừng; dùng Dept khi chưa có Section",
@@ -58,7 +58,7 @@ function text(en: boolean) {
     total: "Tổng", none: "Không có Job nào khớp bộ lọc.", noRemaining: "Không còn HC cần tuyển.",
     hcNote: "HC lấy từ trường Số HC của Job. Đã tuyển = số người được tuyển (tối đa bằng Số HC), hoặc đủ Số HC nếu Job đã tuyển đủ; Job đã đóng hoặc đã hủy tính phần HC chưa tuyển là đã hủy.",
     gapsTitle: "Có trong file Excel nhưng ATS chưa có dữ liệu",
-    gapsBody: "Các mục này vẫn cần thêm dữ liệu thì dashboard mới hiển thị được.",
+    gapsBody: "Các mục này vẫn cần thêm dữ liệu thì báo cáo mới hiển thị được.",
     gaps: [
       "HC được duyệt (Approved HC) tách riêng với HC yêu cầu",
       "Domain, kỹ năng, phân loại kỹ năng và độ khan hiếm",
@@ -94,7 +94,7 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
     setFilters((current) => ({ ...current, [key]: event.target.value }));
 
   const funnel: [string, number | null][] = [
-    [t.applications, total.applications], [t.interview, total.interview], [t.offer, total.offer], [t.hired, total.hired],
+    [t.applications, total.applications], [t.newCount, total.newCount], [t.screening, total.screening], [t.interview, total.interview], [t.offer, total.offer], [t.hired, total.hired],
   ];
   const funnelMax = Math.max(1, ...funnel.map(([, value]) => value ?? 0));
 

@@ -17,6 +17,8 @@ export type DashboardRow = {
   remaining: number;
   onHold: number;
   applications: number | null;
+  newCount: number | null;
+  screening: number | null;
   interview: number | null;
   offer: number | null;
   hired: number | null;
@@ -61,7 +63,7 @@ function addMetric(current: number | null, value: number | null | undefined): nu
 }
 
 function emptyRow(key: string, section = ""): DashboardRow {
-  return { key, section, requested: 0, recruited: 0, cancelled: 0, remaining: 0, onHold: 0, applications: 0, interview: 0, offer: 0, hired: 0 };
+  return { key, section, requested: 0, recruited: 0, cancelled: 0, remaining: 0, onHold: 0, applications: 0, newCount: 0, screening: 0, interview: 0, offer: 0, hired: 0 };
 }
 
 /** HC split for one Job: requested = recruited + cancelled + remaining (for open/ended states). */
@@ -87,6 +89,8 @@ export function addJob(row: DashboardRow, job: Job): DashboardRow {
     remaining: row.remaining + hc.remaining,
     onHold: row.onHold + hc.onHold,
     applications: addMetric(row.applications, m ? m.total_candidates : null),
+    newCount: addMetric(row.newCount, m ? m.new_count : null),
+    screening: addMetric(row.screening, m ? m.screening_count : null),
     interview: addMetric(row.interview, m ? m.interview_count : null),
     offer: addMetric(row.offer, m ? m.offer_count : null),
     hired: addMetric(row.hired, m ? m.hired_count ?? 0 : null),
