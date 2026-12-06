@@ -3,7 +3,6 @@ import { readViewState, writeViewState } from "@/lib/view-state";
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, RefreshCw, Search } from "lucide-react";
-import { talentSupplyLabel } from "@/lib/talent-supply";
 import type { Job } from "@/lib/policy";
 import { useLanguage } from "./language";
 import styles from "./bosch-v2-jobs.module.css";
@@ -78,11 +77,11 @@ export default function BoschJobsMaster({
     overview: "Job Overview", summary: "Job Summary", total: "Total Jobs", open: "Open", draft: "Draft", onHold: "On Hold", closed: "Closed", filled: "Filled", cancelled: "Cancelled",
     search: "Search Job ID / position", allStatuses: "All Statuses", allPriorities: "All Priorities",
     job: "Job Opening", unit: "Department", req: "Req Type / Date", level: "Level / Priority",
-    status: "Status", volume: "Applications", action: "Action",
+    status: "Status", sla: "SLA Target", volume: "Applications", action: "Action",
     noMatch: "No Jobs match these filters.", clear: "Clear filters", select: "Select Job",
     snapshot: "Job Snapshot", requisition: "Requisition Information", progress: "Hiring Status",
     metrics: "Job-level Metrics", department: "Department", function: "Function", requestType: "Request type",
-    reqDate: "Req Date", priority: "Priority", applications: "Applications",
+    reqDate: "Req Date", priority: "Priority", actual: "Actual SLA", applications: "Applications",
     topSource: "Top source", target: "Configured target", openDetail: "Open Job Detail",
     notAvailable: "Not available", source: "Source", levelLabel: "Level", candidate: "Candidates",
   } : {
@@ -90,11 +89,11 @@ export default function BoschJobsMaster({
     overview: "Tổng quan Job", summary: "Job theo trạng thái", total: "Tổng số Job", open: "Đang tuyển", draft: "Bản nháp", onHold: "Tạm dừng", closed: "Đã đóng", filled: "Đã tuyển đủ", cancelled: "Đã hủy",
     search: "Tìm mã hoặc tên Job", allStatuses: "Tất cả trạng thái", allPriorities: "Tất cả ưu tiên",
     job: "Vị trí tuyển dụng", unit: "Đơn vị", req: "Loại Req / Ngày", level: "Level / Ưu tiên",
-    status: "Trạng thái", volume: "Hồ sơ", action: "Thao tác",
+    status: "Trạng thái", sla: "SLA mục tiêu", volume: "Hồ sơ", action: "Thao tác",
     noMatch: "Không tìm thấy Job phù hợp.", clear: "Xóa bộ lọc", select: "Chọn Job",
     snapshot: "Tóm tắt Job", requisition: "Thông tin yêu cầu tuyển", progress: "Trạng thái tuyển",
     metrics: "Số liệu theo Job", department: "Đơn vị", function: "Chức năng", requestType: "Loại yêu cầu",
-    reqDate: "Ngày Req", priority: "Ưu tiên", applications: "Hồ sơ",
+    reqDate: "Ngày Req", priority: "Ưu tiên", actual: "SLA thực tế", applications: "Hồ sơ",
     topSource: "Nguồn chính", target: "Mục tiêu cấu hình", openDetail: "Mở chi tiết Job",
     notAvailable: "Chưa có dữ liệu", source: "Nguồn", levelLabel: "Level", candidate: "Ứng viên",
   };
@@ -246,7 +245,6 @@ export default function BoschJobsMaster({
           <div className={styles.snapshotHead}><h2>{selected.title}</h2><p>{selected.job_code || dash}</p></div>
           <div className={styles.snapshotSection}><h3>{labels.requisition}</h3>
             <dl className={styles.facts}>
-              <dt>Section</dt><dd>{factValue(selected.section || dash)}</dd>
               <dt>{labels.department}</dt><dd>{factValue(selected.business_unit || dash)}</dd>
               <dt>{labels.function}</dt><dd>{factValue(selected.function_group || dash)}</dd>
               <dt>{labels.requestType}</dt><dd>{factValue(requestLabel(selected.request_type, en))}</dd>
@@ -258,10 +256,6 @@ export default function BoschJobsMaster({
           <div className={styles.snapshotSection}><h3>{labels.progress}</h3>
             <dl className={styles.facts}>
               <dt>{labels.status}</dt><dd>{factValue(selected.status)}</dd>
-              <dt>{en ? "Headcount" : "Số HC"}</dt><dd>{factValue(selected.headcount ?? dash)}</dd>
-              <dt>{en ? "Talent supply model" : "Mô hình nguồn"}</dt><dd>{factValue(talentSupplyLabel(selected.talent_supply_model) || dash)}</dd>
-              <dt>{en ? "Approved date" : "Ngày duyệt"}</dt><dd>{factValue(reqDate(selected.approved_date ?? null, en))}</dd>
-              <dt>{en ? "Closed date" : "Ngày đóng"}</dt><dd>{factValue(reqDate(selected.closed_date ?? null, en))}</dd>
             </dl>
           </div>
           <div className={styles.snapshotSection}><h3>{labels.metrics}</h3>

@@ -310,7 +310,6 @@ it("Jobs Overview displays the seven-column table and keeps requisition details 
   expect(screen.getByText("Level").nextElementSibling?.textContent).toBe("L52");
   expect(screen.getByText("Ưu tiên").nextElementSibling?.textContent).toBe("Cao");
   expect(screen.getAllByText("ATS-101").length).toBeGreaterThan(0);
-  expect(screen.getByText("Số HC").nextElementSibling?.textContent).toBe("2");
   expect(screen.getByText("Nguồn chính").nextElementSibling?.textContent).toBe("—");
   expect(screen.queryByText(/SLA/)).toBeNull();
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "HIGH" } });

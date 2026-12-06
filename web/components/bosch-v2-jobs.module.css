@@ -42,7 +42,7 @@
 .select{padding:10px 11px;border:1px solid #cbd4df;border-radius:5px;color:#283a54;background:#fff;font-size:var(--ats-font-body);max-width:180px}
 .tableScroll{width:100%;max-width:100%;min-width:0;flex:1 1 auto;overflow-x:auto;overflow-y:visible}
 .table{composes:atsTable from "./ats-table.module.css";width:100%;min-width:1120px;table-layout:fixed;text-align:left;font-size:var(--ats-font-body)}
-.table th{position:static;top:auto;background:#f4f6f8;color:#2e3e56;font-size:var(--ats-font-meta);font-weight:700;white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.35;padding:13px 12px;border-bottom:1px solid var(--line);letter-spacing:.04em;text-transform:uppercase;text-align:left;overflow:hidden}
+.table th{position:static;top:auto;background:#f4f6f8;color:#2e3e56;font-size:var(--ats-font-meta);font-weight:700;white-space:normal;overflow-wrap:anywhere;padding:13px 12px;border-bottom:1px solid var(--line);letter-spacing:.04em;text-transform:uppercase;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .table td{padding:13px 12px;border-bottom:1px solid #e9ecf0;vertical-align:middle;color:#34465f;font-size:var(--ats-font-body)}
 .table.vietnamese th:nth-child(5),.table.vietnamese td:nth-child(5){padding-left:64px}
 .table td:first-child{padding-top:8px;padding-bottom:8px}
