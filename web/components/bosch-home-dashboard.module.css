@@ -135,3 +135,10 @@
 }
 .metricText{flex-wrap:wrap}
 .metricHint{flex-basis:100%;font-style:normal;font-size:13px;color:#526174}
+/* Row action buttons on Home share one fixed width, right-aligned (Peter, 06/12). */
+.queueCard .richTask{grid-template-columns:150px minmax(0,1fr) 120px 136px}
+.queueCard .richTask>.outlineAction,.submittedFeedback li .outlineAction,.jobsTable .outlineAction{width:136px;max-width:none;justify-self:end;white-space:nowrap;justify-content:center}
+.submittedFeedback li>div:last-child{justify-content:flex-end}
+.jobsTable td:last-child,.jobsTable th:last-child{text-align:right}
+@media(min-width:1201px) and (max-width:1599px){.queueCard .richTask{grid-template-columns:minmax(0,1fr) 136px}}
+@media(max-width:760px){.queueCard .richTask{grid-template-columns:minmax(0,1fr) 136px}}
