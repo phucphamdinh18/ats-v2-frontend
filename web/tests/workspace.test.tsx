@@ -347,7 +347,7 @@ it("Home is a dedicated Bosch Dashboard, not a duplicate Jobs Master", async () 
   await screen.findByRole("button", { name: "Mở pipeline Home Test Job" });
   fireEvent.click(screen.getByRole("button", { name: "Home" }));
   expect(screen.getByRole("heading", { name: /Xin chào/, level: 1 })).toBeTruthy();
-  expect(await screen.findByText("Job ưu tiên cao / khẩn cấp")).toBeTruthy();
+  expect((await screen.findAllByText("Job ưu tiên cao / khẩn cấp")).length).toBeGreaterThan(0);
   expect(screen.queryByRole("heading", { name: "Vị trí tuyển dụng", level: 1 })).toBeNull();
   expect(screen.getByRole("button", { name: "Home" }).getAttribute("aria-current")).toBe("page");
 });

@@ -91,7 +91,7 @@ const props = {
 };
 it("keeps all today's interviews in a scroll region and exposes every assigned task through pages", async () => {
   render(<Home {...props} />);
-  await screen.findByText("Assigned task 0");
+  await screen.findAllByText("Assigned task 0");
   const agenda = screen.getByRole("region", {
     name: "Cuộn để xem tất cả lịch hôm nay",
   });
@@ -136,7 +136,7 @@ it("role-less assigned approver sees internal proposal counts and no candidate a
   ] as WorkflowOffer[]);
   mock.tasks.mockResolvedValue([]);
   render(<Home {...props} roles={[]} />);
-  await screen.findByText("Duyệt đề xuất tuyển dụng");
+  await screen.findAllByText("Duyệt đề xuất tuyển dụng");
   expect(
     screen.getByText("Chờ tôi duyệt").previousElementSibling?.textContent,
   ).toBe("1");
@@ -149,7 +149,7 @@ it("multi-role Home switches perspective without granting privileges or fabricat
       <Home {...props} roles={["ADMIN", "INTERVIEWER"]} />
     </LanguageProvider>,
   );
-  await screen.findByText("Assigned task 0");
+  await screen.findAllByText("Assigned task 0");
   fireEvent.click(screen.getByRole("button", { name: "Người phỏng vấn" }));
   const agenda = screen.getByRole("region", {
     name: "Cuộn để xem tất cả lịch hôm nay",
@@ -173,14 +173,17 @@ it("filters the priority queue and renders only sourced Job attention fields", a
  mock.interviews.mockImplementation(async (status: string) => status === "SCHEDULED" ? [interview(1)] : []);
  const job = {id:"job-attention",title:"Embedded Engineer",job_code:"EMB-1",status:"OPEN",priority:"HIGH" as const,headcount:3,metrics:{total_candidates:2,new_count:2,screening_count:0,interview_count:0,hired_count:0,rejected_count:0,source_summary:[]}};
  render(<Home {...props} roles={["ADMIN"]} jobs={[job]}/>);
- await screen.findByText("Xem 2 hồ sơ mới");
- expect(screen.getByRole("heading", {name:"Hàng đợi ưu tiên"})).toBeTruthy();
- expect(screen.getByRole("columnheader", {name:"Số HC"})).toBeTruthy();
+ await screen.findAllByText("Xem 2 hồ sơ mới");
+ expect(screen.getByRole("heading", {name:"Việc của tôi"})).toBeTruthy();
+ expect(screen.getByRole("columnheader", {name:"HC còn lại"})).toBeTruthy();
+ expect(screen.getByRole("columnheader", {name:"Lý do"})).toBeTruthy();
+ expect(screen.getByText("Còn 3/3 HC cần tuyển")).toBeTruthy();
  expect(screen.queryByText(/SLA/)).toBeNull();
  expect(screen.queryByText("Open applications")).toBeNull();
  fireEvent.click(screen.getByRole("button", {name:"Đánh giá hồ sơ (1)"}));
- expect(screen.getByText("Xem 2 hồ sơ mới")).toBeTruthy();
- expect(screen.queryByText("Assigned task 1")).toBeNull();
+ const queue = screen.getByRole("region", {name:"Việc của tôi"});
+ expect(within(queue).getByText("Xem 2 hồ sơ mới")).toBeTruthy();
+ expect(within(queue).queryByText("Assigned task 1")).toBeNull();
  const agenda = screen.getByRole("region", {name:"Cuộn để xem tất cả lịch hôm nay"});
  expect(within(agenda).getAllByRole("button")).toHaveLength(1);
 });
@@ -191,4 +194,30 @@ it("shows a real empty state when the task queue and jobs needing attention are 
  render(<Home {...props} roles={["ADMIN"]} jobs={[]}/>);
  await screen.findByText("Bạn đã xử lý hết việc cần chú ý.");
  expect(screen.getByText("Hiện không có Job cần chú ý.")).toBeTruthy();
+});
+
+it("puts the most urgent task in the Next step card and groups the queue by due date", async () => {
+ mock.interviews.mockResolvedValue([]);
+ mock.tasks.mockResolvedValue([task(1)]);
+ render(<Home {...props} roles={["ADMIN"]} jobs={[]}/>);
+ const card = await screen.findByRole("region", {name:"Việc tiếp theo"});
+ await within(card).findByText("Assigned task 1");
+ const queue = screen.getByRole("region", {name:"Việc của tôi"});
+ expect(within(queue).getAllByRole("heading", {level:3}).length).toBeGreaterThan(0);
+ expect(screen.queryByText("Số HC: 1")).toBeNull();
+});
+
+it("keeps draft Jobs out of the hiring progress table and lists late onboard Jobs first", async () => {
+ mock.tasks.mockResolvedValue([]); mock.interviews.mockResolvedValue([]);
+ const m = {total_candidates:0,new_count:0,screening_count:0,interview_count:0,hired_count:0,rejected_count:0,source_summary:[]};
+ render(<Home {...props} roles={["ADMIN"]} jobs={[
+  {id:"d",title:"Draft Job",job_code:"D",status:"DRAFT",metrics:m},
+  {id:"a",title:"Big Job",job_code:"A",status:"OPEN",headcount:5,metrics:m},
+  {id:"b",title:"Late Job",job_code:"B",status:"OPEN",headcount:1,expected_onboard_date:"2020-01-01",metrics:m},
+ ]}/>);
+ const table = await screen.findByRole("table");
+ const rows = within(table).getAllByRole("row").slice(1).map(r => r.textContent || "");
+ expect(rows[0]).toContain("Late Job");
+ expect(rows[1]).toContain("Big Job");
+ expect(rows.join(" ")).not.toContain("Draft Job");
 });

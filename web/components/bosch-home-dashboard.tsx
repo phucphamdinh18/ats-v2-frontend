@@ -11,7 +11,6 @@ import {
   FileText,
   MapPin,
   RefreshCw,
-  Target,
   UserRound,
   Video,
 } from "lucide-react";
@@ -68,6 +67,15 @@ const groups: Record<HomeTask["group"], [string, string]> = {
   followup: ["Theo dõi phản hồi", "Follow-up"],
   approval: ["Đề xuất chờ tôi duyệt", "My pending approvals"],
   job: ["Job cần xử lý", "Job reminders"],
+};
+type DueBucket = "overdue" | "today" | "week" | "later" | "nodue";
+const bucketOrder: DueBucket[] = ["overdue", "today", "week", "later", "nodue"];
+const buckets: Record<DueBucket, [string, string]> = {
+  overdue: ["Quá hạn", "Overdue"],
+  today: ["Hôm nay", "Today"],
+  week: ["Trong 7 ngày tới", "Next 7 days"],
+  later: ["Sau này", "Later"],
+  nodue: ["Chưa có hạn", "No due date"],
 };
 const icons = {
   applications: FileText,
@@ -215,16 +223,42 @@ export default function BoschHomeDashboard({
     (perspective !== "APPROVER" && !!errors.interviews) ||
     (["APPROVER", "ADMIN", "RECRUITER"].includes(perspective) &&
       !!errors.offers);
-  const filteredTasks = taskFilter === "ALL" ? allTasks : allTasks.filter(task => task.group === taskFilter);
+  // Group work by when it is due so the user sees overdue and today's work first.
+  const todayKey = localDay(now),
+    weekKey = localDay(now + 6 * 24 * 60 * 60 * 1000);
+  const bucketOf = (t: HomeTask): DueBucket =>
+    !t.due ? "nodue"
+      : Date.parse(t.due) < now ? "overdue"
+        : localDay(t.due) === todayKey ? "today"
+          : localDay(t.due) <= weekKey ? "week" : "later";
+  const orderedTasks = allTasks
+    .map((t, i) => ({ t, i, b: bucketOrder.indexOf(bucketOf(t)) }))
+    .sort((a, b) => a.b - b.b || a.i - b.i)
+    .map((x) => x.t);
+  const next = orderedTasks[0];
+  const filteredTasks = taskFilter === "ALL" ? orderedTasks : orderedTasks.filter(task => task.group === taskFilter);
   const taskFilters = Object.keys(groups).filter(key => allTasks.some(task => task.group === key)) as HomeTask["group"][];
   const lastPage = Math.max(0, Math.ceil(filteredTasks.length / SIZE) - 1),
     activePage = Math.min(page, lastPage),
     rows = filteredTasks.slice(activePage * SIZE, (activePage + 1) * SIZE);
-  const attention = jobs.filter(
-    (j) =>
-      j.status === "DRAFT" ||
-      (j.status === "OPEN" && ["HIGH", "CRITICAL"].includes(j.priority || "")),
-  );
+  // Drafts and high-priority Jobs already appear in "My work", so this table
+  // shows recruiting progress instead: Jobs past their expected onboard date
+  // first, then the Jobs with the most headcount still to hire.
+  const remainingHc = (j: Job) =>
+    Math.max(0, (j.headcount ?? 1) - (j.metrics?.hired_count ?? 0));
+  const lateOnboard = (j: Job) =>
+    !!j.expected_onboard_date && localDay(j.expected_onboard_date) < localDay(now);
+  const attention = jobs
+    .filter((j) => j.status === "OPEN" && remainingHc(j) > 0)
+    .sort(
+      (a, b) =>
+        Number(lateOnboard(b)) - Number(lateOnboard(a)) ||
+        remainingHc(b) - remainingHc(a) ||
+        a.title.localeCompare(b.title),
+    );
+  const lateCount = attention.filter(lateOnboard).length,
+    draftCount = jobs.filter((j) => j.status === "DRAFT").length,
+    upcomingCount = agenda.filter((i) => i.status === "SCHEDULED" && Date.parse(i.starts_at) > now).length;
   const jp = Math.min(
     jobPage,
     Math.max(0, Math.ceil(attention.length / SIZE) - 1),
@@ -284,6 +318,12 @@ export default function BoschHomeDashboard({
             day: "numeric",
             month: "short",
           }).format(new Date(v));
+  const shortDate = (v: string) =>
+    new Intl.DateTimeFormat(en ? "en-GB" : "vi-VN", { timeZone: HOME_TIME_ZONE, day: "numeric", month: "numeric", year: "numeric" }).format(new Date(v));
+  const actionLabel = (t: HomeTask) =>
+    t.action === "offer" ? tr("Xem đề xuất", "View proposal")
+      : t.action === "interview" ? t.group === "feedback" ? tr("Viết feedback", "Write feedback") : tr("Xem feedback", "View feedback")
+        : t.action === "task" ? tr("Xem công việc", "View task") : tr("Mở Job", "Open job");
   const screeningCount = jobs.every((j) => j.metrics != null)
     ? jobs.reduce((sum, j) => sum + (j.metrics?.screening_count || 0), 0)
     : null;
@@ -335,6 +375,7 @@ export default function BoschHomeDashboard({
               label: tr("Phỏng vấn hôm nay", "Interviews today"),
               value: agenda.length,
               unknown: errors.interviews,
+              hint: tr(`${upcomingCount} sắp diễn ra`, `${upcomingCount} upcoming`),
               Icon: CalendarClock,
               action: () => document.getElementById("home-agenda")?.focus(),
             },
@@ -354,6 +395,7 @@ export default function BoschHomeDashboard({
               label: tr("Phỏng vấn hôm nay", "Interviews today"),
               value: agenda.length,
               unknown: errors.interviews,
+              hint: tr(`${upcomingCount} sắp diễn ra`, `${upcomingCount} upcoming`),
               Icon: CalendarClock,
               action: () => document.getElementById("home-agenda")?.focus(),
             },
@@ -366,9 +408,10 @@ export default function BoschHomeDashboard({
                   action: () => document.getElementById("home-tasks")?.focus(),
                 }
               : {
-                  label: tr("Job cần theo dõi", "Jobs needing attention"),
+                  label: tr("Job đang tuyển", "Jobs still hiring"),
                   value: attention.length,
                   unknown: false,
+                  hint: tr(`${lateCount} trễ onboard · ${draftCount} bản nháp`, `${lateCount} late for onboard · ${draftCount} drafts`),
                   Icon: BriefcaseBusiness,
                   action: onOpenJobs,
                 },
@@ -418,15 +461,6 @@ export default function BoschHomeDashboard({
             <RefreshCw size={16} />
             {tr("Tải lại", "Refresh")}
           </button>
-          <button
-            type="button"
-            className={styles.primaryAction}
-            disabled={busy || !allTasks.length}
-            onClick={() => allTasks[0] && openTask(allTasks[0])}
-          >
-            {tr("Xử lý việc ưu tiên", "Review priority tasks")}
-            <ArrowRight size={16} />
-          </button>
         </div>
       </header>
       {perspectives.length > 1 && (
@@ -452,6 +486,48 @@ export default function BoschHomeDashboard({
         </div>
       )}
       <section
+        className={styles.nextStep}
+        aria-label={tr("Việc tiếp theo", "Next step")}
+      >
+        {busy ? (
+          <p role="status" className={styles.loading}>
+            {tr("Đang tìm việc tiếp theo…", "Finding your next step…")}
+          </p>
+        ) : next ? (
+          <>
+            <div className={styles.nextCopy}>
+              <p className={styles.nextEyebrow}>
+                {tr("Việc tiếp theo", "Next step")} · {buckets[bucketOf(next)][en ? 1 : 0]} · {groups[next.group][en ? 1 : 0]}
+              </p>
+              <h2>{next.title}</h2>
+              <p>{next.context}</p>
+            </div>
+            <div className={styles.nextActions}>
+              <button type="button" className={styles.primaryAction} onClick={() => openTask(next)}>
+                {actionLabel(next)}
+                <ArrowRight size={16} />
+              </button>
+              {orderedTasks.length > 1 && (
+                <button
+                  type="button"
+                  className={styles.outlineAction}
+                  onClick={() => document.getElementById("home-tasks")?.focus()}
+                >
+                  {tr(`Xem tất cả ${orderedTasks.length} việc`, `See all ${orderedTasks.length} tasks`)}
+                </button>
+              )}
+            </div>
+          </>
+        ) : taskError ? (
+          <p>{tr("Chưa tải được danh sách việc. Bấm Tải lại để thử lại.", "Your tasks could not be loaded. Use Refresh to try again.")}</p>
+        ) : (
+          <div className={styles.nextDone}>
+            <CheckCircle2 size={22} />
+            <p>{tr("Bạn đã xử lý hết việc hôm nay.", "You’re all done for today.")}</p>
+          </div>
+        )}
+      </section>
+      <section
         className={styles.metrics}
         aria-label={tr("Tóm tắt nhanh", "At a glance")}
       >
@@ -468,6 +544,7 @@ export default function BoschHomeDashboard({
             <span className={styles.metricText}>
               <strong>{busy || m.unknown ? "—" : m.value}</strong>
               <small>{m.label}</small>
+              {"hint" in m && m.hint && !busy && !m.unknown && <em className={styles.metricHint}>{m.hint}</em>}
             </span>
             <ChevronRight size={18} className={styles.metricArrow} />
           </button>
@@ -501,18 +578,13 @@ export default function BoschHomeDashboard({
           className={`${styles.card} ${styles.queueCard}`}
           id="home-tasks"
           tabIndex={-1}
-          aria-label={tr("Hàng đợi ưu tiên", "Priority queue")}
+          aria-label={tr("Việc của tôi", "My work")}
         >
           <div className={styles.cardHeading}>
             <div>
-              <h2>
-                {tr("Hàng đợi ưu tiên", "Priority queue")}
-              </h2>
+              <h2>{tr("Việc của tôi", "My work")}</h2>
               <p className={styles.subtitle}>
-                {tr(
-                  "Các việc cần bạn xử lý tiếp theo.",
-                  "Action items that need your attention.",
-                )}
+                {tr("Sắp xếp theo hạn xử lý: quá hạn và hôm nay lên trước.", "Sorted by due date: overdue and today first.")}
               </p>
             </div>
             <span className={styles.countBadge}>
@@ -533,25 +605,27 @@ export default function BoschHomeDashboard({
               {tr("Đang tải đầy đủ công việc…", "Loading all tasks…")}
             </p>
           )}
-          {!busy && rows.map(t => {
-            const Icon = icons[t.group];
-            return <div key={t.id} className={styles.richTask}>
+          {!busy && rows.map((t, index) => {
+            const Icon = icons[t.group],
+              bucket = bucketOf(t),
+              heading = index === 0 || bucketOf(rows[index - 1]) !== bucket;
+            return <div key={t.id}>
+              {heading && <h3 className={`${styles.bucketHeading} ${bucket === "overdue" ? styles.overdue : ""}`}>
+                {buckets[bucket][en ? 1 : 0]}
+              </h3>}
+              <div className={styles.richTask}>
               <span className={styles.taskType}><Icon size={16}/>{groups[t.group][en ? 1 : 0]}</span>
               <div className={styles.taskCopy}>
                 <button type="button" className={styles.taskTitle} onClick={() => openTask(t)}>{t.title}</button>
-                <small>{t.context}</small>
+                <small>{t.context}{t.jobHeadcount != null && t.jobHeadcount > 1 && <> · <span>{tr(`Số HC: ${t.jobHeadcount}`, `Headcount: ${t.jobHeadcount}`)}</span></>}</small>
               </div>
-              <span className={`${styles.taskDue} ${t.due && Date.parse(t.due) < now ? styles.overdue : ""}`}>
-                <CalendarClock size={15}/>{due(t.due)}
+              <span className={`${styles.taskDue} ${bucket === "overdue" ? styles.overdue : ""}`}>
+                {t.due && <><CalendarClock size={15}/>{due(t.due)}</>}
               </span>
-              <span className={styles.taskSla}><Target size={15}/><span>{t.jobHeadcount == null
-                ? "—" : tr(`Số HC: ${t.jobHeadcount}`, `Headcount: ${t.jobHeadcount}`)}</span></span>
               <button type="button" className={styles.outlineAction} onClick={() => openTask(t)}>
-                {t.action === "offer" ? tr("Xem đề xuất", "View proposal")
-                  : t.action === "interview" ? t.group === "feedback" ? tr("Viết feedback", "Write feedback") : tr("Xem feedback", "View feedback")
-                    : t.action === "task" ? tr("Xem công việc", "View task") : tr("Mở Job", "Open job")}
+                {actionLabel(t)}
               </button>
-            </div>;
+            </div></div>;
           })}
           {!busy && !!allTasks.length && !rows.length && !taskError && <div className={styles.emptyState}>
             <CheckCircle2 size={22}/><p>{tr("Không có việc trong bộ lọc này.", "No tasks match this filter.")}</p>
@@ -831,7 +905,7 @@ export default function BoschHomeDashboard({
               <CalendarClock size={17} />
               {tr("Xem lịch theo Job", "View Job interviews")}
             </button>
-            {submittedFeedback.length > 0 && <details className={styles.submittedFeedback}>
+            {submittedFeedback.length > 0 && <details className={styles.submittedFeedback} open>
               <summary>{tr("Feedback đã gửi", "Submitted feedback")} ({submittedFeedback.length})</summary>
               <ul aria-label={tr("Các buổi đã có feedback", "Interviews with feedback")}>
                 {submittedFeedback.map((i) => <li key={i.id}>
@@ -878,7 +952,7 @@ export default function BoschHomeDashboard({
         perspective !== "INTERVIEWER" && (
           <section className={styles.jobsCard}>
             <div className={styles.cardHeading}>
-              <h2>{tr("Job cần chú ý", "Jobs needing attention")}</h2>
+              <h2>{tr("Tiến độ tuyển dụng", "Hiring progress")}</h2>
               <button
                 type="button"
                 className={styles.textAction}
@@ -893,8 +967,8 @@ export default function BoschHomeDashboard({
                 <thead><tr>
                   <th>{tr("Job", "Job")}</th>
                   <th>{tr("Trạng thái", "Status")}</th>
-                  <th>{tr("Ưu tiên", "Priority")}</th>
-                  <th>{tr("Số HC", "Headcount")}</th>
+                  <th>{tr("Lý do", "Reason")}</th>
+                  <th>{tr("HC còn lại", "Remaining HC")}</th>
                   <th>{tr("Thao tác", "Action")}</th>
                 </tr></thead>
                 <tbody>{attention.slice(jp * SIZE, (jp + 1) * SIZE).map(j => <tr key={j.id}>
@@ -902,12 +976,13 @@ export default function BoschHomeDashboard({
                     <strong>{j.title}</strong>
                     <small>{[j.job_code, j.business_unit].filter(Boolean).join(" · ") || "—"}</small>
                   </span></td>
-                  <td><span className={`${styles.jobState} ${j.status === "DRAFT" ? styles.jobDraft : ""}`}>
-                    {j.status === "DRAFT" ? tr("Bản nháp", "Draft") : tr("Đang tuyển", "Open")}
-                  </span></td>
-                  <td>{j.status === "DRAFT" ? tr("Cần hoàn thiện", "Needs completion")
-                    : j.priority === "CRITICAL" ? tr("Khẩn cấp", "Critical") : tr("Cao", "High")}</td>
-                  <td>{j.headcount ?? "—"}</td>
+                  <td><span className={styles.jobState}>{tr("Đang tuyển", "Open")}</span></td>
+                  <td className={lateOnboard(j) ? styles.overdue : ""}>{lateOnboard(j)
+                    ? tr(`Trễ ngày onboard dự kiến (${shortDate(j.expected_onboard_date!)})`, `Past expected onboard date (${shortDate(j.expected_onboard_date!)})`)
+                    : j.expected_onboard_date
+                      ? tr(`Onboard dự kiến ${shortDate(j.expected_onboard_date)}`, `Expected onboard ${shortDate(j.expected_onboard_date)}`)
+                      : tr(`Còn ${remainingHc(j)}/${j.headcount ?? 1} HC cần tuyển`, `${remainingHc(j)} of ${j.headcount ?? 1} HC still open`)}</td>
+                  <td>{remainingHc(j)}</td>
                   <td><button type="button" className={styles.outlineAction} onClick={() => onOpenJob(j)}>
                     {tr("Mở Job", "Open job")}
                   </button></td>

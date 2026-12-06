@@ -59,6 +59,13 @@
 - Nội dung: bộ lọc (năm, Section, đơn vị, địa điểm, mô hình nguồn), KPI (HC yêu cầu/đã tuyển/huỷ/còn lại, tỉ lệ hoàn thành, thời gian đóng trung bình), tiến độ theo Section/Phòng ban, phễu ứng viên (Mới, Sàng lọc, Phỏng vấn, Offer, Hire), theo tháng, bảng HC còn lại theo Section × cấp bậc, theo địa điểm, theo mô hình nguồn, danh sách chỉ số còn thiếu so với Excel.
 
 
+### Home kiểu SaaS — 06/12 (Peter chọn mockup "Kết hợp A + B")
+- Mockup: https://claude.ai/artifact/7pHrVKK7eY7ASCVNMmtuaW. Chỉ sửa `web/components/bosch-home-dashboard.tsx` + `.module.css`, không đụng backend hay trang Job openings.
+- Trên cùng có thẻ **"Việc tiếp theo"** (việc gấp nhất + nút hành động đỏ). Nút "Xử lý việc ưu tiên" ở header đã bỏ vì trùng.
+- "Hàng đợi ưu tiên" đổi tên **"Việc của tôi"**, nhóm theo hạn: Quá hạn / Hôm nay / Trong 7 ngày tới / Sau này / Chưa có hạn. Không hiện "Chưa có hạn xử lý" và "Số HC: 1" ở từng dòng (Số HC chỉ hiện khi > 1). Chữ to hơn.
+- Feedback đã gửi mở sẵn. Ô số liệu có dòng phụ (vd "1 trễ onboard · 2 bản nháp", "x sắp diễn ra").
+- Bảng "Job cần chú ý" đổi thành **"Tiến độ tuyển dụng"**: không còn Job nháp/ưu tiên cao (đã có trong Việc của tôi); chỉ Job OPEN còn HC, trễ `expected_onboard_date` lên trước, rồi nhiều HC còn lại nhất. Cột "Ưu tiên" → **"Lý do"**, "Số HC" → "HC còn lại" (= headcount − hired_count).
+
 ### Phân biệt báo cáo tổng Job và phân tích từng Job — 06/12 (QUYẾT ĐỊNH)
 - Peter cần **hai góc nhìn khác nhau**:
   1. **Recruitment report / dashboard toàn bộ Job**: tổng hợp tất cả Job mà người dùng được phép xem, phản ánh tình trạng tuyển dụng như file Excel, để Head/recruiter biết mỗi tuần có bao nhiêu hồ sơ, interview, offer và tình trạng từng Job.
