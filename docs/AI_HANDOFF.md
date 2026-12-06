@@ -1,6 +1,6 @@
 # ATS V2 — Ghi chú bàn giao chung cho Claude và ChatGPT
 
-**Cập nhật:** 06/12/2026 (Claude viết theo yêu cầu của Peter)
+**Cập nhật:** 06/12/2026
 **Đọc file này trước khi sửa bất cứ thứ gì.** Thông tin dịch vụ chi tiết hơn (service map, secrets, workflow) xem thêm [CLAUDE_PROJECT_HANDOFF.md](CLAUDE_PROJECT_HANDOFF.md); nếu hai file mâu thuẫn về nhánh làm việc thì **file này đúng hơn**.
 
 ## 1. Quy tắc bắt buộc
@@ -57,6 +57,18 @@
 - Code: `web/lib/recruitment-dashboard.ts` (tính số liệu), `web/components/recruitment-dashboard.tsx` + `.module.css` (giao diện), test `web/components/recruitment-dashboard.test.tsx`.
 - Cách tính: 1 Job có `headcount` HC (mặc định 1). Đã tuyển = min(số hire, HC), hoặc đủ HC nếu Job FILLED. Job CLOSED/CANCELLED chưa đủ người → phần còn lại tính là huỷ. Job OPEN/ON_HOLD/PAUSED chưa đủ → còn phải tuyển. Ngày yêu cầu = `approved_date`, nếu trống thì `req_date`.
 - Nội dung: bộ lọc (năm, Section, đơn vị, địa điểm, mô hình nguồn), KPI (HC yêu cầu/đã tuyển/huỷ/còn lại, tỉ lệ hoàn thành, thời gian đóng trung bình), tiến độ theo Section/Phòng ban, phễu ứng viên (Mới, Sàng lọc, Phỏng vấn, Offer, Hire), theo tháng, bảng HC còn lại theo Section × cấp bậc, theo địa điểm, theo mô hình nguồn, danh sách chỉ số còn thiếu so với Excel.
+
+
+### Phân biệt báo cáo tổng Job và phân tích từng Job — 06/12 (QUYẾT ĐỊNH)
+- Peter cần **hai góc nhìn khác nhau**:
+  1. **Recruitment report / dashboard toàn bộ Job**: tổng hợp tất cả Job mà người dùng được phép xem, phản ánh tình trạng tuyển dụng như file Excel, để Head/recruiter biết mỗi tuần có bao nhiêu hồ sơ, interview, offer và tình trạng từng Job.
+  2. **Recruitment Analysis trong Job**: phân tích riêng cho Job đang mở. Không thay thế hoặc gộp mất báo cáo toàn công ty.
+- Excel hiện được cập nhật thủ công; ATS cần lấy pipeline và hồ sơ thật để cập nhật số liệu tự động khi dữ liệu tuyển dụng thay đổi. Trước khi triển khai/chốt công thức, phải đọc workbook **“2026 Weekly Recruitment Report”** cùng các file Recruitment Report, Index và Guideline Peter đã cung cấp; đối chiếu công thức, điều kiện lọc, thời gian tính và cách loại trừ. Không suy ra công thức chỉ từ tên KPI.
+- Dùng dữ liệu ATS thật và đúng quyền truy cập Job. Không tạo số mẫu, không tự thêm KPI nếu chưa có nguồn dữ liệu rõ ràng trong schema/API. Các trường report của Job hiện được ghi ở phần “Trường mới cho Job” phía trên.
+- Thiết kế tham khảo dashboard FireGroup chỉ để gợi ý cấu trúc/khả năng đọc số; giao diện phải theo Bosch + Zoho. Không sao chép nhãn hiệu, số liệu mẫu hay màu sắc đặc trưng của mockup.
+- **Không đặt báo cáo toàn Job vào trang Job openings.** Job openings phải giữ giao diện chuẩn của Peter tại commit `33ac1b8`: 5 ô Job Summary (Total Jobs, Open, Draft, On Hold, Closed) và bảng 6 cột (Job Opening, Department, Function, Status, Applications, Action). Không chèn Recruitment overview, Filled/Cancelled hoặc cột Interview/Offer/Hired vào trang này.
+- Báo cáo toàn Job thuộc khu vực Reports/Recruitment report hoặc trang Dashboard riêng đã được Peter xác nhận. Khi làm báo cáo, giữ lại Recruitment Analysis theo từng Job và logic pipeline hiện có.
+- **Bài học khi publish Preview:** workflow “Publish isolated Google Calendar preview” phải được chạy từ `main` với input `preview_ref=preview/recruitment-report-dashboard-2026-12-06`; không để giá trị mặc định của Calendar branch. Run #162 đã publish thành công commit `33ac1b8`. Sau mọi thay đổi của Claude/ChatGPT, kiểm tra diff trên `bosch-jobs-master.tsx` và log checkout SHA trong workflow; tên nhánh đúng không đảm bảo nội dung Job vẫn đúng nếu commit mới đã thay đổi nó.
 
 ### Bỏ SLA khỏi giao diện — 06/12
 - SLA đã bỏ khỏi Home, chi tiết Job, chi tiết hồ sơ, form Job. Dữ liệu `job_sla_rules` vẫn giữ. Ô "hiring season" bị ẩn và tự để "Normal Time" vì backend vẫn cần bộ ba level/group/season.
