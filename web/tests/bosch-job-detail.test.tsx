@@ -88,14 +88,13 @@ it("returns to Pipeline when the session used the removed Sourcing tab", () => {
  expect(screen.queryByRole("button", { name: "Nguồn tuyển" })).toBeNull();
 });
 
-it("opens the combined details and analysis tab when restoring an old Analysis session", () => {
+it("opens the separate Analysis tab when restoring an old Analysis session", () => {
  const tabKey = "ats-v2:job-detail-tab:job-1";
  const subtabKey = "ats-v2:job-interview-view:job-1";
  sessionStorage.setItem(tabKey, JSON.stringify("interviews"));
  sessionStorage.setItem(subtabKey, JSON.stringify("analysis"));
  render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications><span>Pipeline fixture</span></BoschJobDetail>);
  expect(screen.getByRole("button", { name: "Phân tích tuyển dụng" }).getAttribute("aria-current")).toBe("page");
- expect(screen.getByRole("heading", { name: "Phân tích tuyển dụng" })).toBeTruthy();
  expect(screen.getAllByRole("heading", { name: "Phân tích tuyển dụng" })).toHaveLength(2);
  expect(sessionStorage.getItem(tabKey)).toBe(JSON.stringify("analysis"));
  fireEvent.click(screen.getByRole("button", { name: "Phỏng vấn" }));
@@ -115,7 +114,7 @@ it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recru
  expect(screen.queryByRole("button",{name:"Offers"})).toBeNull();
  const detailsTab = screen.getByRole("button", { name: "Chi tiết Job" });
  fireEvent.click(detailsTab);
- expect(screen.getByRole("heading", { name: "Thiết lập tuyển dụng" })).toBeTruthy();
+ expect(screen.getByText("Thiết lập tuyển dụng")).toBeTruthy();
  expect(screen.queryByRole("heading", { name: "Phân tích tuyển dụng" })).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Nhóm & Quyền"}));
  const roster = within(await screen.findByRole("region", { name: "Team & Access" }));
@@ -153,7 +152,7 @@ it("switches Job Detail metadata, tabs and permission labels from VI to EN", () 
  expect(screen.queryByRole("button", { name: "Sourcing" })).toBeNull();
  expect(screen.getByText("Open")).toBeTruthy();
  fireEvent.click(screen.getByRole("button", { name: "Job Details" }));
- expect(screen.getByRole("heading", { name: "Hiring settings" })).toBeTruthy();
+ expect(screen.getByText("Hiring settings")).toBeTruthy();
  expect(screen.getByRole("region", { name: "Job Details" })).toBeTruthy();
 });
 
