@@ -1,6 +1,8 @@
 # Bosch ATS V2 — Project handoff for Claude
 
 **Updated:** 5 December 2026  
+> **Mới nhất (06/12/2026):** đọc [AI_HANDOFF.md](AI_HANDOFF.md) trước. Nhánh làm việc chung hiện tại là `preview/recruitment-report-dashboard-2026-12-06`; `preview/ats-unified-2026-11-25` đã gộp vào và không dùng nữa.
+
 **Purpose:** Give an AI coding assistant the project map, operating rules, service references, and current workflows before it changes ATS V2.
 
 ## 1. Source of truth and current release

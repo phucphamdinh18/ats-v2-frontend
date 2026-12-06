@@ -1,0 +1,102 @@
+# ATS V2 — Ghi chú bàn giao chung cho Claude và ChatGPT
+
+**Cập nhật:** 06/12/2026 (Claude viết theo yêu cầu của Peter)
+**Đọc file này trước khi sửa bất cứ thứ gì.** Thông tin dịch vụ chi tiết hơn (service map, secrets, workflow) xem thêm [CLAUDE_PROJECT_HANDOFF.md](CLAUDE_PROJECT_HANDOFF.md); nếu hai file mâu thuẫn về nhánh làm việc thì **file này đúng hơn**.
+
+## 1. Quy tắc bắt buộc
+
+1. **Chỉ một nhánh làm việc chung** cho cả Claude và ChatGPT: `preview/recruitment-report-dashboard-2026-12-06`. Luôn `git pull` trước khi sửa, commit nhỏ, push ngay để AI kia thấy. Nhánh cũ `preview/ats-unified-2026-11-25` đã được gộp vào (commit `7ae4db3`) và **không dùng nữa**.
+2. **Không** push lên `main`, không merge, không deploy production, trừ khi Peter yêu cầu rõ ràng.
+3. **Không** đổi schema, RLS, role, migration hay ý nghĩa các stage nếu Peter chưa đồng ý. Thay đổi giao diện không được động tới backend.
+4. **Trang "Vị trí tuyển dụng / Job openings" là thiết kế của Peter.** Không đổi giao diện khi chưa hỏi. Bản chuẩn là commit `33ac1b8`:
+   - Job Summary chỉ có: Total Jobs, Open, Draft, On Hold, Closed.
+   - Bảng chỉ có cột: Job Opening, Department, Function, Status, Applications, Action.
+   - Không có khối Recruitment overview, không Filled/Cancelled, không Interview/Offer/Hired.
+   - Các file liên quan: `web/components/bosch-jobs-master.tsx`, `web/components/bosch-v2-jobs.module.css`.
+5. **Chỉ giao diện sáng (light).** Đã khoá `color-scheme: only light` và `darkreader-lock` để trình duyệt không tự đổi sang tối. Không thêm dark mode.
+6. Font hiện tại: Arial (`--ats-font-family` trong `web/app/globals.css`). Không dùng `next/font`.
+7. Không commit secret (service_role key, OAuth secret, Script Properties/HMAC của Apps Script) hay dữ liệu ứng viên thật.
+8. Peter viết tiếng Việt, trả lời bằng tiếng Việt.
+
+## 2. Môi trường
+
+| Thứ | Giá trị |
+| --- | --- |
+| Repo | `phucphamdinh18/ats-v2-frontend` (frontend Next.js static export trong `web/`) |
+| Preview | <https://phucphamdinh18.github.io/ats-v2-frontend/preview/> |
+| Production | <https://phucphamdinh18.github.io/ats-v2-frontend/> (không động vào) |
+| Supabase TEST | `gizkwboagulytbmbkire` (Preview dùng project này) |
+| Supabase PROD | `izchulqhmhqevfmuvqlx` (**không động vào** nếu Peter chưa yêu cầu) |
+
+**Cách publish Preview:** chạy workflow GitHub Actions **"Publish isolated Google Calendar preview"** từ `main`, với input `preview_ref` = `preview/recruitment-report-dashboard-2026-12-06` (hoặc SHA đầy đủ của commit). Sau khi chạy, mở log kiểm tra đúng commit đã được checkout và build. Không dùng workflow production "Publish ATS Pages" để xem thử UI.
+
+**Email trên TEST:** chỉ gửi được tới hộp thư test. Hàm DB `ats_private.is_preview_test_mailbox` cho phép `phuc.phamdinh18(+alias)@gmail.com`, `dinhphuc18101993(+alias)@gmail.com` và `nguyen.trong.nghia.81002119@gmail.com`. Apps Script Preview ("ATS V2 Offer Letter Preview") có biến `ATS_PREVIEW_RECIPIENT_PATTERN` phải **khớp** với danh sách này. Script đang chạy khác bản trong repo (`docs/offer-letter-apps-script/`), và nó nuốt lỗi (Executions vẫn báo Completed), nên kiểm tra kỹ khi gửi thất bại.
+
+**Rollback:** các file SQL rollback được lưu ngoài repo, trong thư mục dự án `ats-fixes/rollback/` (Peter có). Bản migration đã chạy trên TEST nằm trong `docs/migrations/`.
+
+## 3. Đã làm (05–06/12/2026)
+
+### Kiểm tra tổng thể (audit) và sửa lỗi — 05/12
+- Audit toàn bộ ATS V2. Lỗi lớn nhất: Edge Function `offers` cũ tạo offer v1 bỏ qua quy trình duyệt.
+- **H1:** trên TEST đã chạy migration `retire_legacy_offer_create` và đổi Edge Function `offers` sang v3 chỉ-đọc. **H2** và các lỗi nhỏ đã sửa trên frontend (commit `58ed69c`, `d2fd34a`).
+- Gửi Offer Letter: thêm xử lý lỗi rõ ràng; lần gửi thật thành công đầu tiên tới hộp thư test ngày 05/12.
+
+### Email duyệt offer — 06/12
+- Peter chọn: người duyệt nhận **cả** thông báo trong ATS **và** email.
+- TEST migration `preview_approval_request_email` để Apps Script gửi email APPROVAL_REQUEST; UI hiển thị trạng thái email (commit `b0d5f4a`).
+
+### Offer hết hạn tự động (M3) — 06/12
+- TEST có pg_cron job `ats-expire-due-offers` chạy `expire_due_offers()` mỗi ngày 00:05 (giờ VN). File: `docs/migrations/20261206_schedule_expire_due_offers.sql`.
+
+### Trường mới cho Job — 06/12 (chỉ trên TEST)
+- Migration `job_report_fields_20261206` thêm vào `jobs`: `headcount` (mặc định 1), `section`, `talent_supply_model` (HIRING / INTERN_INTAKE / INTERNAL_MOBILITY / SUB_LEASING / INTERN_CONVERSION), `approved_date`, `closed_date`. Đã cập nhật RPC `admin_save_job_opening`, `admin_update_job_edit`, `admin_get_job_opening_editor`.
+- Form tạo/sửa Job có các trường này (commit `efd39c9`).
+
+### Báo cáo tuyển dụng theo Excel — 06/12
+- Menu **"Báo cáo tuyển dụng / Recruitment report"** (tab `reports`) giờ chỉ còn **một** báo cáo, dựng theo file Excel "2026 Weekly Recruitment Report" của Peter. Báo cáo cũ (`bosch-recruitment-report.tsx`) đã xoá (commit `0667173`).
+- Code: `web/lib/recruitment-dashboard.ts` (tính số liệu), `web/components/recruitment-dashboard.tsx` + `.module.css` (giao diện), test `web/components/recruitment-dashboard.test.tsx`.
+- Cách tính: 1 Job có `headcount` HC (mặc định 1). Đã tuyển = min(số hire, HC), hoặc đủ HC nếu Job FILLED. Job CLOSED/CANCELLED chưa đủ người → phần còn lại tính là huỷ. Job OPEN/ON_HOLD/PAUSED chưa đủ → còn phải tuyển. Ngày yêu cầu = `approved_date`, nếu trống thì `req_date`.
+- Nội dung: bộ lọc (năm, Section, đơn vị, địa điểm, mô hình nguồn), KPI (HC yêu cầu/đã tuyển/huỷ/còn lại, tỉ lệ hoàn thành, thời gian đóng trung bình), tiến độ theo Section/Phòng ban, phễu ứng viên (Mới, Sàng lọc, Phỏng vấn, Offer, Hire), theo tháng, bảng HC còn lại theo Section × cấp bậc, theo địa điểm, theo mô hình nguồn, danh sách chỉ số còn thiếu so với Excel.
+
+### Bỏ SLA khỏi giao diện — 06/12
+- SLA đã bỏ khỏi Home, chi tiết Job, chi tiết hồ sơ, form Job. Dữ liệu `job_sla_rules` vẫn giữ. Ô "hiring season" bị ẩn và tự để "Normal Time" vì backend vẫn cần bộ ba level/group/season.
+- Ngoại lệ: trang Job openings của Peter vẫn đọc `job_sla_rules` như bản gốc `33ac1b8` (không sửa).
+
+### Gộp nhánh và giao diện — 06/12
+- Gộp nhánh Claude (`ats-unified`) vào nhánh chung (commit `7ae4db3`).
+- Font về Arial (commit `9317cbb`).
+- Màn hình bị tối là do trình duyệt tự ép dark mode; đã khoá giao diện sáng (commit `d47ff91`, Preview run #171).
+
+## 4. Nên làm tiếp
+
+### Việc gần
+1. Gửi thử thật một email duyệt offer (APPROVAL_REQUEST) trên TEST và kiểm tra hộp thư người duyệt.
+2. Điền Số HC, Section, mô hình nguồn, ngày duyệt/đóng cho các Job trên TEST để báo cáo có số liệu đúng.
+3. Peter test từng role (Admin, TA, Hiring Manager, Approver…) trên Preview, cả tiếng Việt và tiếng Anh, rồi ký duyệt trước khi lên production.
+4. Báo cáo còn thiếu so với Excel (cần Peter đồng ý nếu đổi schema): HC được duyệt theo ngân sách, domain/skill/độ khan hiếm, offer bị từ chối, chỉ tiêu (target).
+
+### Bảo mật TEST (Peter để sau)
+- Chặn quyền anon trên các bảng `ats_*`.
+- Kiểm tra admin bị vô hiệu hoá vẫn gọi được Edge Function interviews.
+- Bỏ đường gửi lại qua Gmail không còn dùng (M5).
+
+### Trước khi lên production
+- Chạy trên PROD đúng các migration đã chạy trên TEST: `retire_legacy_offer_create`, `preview_approval_request_email`, `job_report_fields_20261206`, và pg_cron `expire_due_offers`.
+- Trên PROD, người nhận email không được giới hạn vào hộp thư test.
+- Đưa code từ nhánh Preview lên `main` theo từng đợt nhỏ, có kiểm tra.
+- Chọn cách gửi email cho production: giữ Apps Script, Gmail API, hay mua domain + Resend (hướng Peter đang nghiêng tới khi có domain).
+- **M1:** mã nguồn backend (phần lớn Edge Function, ~100 migration) không nằm trong repo này, có thể ở `ats-v2-independent`; cần gom về một chỗ.
+- **M4** (theo audit) và **H3:** tách Preview sang domain riêng (hiện Preview và Production dùng chung origin github.io), ví dụ Vercel hoặc Cloudflare Pages.
+- Đồng bộ code Apps Script trong repo với bản đang chạy (repo dùng `finish`, bản chạy thật dùng `finish_ats`).
+
+## 5. Kiểm tra trước khi push
+
+```bash
+npm ci --prefix web
+npm --prefix web test
+npm --prefix web run typecheck
+npm --prefix web run build
+node --test tests/*.test.cjs
+```
+
+Lần chạy gần nhất (06/12): toàn bộ test web đạt, build OK.

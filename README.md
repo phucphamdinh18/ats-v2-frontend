@@ -1,5 +1,7 @@
 # ATS V2 frontend
 
+Ghi chú bàn giao mới nhất cho Claude và ChatGPT (đọc trước): [docs/AI_HANDOFF.md](docs/AI_HANDOFF.md).
+
 Project overview, access boundaries, service references and Claude handoff: [docs/CLAUDE_PROJECT_HANDOFF.md](docs/CLAUDE_PROJECT_HANDOFF.md).
 
 The Bosch frontend in `web/` is the single maintained application.
