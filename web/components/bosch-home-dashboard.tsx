@@ -52,6 +52,7 @@ type Props = {
   onAccessLost: () => void;
 };
 const SIZE = 6;
+const HOME_REFRESH_MS = 5 * 60 * 1000;
 const labels: Record<HomePerspective, [string, string]> = {
   PERSONAL: ["Cá nhân", "Personal"],
   ADMIN: ["Admin", "Admin"],
@@ -111,14 +112,19 @@ export default function BoschHomeDashboard({
     readOnly?: boolean;
   } | null>(null);
   const ticket = useRef(0),
-    inflight = useRef(false);
-  const load = useCallback(async () => {
+    inflight = useRef(false),
+    loadedAt = useRef(0);
+  // Only the first load (or a manual refresh) shows the loading state. Background
+  // refreshes keep the current rows on screen so Home does not flicker.
+  const load = useCallback(async (silent = false) => {
     if (inflight.current) return;
     inflight.current = true;
     const id = ++ticket.current,
       current = () => ticket.current === id;
-    setBusy(true);
-    setErrors({});
+    if (!silent) {
+      setBusy(true);
+      setErrors({});
+    }
     const r = await Promise.allSettled([
       Promise.all([
         allInterviews("SCHEDULED", current),
@@ -142,17 +148,20 @@ export default function BoschHomeDashboard({
     setOffers(r[2].status === "fulfilled" ? r[2].value : []);
     setErrors(failed);
     setNow(Date.now());
+    loadedAt.current = Date.now();
     setBusy(false);
     inflight.current = false;
   }, [onAccessLost]);
   useEffect(() => {
     void load();
+    // Returning to the tab refreshes quietly, at most every 5 minutes.
     const focus = () => {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible" && Date.now() - loadedAt.current >= HOME_REFRESH_MS)
+        void load(true);
     };
     window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", focus);
-    const timer = window.setInterval(focus, 60000);
+    const timer = window.setInterval(focus, HOME_REFRESH_MS);
     return () => {
       ticket.current++;
       inflight.current = false;
@@ -941,7 +950,7 @@ export default function BoschHomeDashboard({
           roles={roles}
           en={en}
           onClose={() => setChosen(null)}
-          onChanged={() => void load()}
+          onChanged={() => void load(true)}
           onAccessLost={onAccessLost}
         />
       )}

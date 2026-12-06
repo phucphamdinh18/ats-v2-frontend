@@ -63,7 +63,9 @@
 .queueFilters button{min-height:34px;padding:6px 13px;border:1px solid #d3dce7;border-radius:20px;background:#fff;color:#34465f;font-size:13px;font-weight:650}
 .queueFilters button:hover{background:#f4f8fc}
 .queueFilters button[aria-pressed="true"]{background:#e4f2fb;border-color:#9bc9e4;color:#0756a7}
-.queueCard .richTask{grid-template-columns:minmax(102px,.7fr) minmax(0,1.5fr) minmax(90px,.7fr) minmax(74px,.55fr) auto;gap:10px;padding:11px 3px;min-height:72px}
+/* Each row is its own grid: keep every track except the title a fixed width so columns line up across rows. */
+.queueCard .richTask{grid-template-columns:136px minmax(0,1fr) 112px 104px 118px;gap:10px;padding:11px 3px;min-height:72px}
+.queueCard .richTask>.outlineAction{justify-self:end}
 .taskType{display:inline-flex;align-items:center;gap:6px;color:#526174;font-size:12px;font-weight:650;line-height:1.3}
 .taskType svg{flex:none;color:#0756a7}
 .queueCard .taskCopy strong,.queueCard .taskTitle{font-size:14px!important}
@@ -72,7 +74,7 @@
 .queueCard .outlineAction{white-space:nowrap;padding:6px 9px;font-size:12px!important}
 /* 1201-1599px: the queue column is too narrow for five columns; stack the details and keep the action on the right. */
 @media(min-width:1201px) and (max-width:1599px){
-  .queueCard .richTask{grid-template-columns:minmax(0,1fr) auto;gap:6px 14px}
+  .queueCard .richTask{grid-template-columns:minmax(0,1fr) 118px;gap:6px 14px}
   .queueCard .taskType{grid-column:1;grid-row:1}
   .queueCard .taskCopy{grid-column:1;grid-row:2}
   .queueCard .taskDue{grid-column:1;grid-row:3}
@@ -95,7 +97,7 @@
 @media(max-width:1200px){.contentGrid{grid-template-columns:minmax(0,1fr);gap:16px}.card+.card{border:1px solid var(--home-line);padding:18px}}
 @media(max-width:760px){
   .card,.card+.card,.jobsCard{padding:14px}
-  .queueCard .richTask{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .queueCard .richTask{grid-template-columns:minmax(0,1fr) 120px;gap:8px}
   .queueCard .taskType{grid-column:1/-1}
   .queueCard .taskCopy{grid-column:1/-1}
   .queueCard .taskDue{grid-column:1;grid-row:auto}
