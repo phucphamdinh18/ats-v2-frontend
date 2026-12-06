@@ -296,7 +296,7 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
     getJobInterviewFeedbackReport(jobId, reportPeriod, feedback ? "FEEDBACK" : "ANALYSIS").then((data) => {
       if (ignore) return;
       if (!Array.isArray(data.interviews) || !Array.isArray(data.buckets) ||
-          (!feedback && (!data.buckets.length || !("new_cv_count" in data.buckets[0])))) {
+          (!feedback && data.buckets.length > 0 && !("new_cv_count" in data.buckets[0]))) {
         throw new Error(en ? "The recruitment report is unavailable in this environment." : "Báo cáo tuyển dụng chưa khả dụng trong môi trường này.");
       }
       setReport(data);
@@ -365,6 +365,7 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
         : (en ? "Feedback submitted." : "Đã gửi feedback.")
     }</p>}
     {loading && <p className={styles.empty} role="status">{en ? "Loading report…" : "Đang tải báo cáo…"}</p>}
+    {!error && !loading && report && !feedback && buckets.length === 0 && <p className={styles.empty} role="status">{en ? "No recruitment activity in this period." : "Không có hoạt động tuyển dụng trong kỳ này."}</p>}
     {!error && report && selected && (feedback
       ? <FeedbackView key={selected.period_start} report={report} selected={selected} locale={locale} jobTitle={jobTitle} viewerId={viewerId}
         refreshing={loading} onSubmitted={(change) => { setFeedbackSaved(change); refresh(); }} onAccessLost={onAccessLost}/>

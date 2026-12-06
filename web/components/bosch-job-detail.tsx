@@ -2,7 +2,6 @@
 
 import { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { readViewState, writeViewState } from "@/lib/view-state";
-import { durationDays, excelStatus, jobHeadcount } from "@/lib/recruitment-dashboard";
 import { positionTypeLabel } from "@/lib/job-report-fields";
 import { useLanguage } from "./language";
 import JobTeamAccess, { JobTeamDirectory } from "./job-team-access";
@@ -14,7 +13,7 @@ import BoschJobActivity from "./bosch-job-activity";
 import OfferProposalActivity from "./offer-proposal-activity";
 import type { Job } from "@/lib/policy";
 import { talentSupplyLabel } from "@/lib/talent-supply";
-import { ArrowLeft, CalendarDays, CalendarPlus, ChevronDown, Layers3, MapPin, Pencil, Target } from "lucide-react";
+import { ArrowLeft, Award, CalendarDays, CalendarPlus, ChevronDown, Layers3, MapPin, Pencil, SlidersHorizontal, Target, ClipboardList } from "lucide-react";
 import styles from "./bosch-v2-job-detail.module.css";
 import type { Application } from "@/lib/applications";
 
@@ -36,15 +35,15 @@ type Props = {
 };
 const tabs = [
   { id: "pipeline", en: "Pipeline", vi: "Pipeline" },
-  { id: "details", en: "Job Details & Analysis", vi: "Chi tiết Job & Phân tích" },
+  { id: "details", en: "Job Details", vi: "Chi tiết Job" },
+  { id: "analysis", en: "Recruitment Analysis", vi: "Phân tích tuyển dụng" },
   { id: "interviews", en: "Interviews", vi: "Phỏng vấn" },
   { id: "offers", en: "Offers", vi: "Offers" },
   { id: "team", en: "Team & Access", vi: "Nhóm & Quyền" },
   { id: "activity", en: "Activity", vi: "Hoạt động" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
-// `analysis` is accepted only to migrate users' saved tab from the old separate section.
-const savedTabs = [...tabs.map(({ id }) => id), "templates", "analysis"] as const;
+const savedTabs = [...tabs.map(({ id }) => id), "templates"] as const;
 const NOOP_ACCESS = () => {};
 function readableDate(value: string | null | undefined, locale: "vi" | "en") {
   if (!value) return "—";
@@ -57,14 +56,13 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   const { locale } = useLanguage();
   const en = locale === "en";
   const canViewAnalysis = canAdmin || canManageApplications;
-  const reportHc = jobHeadcount(job), reportDuration = durationDays(job, new Date().toISOString().slice(0, 10));
   const canReadTeam = canManageApplications || roles.some(role => ["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"].includes(role));
   const [requestedTab, setTab] = useState<Tab>(() => {
-    const saved = readViewState<Tab | "templates" | "analysis">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
-    if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return canViewAnalysis ? "details" : "pipeline";
-    return saved === "templates" ? "interviews" : saved === "analysis" ? (canViewAnalysis ? "details" : "pipeline") : saved;
+    const saved = readViewState<Tab | "templates">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
+    if (saved === "interviews" && readViewState<InterviewView | "analysis">(`ats-v2:job-interview-view:${job.id}`, "calendar") === "analysis") return canViewAnalysis ? "analysis" : "pipeline";
+    return saved === "templates" ? "interviews" : saved;
   });
-  const tab = (requestedTab === "offers" && !canViewOffers)
+  const tab = ((requestedTab === "offers" && !canViewOffers) || (requestedTab === "analysis" && !canViewAnalysis))
     ? "pipeline" : requestedTab;
   const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
   const [activityView, setActivityView] = useState<"applications" | "offers">("applications");
@@ -124,59 +122,76 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       <span><Target size={16}/>{en ? "Headcount" : "Số HC"}: {job.headcount ?? "—"}</span>
     </div>
     <nav className={styles.tabs} aria-label={en ? "Job sections" : "Các tab của Job"}>
-      {tabs.filter(({ id }) => id !== "offers" || canViewOffers).map((item) =>
+      {tabs.filter(({ id }) => (id !== "offers" || canViewOffers) && (id !== "analysis" || canViewAnalysis)).map((item) =>
         <button type="button" key={item.id} className={tab === item.id ? styles.active : ""}
           aria-current={tab === item.id ? "page" : undefined} onClick={() => setTab(item.id)}>{item[locale]}</button>
       )}
     </nav>
     {tab === "pipeline" && <div className={styles.content}>{pipelineChildren}</div>}
-    {tab === "details" && <section className={styles.aux} aria-label={en ? "Job Details and Recruitment Analysis" : "Chi tiết Job và Phân tích tuyển dụng"}>
-      <div className={styles.sectionHead}><div><h2>{en ? "Job Details & Recruitment Analysis" : "Chi tiết Job & Phân tích tuyển dụng"}</h2><p>{en ? "Job information and current ATS recruitment metrics for this requisition." : "Thông tin Job và chỉ số tuyển dụng hiện có trong ATS cho yêu cầu tuyển này."}</p></div></div>
-      <div className={styles.detailsGrid}>
-        <section className={styles.detailPane}><h3>{en ? "Requisition Information" : "Thông tin yêu cầu tuyển"}</h3><dl className={styles.facts}>
-          <dt>{en ? "Job ID" : "Mã Job"}</dt><dd>{job.job_code || "—"}</dd><dt>{en ? "Position" : "Vị trí"}</dt><dd>{job.title}</dd>
-          <dt>{en ? "Status" : "Trạng thái"}</dt><dd>{job.status}</dd><dt>HRL-TA Partner</dt><dd>{job.hrl_ta_partner || "—"}</dd><dt>Hiring Manager</dt><dd>{job.hiring_manager_name || "—"}</dd><dt>Section</dt><dd>{job.section || "—"}</dd><dt>{en ? "Department" : "Phòng ban (Dept)"}</dt><dd>{job.business_unit || "—"}</dd>
-          <dt>Group</dt><dd>{job.hiring_group || "—"}</dd>
-          <dt>{en ? "Function" : "Nhóm chức năng"}</dt><dd>{job.function_group || "—"}</dd>
-          <dt>{en ? "Location" : "Địa điểm"}</dt><dd>{job.location || "—"}</dd>
-          <dt>Target level</dt><dd>{job.target_level || (job.level == null ? "—" : `L${job.level}`)}</dd>
-          <dt>{en ? "YoE (years)" : "Kinh nghiệm (năm)"}</dt><dd>{job.years_of_experience || "—"}</dd>
-          <dt>{en ? "SR link" : "Link SR"}</dt><dd>{job.sr_drive_url ? <a href={job.sr_drive_url} target="_blank" rel="noreferrer noopener">{en ? "Open Google Drive" : "Mở Google Drive"}</a> : "—"}</dd>
-        </dl></section>
-        <section className={styles.detailPane}><h3>{en ? "Hiring Settings" : "Thông số tuyển dụng"}</h3><dl className={styles.facts}>
-          <dt>{en ? "Request date" : "Ngày Req"}</dt><dd>{readableDate(job.req_date, locale)}</dd>
-          <dt>Position Type</dt><dd>{positionTypeLabel(job.request_type) || "—"}</dd>
-          <dt>{en ? "Replacement for" : "Thay thế cho"}</dt><dd>{job.replacement_for || "—"}</dd>
-          <dt>{en ? "Headcount" : "Số HC"}</dt><dd>{job.headcount ?? "—"}</dd>
-          <dt>{en ? "Talent supply model" : "Mô hình nguồn"}</dt><dd>{talentSupplyLabel(job.talent_supply_model) || "—"}</dd>
-          <dt>{en ? "Approved date" : "Ngày duyệt"}</dt><dd>{readableDate(job.approved_date ?? null, locale)}</dd>
-          <dt>{en ? "Closed date" : "Ngày đóng"}</dt><dd>{readableDate(job.closed_date ?? null, locale)}</dd>
-          <dt>{en ? "Expected OB date" : "Ngày onboard dự kiến"}</dt><dd>{readableDate(job.expected_onboard_date ?? null, locale)}</dd>
-          <dt>{en ? "Priority" : "Ưu tiên"}</dt><dd>{job.priority || "—"}</dd>
-        </dl></section>
-        <section className={styles.detailPane}><h3>{en ? "Skill profile" : "Hồ sơ kỹ năng"}</h3><dl className={styles.facts}>
-          <dt>Domain</dt><dd>{job.domain || "—"}</dd>
-          <dt>{en ? "Skill" : "Kỹ năng"}</dt><dd>{job.skill_name || "—"}</dd>
-          <dt>{en ? "Skill classification" : "Phân loại kỹ năng"}</dt><dd>{job.skill_classification || "—"}</dd>
-          <dt>{en ? "Talent scarcity" : "Độ khan hiếm"}</dt><dd>{job.talent_scarcity || "—"}</dd>
-          <dt>{en ? "Remarks" : "Ghi chú"}</dt><dd>{job.remarks || "—"}</dd>
-        </dl></section>
-        <section className={styles.detailPane}><h3>{en ? "Recruitment report status" : "Trạng thái theo báo cáo"}</h3><dl className={styles.facts}>
-          <dt>{en ? "New Joiner channel" : "Kênh tuyển người mới"}</dt><dd>{job.new_joiner_channel || "—"}</dd>
-          <dt>STATUS</dt><dd>{excelStatus(job) || "—"}</dd>
-          <dt>Duration (CD)</dt><dd>{reportDuration == null ? "—" : `${reportDuration} ${en ? "days" : "ngày"}`}</dd>
-          <dt>{en ? "Requested HC" : "HC yêu cầu"}</dt><dd>{reportHc.requested}</dd>
-          <dt>{en ? "Recruited HC" : "HC đã tuyển"}</dt><dd>{job.status === "DRAFT" ? "—" : reportHc.recruited}</dd>
-          <dt>{en ? "Cancelled HC" : "HC đã hủy"}</dt><dd>{job.status === "DRAFT" ? "—" : reportHc.cancelled}</dd>
-          <dt>{en ? "Remaining HC" : "HC còn lại"}</dt><dd>{job.status === "DRAFT" ? "—" : reportHc.remaining}</dd>
-          <dt>{en ? "Applications" : "Hồ sơ"}</dt><dd>{job.metrics?.total_candidates ?? "—"}</dd>
-          <dt>{en ? "Interview / Offer / Hired" : "Phỏng vấn / Offer / Đã tuyển"}</dt><dd>{job.metrics ? `${job.metrics.interview_count} / ${job.metrics.offer_count ?? "—"} / ${job.metrics.hired_count}` : "—"}</dd>
-        </dl></section>
+    {tab === "details" && <section className={`${styles.aux} ${styles.jobDetailsPage}`} aria-label={en ? "Job Details" : "Chi tiết Job"}>
+      <div className={styles.sectionHead}><div><h2>{en ? "Job details" : "Chi tiết Job"}</h2><p>{en ? "Requisition information for this position." : "Thông tin requisition của vị trí này."}</p></div></div>
+      <div className={styles.summaryStrip}>
+        {[
+          [en ? "Department" : "Phòng ban", job.business_unit],
+          [en ? "Function" : "Chức năng", job.function_group],
+          [en ? "Location" : "Địa điểm", job.location],
+          [en ? "Target level" : "Cấp bậc mục tiêu", job.target_level || (job.level == null ? null : `L${job.level}`)],
+        ].map(([label, value]) => <div className={styles.summaryFact} key={label}><span>{label}</span><strong className={!value ? styles.notProvided : undefined}>{value || (en ? "Not provided" : "Chưa cung cấp")}</strong></div>)}
       </div>
-      {canViewAnalysis && <section className={styles.analysisSection} aria-label={en ? "Recruitment analysis" : "Phân tích tuyển dụng"}>
-        <div className={styles.sectionHead}><div><h2>{en ? "Recruitment Analysis" : "Phân tích tuyển dụng"}</h2><p>{en ? "ATS activity grouped by the selected week or month; refresh the report to fetch the latest data." : "Hoạt động ATS nhóm theo tuần hoặc tháng; tải lại báo cáo để lấy dữ liệu mới nhất."}</p></div></div>
-        <BoschJobInterviewReport key={`${job.id}:analysis`} jobId={job.id} view="analysis" onAccessLost={onAccessLost || NOOP_ACCESS}/>
-      </section>}
+      <div className={styles.jobSections}>
+        <details className={styles.jobCard} open>
+          <summary><ClipboardList size={19}/><span>{en ? "Requisition" : "Yêu cầu tuyển"}</span></summary>
+          <dl className={styles.jobFacts}>
+            {[
+              [en ? "Position" : "Vị trí", job.title],
+              [en ? "Job ID" : "Mã Job", job.job_code],
+              [en ? "Request type" : "Loại yêu cầu", positionTypeLabel(job.request_type)],
+              [en ? "Priority" : "Ưu tiên", job.priority],
+              [en ? "Request date" : "Ngày yêu cầu", job.req_date ? readableDate(job.req_date, locale) : null],
+              [en ? "Headcount" : "Số lượng tuyển", job.headcount],
+            ].map(([label, value]) => <div className={styles.jobFact} key={label}><dt>{label}</dt><dd>{value === null || value === undefined || value === "" ? <span className={styles.notProvided}>{en ? "Not provided" : "Chưa cung cấp"}</span> : value}</dd></div>)}
+          </dl>
+          <details className={styles.moreFields}><summary>{en ? "Show more fields" : "Hiện thêm thông tin"}</summary><dl className={styles.jobFacts}>
+            {[
+              ["Section", job.section], ["Group", job.hiring_group], ["HRL-TA Partner", job.hrl_ta_partner],
+              [en ? "Hiring Manager" : "Quản lý tuyển dụng", job.hiring_manager_name],
+              [en ? "Experience (years)" : "Kinh nghiệm (năm)", job.years_of_experience],
+            ].map(([label, value]) => <div className={styles.jobFact} key={label}><dt>{label}</dt><dd>{value === null || value === undefined || value === "" ? <span className={styles.notProvided}>{en ? "Not provided" : "Chưa cung cấp"}</span> : value}</dd></div>)}
+            <div className={styles.jobFact}><dt>{en ? "SR link" : "Link SR"}</dt><dd>{job.sr_drive_url ? <a href={job.sr_drive_url} target="_blank" rel="noreferrer noopener">{en ? "Open Google Drive" : "Mở Google Drive"}</a> : <span className={styles.notProvided}>{en ? "Not provided" : "Chưa cung cấp"}</span>}</dd></div>
+          </dl></details>
+        </details>
+        <details className={styles.jobCard} open>
+          <summary><SlidersHorizontal size={19}/><span>{en ? "Hiring settings" : "Thiết lập tuyển dụng"}</span></summary>
+          <dl className={styles.jobFacts}>
+            {[
+              [en ? "Status" : "Trạng thái", job.status],
+              [en ? "Replacement for" : "Thay thế cho", job.replacement_for],
+              [en ? "Talent supply model" : "Mô hình nguồn tuyển", talentSupplyLabel(job.talent_supply_model)],
+              [en ? "Approved date" : "Ngày duyệt", job.approved_date ? readableDate(job.approved_date, locale) : null],
+              [en ? "Closed date" : "Ngày đóng", job.closed_date ? readableDate(job.closed_date, locale) : null],
+              [en ? "Expected onboarding date" : "Ngày onboard dự kiến", job.expected_onboard_date ? readableDate(job.expected_onboard_date, locale) : null],
+            ].map(([label, value]) => <div className={styles.jobFact} key={label}><dt>{label}</dt><dd>{value === null || value === undefined || value === "" ? <span className={styles.notProvided}>{en ? "Not provided" : "Chưa cung cấp"}</span> : value}</dd></div>)}
+          </dl>
+          <details className={styles.moreFields}><summary>{en ? "Show more fields" : "Hiện thêm thông tin"}</summary><dl className={styles.jobFacts}>
+            <div className={styles.jobFact}><dt>{en ? "New joiner channel" : "Kênh tuyển người mới"}</dt><dd>{job.new_joiner_channel || <span className={styles.notProvided}>{en ? "Not provided" : "Chưa cung cấp"}</span>}</dd></div>
+          </dl></details>
+        </details>
+        <details className={`${styles.jobCard} ${styles.skillCard}`}>
+          <summary><Award size={19}/><span>{en ? "Skill profile" : "Hồ sơ kỹ năng"}</span><small>{en ? "5 fields" : "5 trường"}</small></summary>
+          <dl className={styles.jobFacts}>
+            {[
+              ["Domain", job.domain], [en ? "Skill" : "Kỹ năng", job.skill_name],
+              [en ? "Skill classification" : "Phân loại kỹ năng", job.skill_classification],
+              [en ? "Talent scarcity" : "Độ khan hiếm nhân lực", job.talent_scarcity],
+              [en ? "Remarks" : "Ghi chú", job.remarks],
+            ].map(([label, value]) => <div className={styles.jobFact} key={label}><dt>{label}</dt><dd>{value || <span className={styles.notProvided}>{en ? "Not provided" : "Chưa cung cấp"}</span>}</dd></div>)}
+          </dl>
+        </details>
+      </div>
+    </section>}
+    {tab === "analysis" && canViewAnalysis && <section className={`${styles.aux} ${styles.analysisPage}`} aria-label={en ? "Recruitment Analysis" : "Phân tích tuyển dụng"}>
+      <div className={styles.sectionHead}><div><h2>{en ? "Recruitment Analysis" : "Phân tích tuyển dụng"}</h2><p>{en ? "Recruitment activity for this Job during the selected period. These figures are period activity, not current requisition status or headcount." : "Hoạt động tuyển dụng của Job này trong kỳ đã chọn. Số liệu phản ánh hoạt động trong kỳ, không phải trạng thái requisition hoặc headcount hiện tại."}</p></div></div>
+      <BoschJobInterviewReport key={`${job.id}:analysis`} jobId={job.id} view="analysis" onAccessLost={onAccessLost || NOOP_ACCESS}/>
     </section>}
     {tab === "interviews" && <section className={styles.interviewWorkspace} aria-label={en ? "Interview workspace" : "Không gian phỏng vấn"}>
       <div className={styles.interviewViews} role="tablist" aria-label={en ? "Interview views" : "Các chế độ phỏng vấn"}>

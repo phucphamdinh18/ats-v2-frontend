@@ -199,6 +199,41 @@
 .linkButton{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 @media(max-width:580px){.nativeTable th:nth-child(1),.nativeTable td:nth-child(1){width:52%}.nativeTable th:nth-child(2),.nativeTable td:nth-child(2){width:26%}.nativeTable th:nth-child(3),.nativeTable td:nth-child(3){width:22%}}
 
+/* Job workspace: compact requisition details and separate job-scoped analysis. */
+.jobDetailsPage,.analysisPage{border:0;padding:0;margin-top:0}
+.jobDetailsPage>.sectionHead,.analysisPage>.sectionHead{margin-bottom:14px}
+.jobDetailsPage>.sectionHead h2,.analysisPage>.sectionHead h2{margin-bottom:3px;font-size:22px}
+.summaryStrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px;border:1px solid #d9dfe6;border-radius:7px;background:#fff}
+.summaryFact{display:flex;min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:12px 16px;border-right:1px solid #d9dfe6}
+.summaryFact:last-child{border-right:0}
+.summaryFact>span{color:#66758a;font-size:var(--ats-font-body)}
+.summaryFact>strong{overflow-wrap:anywhere;color:#1c2838;font-size:16px;font-weight:700}
+.summaryFact>.notProvided{color:#8993a1;font-weight:500}
+.jobSections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.jobCard{min-width:0;border:1px solid #d9dfe6;border-radius:7px;background:#fff;overflow:hidden}
+.jobCard>summary{display:flex;align-items:center;gap:10px;min-height:47px;padding:10px 14px;background:#f3f6f9;color:#1e2c3e;font-size:16px;font-weight:750;cursor:pointer;list-style:none}
+.jobCard>summary::-webkit-details-marker,.moreFields>summary::-webkit-details-marker{display:none}
+.jobCard>summary::after{content:"";width:9px;height:9px;margin-left:auto;border-right:2px solid #526477;border-bottom:2px solid #526477;transform:rotate(45deg) translateY(-2px)}
+.jobCard[open]>summary::after{transform:rotate(225deg) translate(-2px,-1px)}
+.jobCard>summary svg{flex:0 0 auto;color:#1c5e98}
+.jobCard>summary small{color:#65758a;font-size:var(--ats-font-body);font-weight:500}
+.jobFacts{display:grid;grid-template-columns:minmax(0,1fr);margin:0;padding:6px 18px 10px}
+.jobFact{display:grid;grid-template-columns:minmax(150px,42%) minmax(0,1fr);gap:12px;align-items:start;padding:8px 0;border-bottom:1px solid #e2e7ed}
+.jobFact:last-child{border-bottom:0}
+.jobFact dt,.jobFact dd{min-width:0;margin:0;font-size:var(--ats-font-body);line-height:1.45;overflow-wrap:anywhere}
+.jobFact dt{color:#59697d;font-weight:600}
+.jobFact dd{color:#1d2939;font-weight:650}
+.jobFact dd a{color:#0755af;text-decoration:none}
+.jobFact dd a:hover{text-decoration:underline}
+.notProvided{color:#8993a1!important;font-weight:500!important;font-style:italic}
+.moreFields{margin:0 18px 10px;border-top:1px solid #e2e7ed}
+.moreFields>summary{padding:10px 0 3px;color:#0755af;font-size:var(--ats-font-body);font-weight:700;cursor:pointer;list-style:none}
+.moreFields>summary:hover{text-decoration:underline}
+.moreFields[open] .jobFacts{padding:2px 0 0}
+.skillCard{grid-column:1 / -1}
+@media(max-width:900px){.summaryStrip{grid-template-columns:repeat(2,minmax(0,1fr))}.summaryFact:nth-child(2){border-right:0}.summaryFact:nth-child(-n+2){border-bottom:1px solid #d9dfe6}.jobSections{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:580px){.summaryStrip{grid-template-columns:minmax(0,1fr)}.summaryFact{border-right:0;border-bottom:1px solid #d9dfe6!important}.summaryFact:last-child{border-bottom:0!important}.jobFact{grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:8px}.jobFacts{padding-inline:12px}.moreFields{margin-inline:12px}.skillCard{grid-column:auto}}
+
 /* Participant availability: Google Free/Busy plus ATS busy intervals; no event details. */
 .availability{display:flex;flex-direction:column;align-items:flex-start;gap:9px;margin-top:18px;padding-top:14px;border-top:1px solid var(--b2-line)}
 .availability>p{margin:0!important;color:#66778d;font-size:var(--ats-font-body);line-height:1.5}
