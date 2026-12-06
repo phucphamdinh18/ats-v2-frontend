@@ -86,7 +86,7 @@
 .jobsCard{border:1px solid var(--home-line);border-radius:8px;padding:18px;background:#fff}
 .jobsTableWrap{width:100%;overflow-x:auto}
 .jobsTable{width:100%;border-collapse:collapse;font-size:13px}
-.jobsTable th{padding:10px 12px;background:#edf1f6;color:#34465f;text-align:left;font-weight:700;white-space:nowrap}
+.jobsTable th{position:static;top:auto;z-index:auto;padding:10px 12px;background:#edf1f6;color:#34465f;text-align:left;font-weight:700;white-space:nowrap}
 .jobsTable th:first-child{border-radius:5px 0 0 5px}.jobsTable th:last-child{border-radius:0 5px 5px 0}
 .jobsTable td{padding:10px 12px;border-bottom:1px solid var(--home-line);vertical-align:middle}
 .jobsTable tr:last-child td{border-bottom:0}
