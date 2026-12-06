@@ -70,6 +70,17 @@
 .queueCard .taskCopy small{font-size:12px}
 .queueCard .taskDue,.queueCard .taskSla{font-size:12px}
 .queueCard .outlineAction{white-space:nowrap;padding:6px 9px;font-size:12px!important}
+/* 1201-1599px: the queue column is too narrow for five columns; stack the details and keep the action on the right. */
+@media(min-width:1201px) and (max-width:1599px){
+  .queueCard .richTask{grid-template-columns:minmax(0,1fr) auto;gap:6px 14px}
+  .queueCard .taskType{grid-column:1;grid-row:1}
+  .queueCard .taskCopy{grid-column:1;grid-row:2}
+  .queueCard .taskDue{grid-column:1;grid-row:3}
+  .queueCard .taskSla{grid-column:1;grid-row:4}
+  .queueCard .richTask>.outlineAction{grid-column:2;grid-row:1/5;align-self:center}
+}
+.cardHeading{flex-wrap:wrap}
+.cardHeading h2{white-space:nowrap}
 .jobsCard{border:1px solid var(--home-line);border-radius:8px;padding:18px;background:#fff}
 .jobsTableWrap{width:100%;overflow-x:auto}
 .jobsTable{width:100%;border-collapse:collapse;font-size:13px}

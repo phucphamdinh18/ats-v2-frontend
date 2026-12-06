@@ -1,5 +1,5 @@
 /* ATS V2 — Job ID workspace, isolated from legacy .shell .bosch-* declarations. */
-.root { --b2-red:#e20015;--b2-ink:#121921;--b2-muted:#4f6072;--b2-line:#d9dfe6; font-family:Arial,"Helvetica Neue",sans-serif; font-size:var(--ats-font-body); line-height:1.45; color:var(--b2-ink); background:#fff; min-width:0; width:100%; scroll-margin-top:76px; }
+.root { --b2-red:#e20015;--b2-ink:#121921;--b2-muted:#4f6072;--b2-line:#d9dfe6; font-family:var(--ats-font-family); font-size:var(--ats-font-body); line-height:1.45; color:var(--b2-ink); background:#fff; min-width:0; width:100%; scroll-margin-top:76px; }
 .root *, .root *::before,.root *::after {box-sizing:border-box}
 .root button,.root select {font:inherit}
 .root button {cursor:pointer}
@@ -71,7 +71,11 @@
 .timeline li:last-child{border:0}
 .timeline strong,.timeline span,.timeline small{display:block;margin-bottom:4px;overflow-wrap:anywhere}
 .timeline span,.timeline small{color:#6a7c91}
-.detailPane .facts{grid-template-columns:minmax(110px,140px) minmax(0,1fr)}
+.detailPane .facts{grid-template-columns:minmax(130px,40%) minmax(0,1fr)}
+/* Labels break only between words and keep room for Vietnamese/English text. */
+.facts dt{overflow-wrap:normal;word-break:normal;padding-left:12px;padding-right:16px}
+.facts dd{padding-left:12px}
+@media(min-width:951px){.detailPane .facts{grid-template-columns:minmax(150px,max-content) minmax(0,1fr)}.detailPane .facts dt{white-space:nowrap}}
 .empty{font-size:var(--ats-font-body);color:#708197;padding:14px 0}
 .error{padding:10px;background:#fff0f2;color:#932b3c;border-left:3px solid #c71629;font-size:var(--ats-font-body)}
 .footnote{font-size:var(--ats-font-body)!important;color:#738398!important;line-height:1.6;margin-top:15px!important}
