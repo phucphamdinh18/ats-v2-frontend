@@ -175,7 +175,13 @@ export type JobOpeningFields = {
   priority: string;
   replacement_for: string;
   status: "DRAFT" | "OPEN";
+  headcount: number;
+  section: string;
+  talent_supply_model: string;
+  approved_date: string | null;
+  closed_date: string | null;
 };
+export { talentSupplyModels, talentSupplyLabel } from "./talent-supply";
 export type JobOpeningCommand = {
   requestId: string;
   jobId: string | null;
@@ -240,6 +246,7 @@ export type JobEditFields = {
  title: string; business_unit: string | null; location: string | null;
  level: number | null; function_group: string | null; hiring_season: string | null;
  req_date: string | null; request_type: string | null; priority: string | null; replacement_for: string | null;
+ headcount: number; section: string | null; talent_supply_model: string | null; approved_date: string | null; closed_date: string | null;
 };
 export type JobEditCommand = {requestId: string; jobId: string; expectedUpdatedAt: string; changes: Partial<JobEditFields>};
 export function getJobEdit(jobId: string) {

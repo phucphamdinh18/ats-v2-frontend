@@ -18,6 +18,7 @@ import {
   type JobOpeningEditor,
   type JobOpeningFields,
 } from "@/lib/admin-jobs";
+import { talentSupplyModels } from "@/lib/talent-supply";
 import { useLanguage } from "./language";
 import styles from "./admin-workspace.module.css";
 const blank: JobOpeningFields = {
@@ -32,6 +33,11 @@ const blank: JobOpeningFields = {
   priority: "NORMAL",
   replacement_for: "",
   status: "DRAFT",
+  headcount: 1,
+  section: "",
+  talent_supply_model: "HIRING",
+  approved_date: null,
+  closed_date: null,
 };
 export default function AdminConsole({
   jobs,
@@ -96,6 +102,11 @@ export default function AdminConsole({
         request_type: job.request_type || "NEW",
         priority: job.priority || "NORMAL",
         replacement_for: job.replacement_for || "",
+        headcount: job.headcount ?? 1,
+        section: job.section || "",
+        talent_supply_model: job.talent_supply_model || "",
+        approved_date: job.approved_date || null,
+        closed_date: job.closed_date || null,
       });
     } catch (e) {
       if (seq !== ticket.current) return;
@@ -179,8 +190,8 @@ export default function AdminConsole({
           <h1>{tr("Tạo Job", "Create Job")}</h1>
           <p>
             {tr(
-              "Thông tin vị trí, yêu cầu tuyển dụng và SLA trong một form.",
-              "Job information, hiring requirements and SLA in one form.",
+              "Thông tin vị trí và yêu cầu tuyển dụng trong một form.",
+              "Job information and hiring requirements in one form.",
             )}
           </p>
         </div>
@@ -272,7 +283,16 @@ export default function AdminConsole({
                 />
               </label>
               <label>
-                {tr("Bộ phận", "Department")}
+                Section
+                <input
+                  maxLength={120}
+                  placeholder="MS/ESB"
+                  value={form.section}
+                  onChange={(e) => change("section", e.target.value)}
+                />
+              </label>
+              <label>
+                {tr("Phòng ban (Dept)", "Department")}
                 <input
                   maxLength={120}
                   value={form.business_unit}
@@ -305,7 +325,7 @@ export default function AdminConsole({
           <fieldset disabled={frozen || (!!draftId && !editing)}>
             <legend>
               <CalendarClock size={17} />
-              {tr("Yêu cầu tuyển dụng & SLA", "Hiring requirements & SLA")}
+              {tr("Yêu cầu tuyển dụng", "Hiring requirements")}
             </legend>
             <div className={styles.fields}>
               <label>
@@ -332,14 +352,45 @@ export default function AdminConsole({
                 </select>
               </label>
               <label>
-                {tr("Mùa tuyển dụng", "Hiring season")}
+                {tr("Số HC", "Headcount")}
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  step={1}
+                  required
+                  value={form.headcount}
+                  onChange={(e) => change("headcount", Math.max(1, Math.min(500, Math.trunc(Number(e.target.value) || 1))))}
+                />
+              </label>
+              <label>
+                {tr("Mô hình nguồn", "Talent supply model")}
                 <select
-                  value={form.hiring_season}
-                  onChange={(e) => change("hiring_season", e.target.value)}
+                  value={form.talent_supply_model}
+                  onChange={(e) => change("talent_supply_model", e.target.value)}
                 >
-                  <option>Normal Time</option>
-                  <option>High Time</option>
+                  <option value="">{tr("Chưa thiết lập", "Not set")}</option>
+                  {talentSupplyModels.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
                 </select>
+              </label>
+              <label>
+                {tr("Ngày duyệt", "Approved date")}
+                <input
+                  type="date"
+                  value={form.approved_date || ""}
+                  onChange={(e) => change("approved_date", e.target.value || null)}
+                />
+              </label>
+              <label>
+                {tr("Ngày đóng", "Closed date")}
+                <input
+                  type="date"
+                  min={form.approved_date || undefined}
+                  value={form.closed_date || ""}
+                  onChange={(e) => change("closed_date", e.target.value || null)}
+                />
               </label>
               <label>
                 {tr("Ngày yêu cầu", "Requisition date")}
@@ -429,8 +480,8 @@ export default function AdminConsole({
                 </strong>
                 <span>
                   {tr(
-                    "Level, nhóm chức năng và mục tiêu SLA",
-                    "Level, function group and SLA target",
+                    "Số HC, level, mô hình nguồn và ngày duyệt",
+                    "Headcount, level, supply model and approved date",
                   )}
                 </span>
               </li>
@@ -446,12 +497,6 @@ export default function AdminConsole({
                 </span>
               </li>
             </ol>
-            <p className={styles.muted}>
-              {tr(
-                "Mục tiêu SLA được tra từ cấu hình Level × nhóm chức năng × mùa tuyển dụng hiện có.",
-                "The SLA target follows the configured level, function group and hiring season.",
-              )}
-            </p>
           </section>
           <section className={styles.info}>
             <ShieldCheck size={20} />

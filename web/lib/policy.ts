@@ -14,6 +14,11 @@ export type Job = {
   request_type?: "NEW" | "REPLACEMENT" | null;
   priority?: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;
   replacement_for?: string | null;
+  headcount?: number | null;
+  section?: string | null;
+  talent_supply_model?: string | null;
+  approved_date?: string | null;
+  closed_date?: string | null;
   sla_target_workdays?: number | null;
   metrics?: {
     total_candidates: number; new_count: number; screening_count: number;

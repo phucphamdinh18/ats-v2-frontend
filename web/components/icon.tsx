@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  ChartColumnBig,
   BriefcaseBusiness,
   Check,
   Clock3,
@@ -42,6 +43,7 @@ const icons = {
   collapse: PanelLeftClose,
   expand: PanelLeftOpen,
   sparkles: Sparkles,
+  chart: ChartColumnBig,
 } satisfies Record<string, LucideIcon>;
 
 export default function Icon({

@@ -185,7 +185,7 @@ beforeEach(() => {
 afterEach(cleanup);
 describe("Offer approval workflow", () => {
   it.each(["PENDING", "APPROVED", "SENT", "ACCEPTED"])(
-    "distinguishes the approval email queue from proposal status %s",
+    "shows the approval email delivery state separately from proposal status %s",
     async (status) => {
       mock.roles = ["ADMIN"];
       const proposalWithDeliveries = {
@@ -216,7 +216,7 @@ describe("Offer approval workflow", () => {
 
       if (status === "PENDING") {
         expect(screen.getByText("Email mời duyệt nội bộ")).toBeTruthy();
-        expect(screen.getByText("Đang chờ gửi email")).toBeTruthy();
+        expect(screen.getByText("Đang chờ gửi")).toBeTruthy();
       } else {
         expect(screen.queryByText("Email mời duyệt nội bộ")).toBeNull();
       }
@@ -642,6 +642,22 @@ describe("Job Offer proposals and review", () => {
       expect(screen.getAllByText("Chưa gửi")).toHaveLength(2);
     },
   );
+
+  it("shows a failed Offer Letter delivery in the summary instead of Not sent", async () => {
+    mock.api.mockResolvedValue([
+      {
+        ...proposal("APPROVED"),
+        deliveries: [
+          { id: "letter", kind: "OFFER_LETTER", state: "FAILED", drive_pdf_id: null },
+        ],
+      },
+    ]);
+    renderPage(true);
+    await screen.findByRole("list", { name: "Tiến trình đề xuất" });
+    const facts = screen.getByText("Offer Letter", { selector: "dt" }).closest("div");
+    expect(within(facts as HTMLElement).getByText("Gửi thất bại")).toBeTruthy();
+    expect(screen.getAllByText("Chưa gửi")).toHaveLength(1);
+  });
 
   it("shows an accepted response and only shows Hired after actual onboarding is recorded", async () => {
     mock.api.mockResolvedValue([

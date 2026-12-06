@@ -166,7 +166,7 @@
   border: 1px solid transparent;
 }
 .analysisGrid dl > div { margin: 0; }
-.funnel > div { display: grid; grid-template-columns: minmax(120px, .95fr) minmax(0, 2.25fr); align-items: center; gap: 13px; }
+.funnel > div { display: grid; grid-template-columns: minmax(175px, 1.1fr) minmax(0, 2fr); align-items: center; gap: 13px; }
 .funnel dd { display: grid; grid-template-columns: minmax(0, 1fr) minmax(21px, auto); align-items: center; gap: 11px; margin: 0; }
 .funnel dd strong { text-align: right; font-variant-numeric: tabular-nums; }
 .barTrack { display: block; height: 17px; overflow: hidden; border-radius: 5px; background: #e0eaf5; }
@@ -199,6 +199,7 @@
   .analysisGrid { grid-template-columns: minmax(0, 1fr); }
   .card, .details { padding: 14px; }
 }
+@media (min-width: 521px) { .funnel dt { white-space: nowrap; } }
 @media (max-width: 520px) {
   .feedbackFilters { grid-template-columns: minmax(0, 1fr); }
   .funnel > div { grid-template-columns: minmax(110px, 1.1fr) minmax(0, 1fr); }

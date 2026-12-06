@@ -535,8 +535,8 @@ export default function BoschHomeDashboard({
               <span className={`${styles.taskDue} ${t.due && Date.parse(t.due) < now ? styles.overdue : ""}`}>
                 <CalendarClock size={15}/>{due(t.due)}
               </span>
-              <span className={styles.taskSla}><Target size={15}/><span>{t.slaTargetWorkdays == null
-                ? "—" : tr(`SLA: ${t.slaTargetWorkdays} ngày làm việc`, `SLA: ${t.slaTargetWorkdays} workdays`)}</span></span>
+              <span className={styles.taskSla}><Target size={15}/><span>{t.jobHeadcount == null
+                ? "—" : tr(`Số HC: ${t.jobHeadcount}`, `Headcount: ${t.jobHeadcount}`)}</span></span>
               <button type="button" className={styles.outlineAction} onClick={() => openTask(t)}>
                 {t.action === "offer" ? tr("Xem đề xuất", "View proposal")
                   : t.action === "interview" ? t.group === "feedback" ? tr("Viết feedback", "Write feedback") : tr("Xem feedback", "View feedback")
@@ -885,7 +885,7 @@ export default function BoschHomeDashboard({
                   <th>{tr("Job", "Job")}</th>
                   <th>{tr("Trạng thái", "Status")}</th>
                   <th>{tr("Ưu tiên", "Priority")}</th>
-                  <th>{tr("SLA mục tiêu", "SLA target")}</th>
+                  <th>{tr("Số HC", "Headcount")}</th>
                   <th>{tr("Thao tác", "Action")}</th>
                 </tr></thead>
                 <tbody>{attention.slice(jp * SIZE, (jp + 1) * SIZE).map(j => <tr key={j.id}>
@@ -898,7 +898,7 @@ export default function BoschHomeDashboard({
                   </span></td>
                   <td>{j.status === "DRAFT" ? tr("Cần hoàn thiện", "Needs completion")
                     : j.priority === "CRITICAL" ? tr("Khẩn cấp", "Critical") : tr("Cao", "High")}</td>
-                  <td>{j.sla_target_workdays == null ? "—" : tr(`${j.sla_target_workdays} ngày làm việc`, `${j.sla_target_workdays} workdays`)}</td>
+                  <td>{j.headcount ?? "—"}</td>
                   <td><button type="button" className={styles.outlineAction} onClick={() => onOpenJob(j)}>
                     {tr("Mở Job", "Open job")}
                   </button></td>

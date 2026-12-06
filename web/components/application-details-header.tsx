@@ -21,8 +21,7 @@ export default function ApplicationDetailsHeader({ name, job, stage, stageStyle,
     { key: "location", icon: MapPin, value: job.location },
     { key: "department", icon: Layers3, value: job.business_unit },
     { key: "requisition", icon: CalendarDays, value: req && `${en ? "Req" : "Ngày Req"}: ${req}` },
-    { key: "sla", icon: Target, value: job.sla_target_workdays == null
-      ? null : `${en ? "SLA target" : "Mục tiêu SLA"}: ${job.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}` },
+    { key: "headcount", icon: Target, value: job.headcount == null ? null : `${en ? "Headcount" : "Số HC"}: ${job.headcount}` },
   ].filter(({ value }) => Boolean(value));
 
   return <header className={styles.header}>

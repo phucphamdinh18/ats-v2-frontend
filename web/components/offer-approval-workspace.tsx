@@ -750,6 +750,8 @@ export default function OfferApprovalWorkspace({
   const letterDelivery = selected?.deliveries.find(
     (item) => item.kind === "OFFER_LETTER",
   );
+  // Approvers get both the in-ATS notification and an approval email (Peter,
+  // 2026-12-05). Show the email's real delivery state while it matters.
   const visibleDeliveries = selected?.deliveries.filter(
     (delivery) =>
       delivery.kind !== "APPROVAL_REQUEST" ||
@@ -1748,10 +1750,15 @@ export default function OfferApprovalWorkspace({
                         >
                           <div>
                             <dt>Offer Letter</dt>
-                            <dd data-sent={!!letterSent}>
+                            <dd
+                              data-sent={!!letterSent}
+                              data-state={letterSent ? "SENT" : letterDelivery?.state}
+                            >
                               {letterSent
                                 ? tr("Đã gửi", "Sent")
-                                : tr("Chưa gửi", "Not sent")}
+                                : letterDelivery
+                                  ? deliveryStateLabel(letterDelivery.state, en)
+                                  : tr("Chưa gửi", "Not sent")}
                             </dd>
                           </div>
                           <div>
@@ -1986,9 +1993,7 @@ export default function OfferApprovalWorkspace({
                               )}
                         </strong>
                         <p>
-                          {d.kind === "APPROVAL_REQUEST" && d.state === "PENDING"
-                            ? tr("Đang chờ gửi email", "Email queued to send")
-                            : deliveryStateLabel(d.state, en)}
+                          {deliveryStateLabel(d.state, en)}
                         </p>
                         {d.state === "UNCERTAIN" && (
                           <p>

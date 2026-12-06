@@ -2,14 +2,16 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {BriefcaseBusiness,Save,ShieldCheck,RefreshCw} from "lucide-react";
 import {getJobEdit,updateJobEdit,type JobEditCommand,type JobEditFields,type JobOpeningEditor} from "@/lib/admin-jobs";
+import {talentSupplyModels} from "@/lib/talent-supply";
 import {ApiError} from "@/lib/supabase";
 import {useLanguage} from "./language";
 import styles from "./admin-workspace.module.css";
-const keys: (keyof JobEditFields)[]=["title","business_unit","location","level","function_group","hiring_season","req_date","request_type","priority","replacement_for"];
+const keys: (keyof JobEditFields)[]=["title","business_unit","location","level","function_group","hiring_season","req_date","request_type","priority","replacement_for","headcount","section","talent_supply_model","approved_date","closed_date"];
 function fields(j:JobOpeningEditor):JobEditFields {
  return {title:j.title,business_unit:j.business_unit??null,location:j.location??null,level:j.level??null,
  function_group:j.function_group??null,hiring_season:j.hiring_season??null,req_date:j.req_date??null,
- request_type:j.request_type??null,priority:j.priority??null,replacement_for:j.replacement_for??null};
+ request_type:j.request_type??null,priority:j.priority??null,replacement_for:j.replacement_for??null,
+ headcount:j.headcount??1,section:j.section??null,talent_supply_model:j.talent_supply_model??null,approved_date:j.approved_date??null,closed_date:j.closed_date??null};
 }
 export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:string;onSaved:()=>Promise<void>;onCancel:()=>void;onAccessLost:()=>void}) {
  const {locale}=useLanguage(),en=locale==="en",tr=(vi:string,english:string)=>en?english:vi;
@@ -25,7 +27,9 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
  },[jobId,onAccessLost]);
  useEffect(()=>{void load();return()=>{epoch.current++;};},[load]);
  const changes:Partial<JobEditFields>={};
- if(job&&form){const original=fields(job);for(const k of keys)if(form[k]!==original[k])Object.assign(changes,{[k]:form[k]});}
+ if(job&&form){const original=fields(job);for(const k of keys)if(form[k]!==original[k])Object.assign(changes,{[k]:form[k]});
+  // Hiring season is no longer shown; Level and function group still need a season value in the backend.
+  if((changes.level!==undefined||changes.function_group!==undefined)&&form.level!=null&&form.function_group&&!form.hiring_season)changes.hiring_season="Normal Time";}
  const frozen=loading||busy||!!pending||conflict||saved;
  function set<K extends keyof JobEditFields>(key:K,value:JobEditFields[K]){setForm(f=>f?{...f,[key]:value}:f);}
  async function save(command:JobEditCommand){
@@ -54,13 +58,17 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
     <label>{tr("Mã Job","Job code")}<input readOnly value={job.job_code||"—"}/></label>
     <label>{tr("Trạng thái","Status")}<input readOnly value={job.status}/></label>
     <label className={styles.wide}>{tr("Tên vị trí","Job title")}<input required minLength={3} maxLength={180} value={form.title} onChange={e=>set("title",e.target.value)}/></label>
-    <label>{tr("Bộ phận","Department")}<input maxLength={120} value={form.business_unit||""} onChange={e=>set("business_unit",e.target.value||null)}/></label>
+    <label>Section<input maxLength={120} placeholder="MS/ESB" value={form.section||""} onChange={e=>set("section",e.target.value||null)}/></label>
+    <label>{tr("Phòng ban (Dept)","Department")}<input maxLength={120} value={form.business_unit||""} onChange={e=>set("business_unit",e.target.value||null)}/></label>
     <label>{tr("Địa điểm","Location")}<input maxLength={120} value={form.location||""} onChange={e=>set("location",e.target.value||null)}/></label>
    </div></fieldset>
-   <fieldset disabled={frozen}><legend>{tr("Yêu cầu tuyển dụng và SLA","Hiring requirements and SLA")}</legend><div className={styles.fields}>
+   <fieldset disabled={frozen}><legend>{tr("Yêu cầu tuyển dụng","Hiring requirements")}</legend><div className={styles.fields}>
     <label>Level<select value={form.level??""} onChange={e=>set("level",e.target.value===""?null:Number(e.target.value))}><option value="">{unset}</option>{Array.from({length:16},(_,i)=>15-i).map(v=><option key={v} value={v}>{v}</option>)}</select></label>
     <label>{tr("Nhóm chức năng","Function group")}<select value={form.function_group||""} onChange={e=>set("function_group",e.target.value||null)}><option value="">{unset}</option><option>Tech/Product</option><option>Non-Tech/Non-Product</option></select></label>
-    <label>{tr("Mùa tuyển dụng","Hiring season")}<select value={form.hiring_season||""} onChange={e=>set("hiring_season",e.target.value||null)}><option value="">{unset}</option><option>Normal Time</option><option>High Time</option></select></label>
+    <label>{tr("Số HC","Headcount")}<input type="number" min={1} max={500} step={1} required value={form.headcount} onChange={e=>set("headcount",Math.max(1,Math.min(500,Math.trunc(Number(e.target.value)||1))))}/></label>
+    <label>{tr("Mô hình nguồn","Talent supply model")}<select value={form.talent_supply_model||""} onChange={e=>set("talent_supply_model",e.target.value||null)}><option value="">{unset}</option>{talentSupplyModels.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+    <label>{tr("Ngày duyệt","Approved date")}<input type="date" value={form.approved_date||""} onChange={e=>set("approved_date",e.target.value||null)}/></label>
+    <label>{tr("Ngày đóng","Closed date")}<input type="date" min={form.approved_date||undefined} value={form.closed_date||""} onChange={e=>set("closed_date",e.target.value||null)}/></label>
     <label>{tr("Ngày yêu cầu","Requisition date")}<input type="date" value={form.req_date||""} onChange={e=>set("req_date",e.target.value||null)}/></label>
     <label>{tr("Loại yêu cầu","Request type")}<select value={form.request_type||""} onChange={e=>{set("request_type",e.target.value||null);if(e.target.value!=="REPLACEMENT")set("replacement_for",null);}}><option value="">{unset}</option><option value="NEW">{tr("Tuyển mới","New hire")}</option><option value="REPLACEMENT">{tr("Thay thế","Replacement")}</option></select></label>
     <label>{tr("Ưu tiên","Priority")}<select value={form.priority||""} onChange={e=>set("priority",e.target.value||null)}><option value="">{unset}</option>{["CRITICAL","HIGH","NORMAL","LOW"].map(v=><option key={v}>{v}</option>)}</select></label>
@@ -68,6 +76,6 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
    </div></fieldset>
    <footer className={`${styles.actions} ${styles.saveActions}`}><button type="button" disabled={busy||!!pending} onClick={onCancel}>{tr("Hủy","Cancel")}</button>
     <button type="submit" className={styles.primary} disabled={frozen||!Object.keys(changes).length}><Save size={22}/>{tr("Lưu thay đổi","Save changes")}</button></footer>
-  </form><aside className={styles.side}><section className={styles.card}><h3>{tr("Sửa thông tin Job","Edit Job information")}</h3><p className={styles.muted}>{tr("Mã Job và trạng thái được giữ nguyên. Việc sửa không thay đổi team, hồ sơ ứng viên, lịch phỏng vấn hoặc Offer.","Job code and status stay unchanged. Editing does not change the team, applications, interviews or Offers.")}</p><p className={styles.muted}>{tr("Khi đổi cấu hình SLA, chọn đủ Level, nhóm chức năng và mùa tuyển dụng. Các trường chưa thiết lập sẽ giữ trống nếu bạn không sửa.","When changing SLA settings, select level, function group and hiring season together. Unset fields remain unset unless edited.")}</p></section></aside></div>}
+  </form><aside className={styles.side}><section className={styles.card}><h3>{tr("Sửa thông tin Job","Edit Job information")}</h3><p className={styles.muted}>{tr("Mã Job và trạng thái được giữ nguyên. Việc sửa không thay đổi team, hồ sơ ứng viên, lịch phỏng vấn hoặc Offer.","Job code and status stay unchanged. Editing does not change the team, applications, interviews or Offers.")}</p><p className={styles.muted}>{tr("Số HC, Section, mô hình nguồn và ngày duyệt/đóng được dùng cho Dashboard tuyển dụng. Các trường chưa thiết lập sẽ giữ trống nếu bạn không sửa.","Headcount, section, supply model and approved/closed dates feed the recruitment dashboard. Unset fields remain unset unless edited.")}</p></section></aside></div>}
  </section>;
 }
