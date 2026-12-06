@@ -30,6 +30,8 @@ export type Job = {
   remarks?: string | null;
   target_level?: string | null;
   new_joiner_channel?: string | null;
+  hrl_ta_partner?: string | null;
+  hiring_manager_name?: string | null;
   sla_target_workdays?: number | null;
   metrics?: {
     total_candidates: number; new_count: number; screening_count: number;

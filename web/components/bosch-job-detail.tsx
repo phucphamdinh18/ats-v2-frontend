@@ -135,7 +135,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       <div className={styles.detailsGrid}>
         <section className={styles.detailPane}><h3>{en ? "Requisition Information" : "Thông tin yêu cầu tuyển"}</h3><dl className={styles.facts}>
           <dt>{en ? "Job ID" : "Mã Job"}</dt><dd>{job.job_code || "—"}</dd><dt>{en ? "Position" : "Vị trí"}</dt><dd>{job.title}</dd>
-          <dt>{en ? "Status" : "Trạng thái"}</dt><dd>{job.status}</dd><dt>Section</dt><dd>{job.section || "—"}</dd><dt>{en ? "Department" : "Phòng ban (Dept)"}</dt><dd>{job.business_unit || "—"}</dd>
+          <dt>{en ? "Status" : "Trạng thái"}</dt><dd>{job.status}</dd><dt>HRL-TA Partner</dt><dd>{job.hrl_ta_partner || "—"}</dd><dt>Hiring Manager</dt><dd>{job.hiring_manager_name || "—"}</dd><dt>Section</dt><dd>{job.section || "—"}</dd><dt>{en ? "Department" : "Phòng ban (Dept)"}</dt><dd>{job.business_unit || "—"}</dd>
           <dt>Group</dt><dd>{job.hiring_group || "—"}</dd>
           <dt>{en ? "Function" : "Nhóm chức năng"}</dt><dd>{job.function_group || "—"}</dd>
           <dt>{en ? "Location" : "Địa điểm"}</dt><dd>{job.location || "—"}</dd>

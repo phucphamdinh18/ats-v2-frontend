@@ -19,14 +19,15 @@ import {
   type JobOpeningFields,
 } from "@/lib/admin-jobs";
 import { talentSupplyModels } from "@/lib/talent-supply";
-import { emptyJobExcelFields, isDriveUrl, locations, pickJobExcelFields, positionTypes } from "@/lib/job-report-fields";
+import { emptyJobExcelFields, isDriveUrl, pickJobExcelFields, positionTypes } from "@/lib/job-report-fields";
 import JobExcelFieldset from "./job-excel-fields";
+import { OptionList, useJobFieldOptions } from "@/lib/job-field-options";
 import { useLanguage } from "./language";
 import styles from "./admin-workspace.module.css";
 const blank: JobOpeningFields = {
   title: "",
   business_unit: "",
-  location: "",
+  location: "HCM",
   level: 3,
   function_group: "Tech/Product",
   hiring_season: "Normal Time",
@@ -52,6 +53,7 @@ export default function AdminConsole({
   onAccessLost: () => void;
 }) {
   const { locale } = useLanguage();
+  const options = useJobFieldOptions();
   const en = locale === "en";
   const tr = (vi: string, english: string) => (en ? english : vi);
   const [form, setForm] = useState<JobOpeningFields>(blank),
@@ -290,18 +292,23 @@ export default function AdminConsole({
                 Section
                 <input
                   maxLength={120}
-                  placeholder="MS/ESB"
+                  placeholder={tr("Chọn hoặc nhập", "Choose or type")}
+                  list="ats-new-section"
                   value={form.section}
                   onChange={(e) => change("section", e.target.value)}
                 />
+                <OptionList id="ats-new-section" values={options.section} />
               </label>
               <label>
                 {tr("Phòng ban (Dept)", "Department")}
                 <input
                   maxLength={120}
+                  placeholder={tr("Chọn hoặc nhập", "Choose or type")}
+                  list="ats-new-dept"
                   value={form.business_unit}
                   onChange={(e) => change("business_unit", e.target.value)}
                 />
+                <OptionList id="ats-new-dept" values={options.business_unit} />
               </label>
               <label>
                 {tr("Địa điểm", "Location")}
@@ -311,7 +318,7 @@ export default function AdminConsole({
                   list="ats-job-locations"
                   onChange={(e) => change("location", e.target.value)}
                 />
-                <datalist id="ats-job-locations">{locations.map((v) => <option key={v} value={v} />)}</datalist>
+                <OptionList id="ats-job-locations" values={options.location} />
               </label>
               <label className={styles.wide}>
                 {tr("Mã Job", "Job code")}

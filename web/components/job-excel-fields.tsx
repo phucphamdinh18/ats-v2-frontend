@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import { FileSpreadsheet } from "lucide-react";
 import { domains, internalMobilityChannels, isDriveUrl, newJoinerChannels, skillClassifications, talentScarcities, targetLevels, type JobExcelFields } from "@/lib/job-report-fields";
+import { OptionList, useJobFieldOptions } from "@/lib/job-field-options";
 import { useLanguage } from "./language";
 
 /** Job columns from the Excel recruitment report, shared by the create and edit forms. */
@@ -17,6 +18,7 @@ export default function JobExcelFieldset({ value, onChange, disabled, fieldsClas
   const { locale } = useLanguage(), en = locale === "en", tr = (vi: string, english: string) => (en ? english : vi);
   const unset = tr("Chưa thiết lập", "Not set");
   const text = (key: keyof JobExcelFields) => (e: { target: { value: string } }) => onChange(key, e.target.value || null);
+  const options = useJobFieldOptions();
   const driveOk = isDriveUrl(value.sr_drive_url);
   const internIntake = model === "INTERN_INTAKE", mobility = model === "INTERNAL_MOBILITY";
   const channels: readonly string[] = mobility ? internalMobilityChannels : newJoinerChannels;
@@ -33,11 +35,18 @@ export default function JobExcelFieldset({ value, onChange, disabled, fieldsClas
         <label>Target level<select value={value.target_level || ""} onChange={text("target_level")} disabled={internIntake}>
           {!internIntake && <option value="">{unset}</option>}{targetLevels.map((v) => <option key={v}>{v}</option>)}</select>
           {internIntake && <small>{tr("Intern Intake bắt buộc level Intern.", "Intern Intake requires level Intern.")}</small>}</label>
-        <label>Group<input maxLength={120} placeholder="MS/EDA-XC1" value={value.hiring_group || ""} onChange={text("hiring_group")} /></label>
-        <label>{tr("Kinh nghiệm (năm)", "YoE (years)")}<input maxLength={20} placeholder="3+" value={value.years_of_experience || ""} onChange={text("years_of_experience")} /></label>
+        <label>HRL-TA Partner<input maxLength={120} list="ats-opt-ta" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.hrl_ta_partner || ""} onChange={text("hrl_ta_partner")} />
+          <OptionList id="ats-opt-ta" values={options.hrl_ta_partner} /></label>
+        <label>Hiring Manager<input maxLength={120} list="ats-opt-hm" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.hiring_manager_name || ""} onChange={text("hiring_manager_name")} />
+          <OptionList id="ats-opt-hm" values={options.hiring_manager_name} /></label>
+        <label>Group<input maxLength={120} list="ats-opt-group" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.hiring_group || ""} onChange={text("hiring_group")} />
+          <OptionList id="ats-opt-group" values={options.hiring_group} /></label>
+        <label>{tr("Kinh nghiệm (năm)", "YoE (years)")}<input maxLength={20} list="ats-opt-yoe" placeholder="3+" value={value.years_of_experience || ""} onChange={text("years_of_experience")} />
+          <OptionList id="ats-opt-yoe" values={options.years_of_experience} /></label>
         <label>{tr("Ngày onboard dự kiến", "Expected OB date")}<input type="date" value={value.expected_onboard_date || ""} onChange={text("expected_onboard_date")} /></label>
         <label>Domain<select value={value.domain || ""} onChange={text("domain")}><option value="">{unset}</option>{domains.map((v) => <option key={v}>{v}</option>)}</select></label>
-        <label>{tr("Kỹ năng (Skill name)", "Skill name")}<input maxLength={180} placeholder="EMB Dev (EN)" value={value.skill_name || ""} onChange={text("skill_name")} /></label>
+        <label>{tr("Kỹ năng (Skill name)", "Skill name")}<input maxLength={180} list="ats-opt-skill" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.skill_name || ""} onChange={text("skill_name")} />
+          <OptionList id="ats-opt-skill" values={options.skill_name} /></label>
         <label>Skill classification<select value={value.skill_classification || ""} onChange={text("skill_classification")}><option value="">{unset}</option>{skillClassifications.map((v) => <option key={v}>{v}</option>)}</select></label>
         <label>{tr("Độ khan hiếm", "Talent scarcity")}<select value={value.talent_scarcity || ""} onChange={text("talent_scarcity")}><option value="">{unset}</option>{talentScarcities.map((v) => <option key={v}>{v}</option>)}</select></label>
         <label>{tr("Kênh tuyển người mới", "New Joiner channel")}<select value={value.new_joiner_channel || ""} onChange={text("new_joiner_channel")}>

@@ -3,8 +3,9 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {BriefcaseBusiness,Save,ShieldCheck,RefreshCw} from "lucide-react";
 import {getJobEdit,updateJobEdit,type JobEditCommand,type JobEditFields,type JobOpeningEditor} from "@/lib/admin-jobs";
 import {talentSupplyModels} from "@/lib/talent-supply";
-import {jobExcelKeys,pickJobExcelFields,isDriveUrl,locations,positionTypes} from "@/lib/job-report-fields";
+import {jobExcelKeys,pickJobExcelFields,isDriveUrl,positionTypes} from "@/lib/job-report-fields";
 import JobExcelFieldset from "./job-excel-fields";
+import {OptionList,useJobFieldOptions} from "@/lib/job-field-options";
 import {ApiError} from "@/lib/supabase";
 import {useLanguage} from "./language";
 import styles from "./admin-workspace.module.css";
@@ -17,6 +18,7 @@ function fields(j:JobOpeningEditor):JobEditFields {
 }
 export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:string;onSaved:()=>Promise<void>;onCancel:()=>void;onAccessLost:()=>void}) {
  const {locale}=useLanguage(),en=locale==="en",tr=(vi:string,english:string)=>en?english:vi;
+ const options=useJobFieldOptions();
  const [job,setJob]=useState<JobOpeningEditor|null>(null),[form,setForm]=useState<JobEditFields|null>(null),
  [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),
  [conflict,setConflict]=useState(false),[saved,setSaved]=useState(false),[pending,setPending]=useState<JobEditCommand|null>(null);
@@ -60,9 +62,9 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
     <label>{tr("Mã Job","Job code")}<input readOnly value={job.job_code||"—"}/></label>
     <label>{tr("Trạng thái","Status")}<input readOnly value={job.status}/></label>
     <label className={styles.wide}>{tr("Tên vị trí","Job title")}<input required minLength={3} maxLength={180} value={form.title} onChange={e=>set("title",e.target.value)}/></label>
-    <label>Section<input maxLength={120} placeholder="MS/ESB" value={form.section||""} onChange={e=>set("section",e.target.value||null)}/></label>
-    <label>{tr("Phòng ban (Dept)","Department")}<input maxLength={120} value={form.business_unit||""} onChange={e=>set("business_unit",e.target.value||null)}/></label>
-    <label>{tr("Địa điểm","Location")}<input maxLength={120} list="ats-edit-locations" value={form.location||""} onChange={e=>set("location",e.target.value||null)}/><datalist id="ats-edit-locations">{locations.map(v=><option key={v} value={v}/>)}</datalist></label>
+    <label>Section<input maxLength={120} list="ats-edit-section" placeholder={tr("Chọn hoặc nhập","Choose or type")} value={form.section||""} onChange={e=>set("section",e.target.value||null)}/><OptionList id="ats-edit-section" values={options.section}/></label>
+    <label>{tr("Phòng ban (Dept)","Department")}<input maxLength={120} list="ats-edit-dept" placeholder={tr("Chọn hoặc nhập","Choose or type")} value={form.business_unit||""} onChange={e=>set("business_unit",e.target.value||null)}/><OptionList id="ats-edit-dept" values={options.business_unit}/></label>
+    <label>{tr("Địa điểm","Location")}<input maxLength={120} list="ats-edit-locations" value={form.location||""} onChange={e=>set("location",e.target.value||null)}/><OptionList id="ats-edit-locations" values={options.location}/></label>
    </div></fieldset>
    <fieldset disabled={frozen}><legend>{tr("Yêu cầu tuyển dụng","Hiring requirements")}</legend><div className={styles.fields}>
     <label>Level<select value={form.level??""} onChange={e=>set("level",e.target.value===""?null:Number(e.target.value))}><option value="">{unset}</option>{Array.from({length:16},(_,i)=>15-i).map(v=><option key={v} value={v}>{v}</option>)}</select></label>

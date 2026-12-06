@@ -36,7 +36,6 @@ function text(en: boolean) {
     gapsTitle: "In the Excel report but not yet in ATS",
     gapsBody: "These still need new data before the report can show them.",
     gaps: [
-      "HRL-TA partner and Hiring Manager columns (kept in each Job's Team, not yet in this export)",
       "Shortlisted by TA vs. by HM (ATS has one Screening step)",
       "Approved HC separate from requested HC, monthly targets and weekly insight notes",
     ],
@@ -69,7 +68,6 @@ function text(en: boolean) {
     gapsTitle: "Có trong file Excel nhưng ATS chưa có dữ liệu",
     gapsBody: "Các mục này vẫn cần thêm dữ liệu thì báo cáo mới hiển thị được.",
     gaps: [
-      "Cột HRL-TA Partner và Hiring Manager (đang nằm trong phần Team của từng Job, chưa đưa vào file xuất)",
       "Shortlist bởi TA và bởi HM tách riêng (ATS chỉ có một bước Sàng lọc)",
       "HC được duyệt tách riêng với HC yêu cầu, chỉ tiêu theo tháng và ghi chú insight hằng tuần",
     ],

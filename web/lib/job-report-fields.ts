@@ -31,14 +31,16 @@ export type JobExcelFields = {
   remarks: string | null;
   target_level: string | null;
   new_joiner_channel: string | null;
+  hrl_ta_partner: string | null;
+  hiring_manager_name: string | null;
 };
 export const jobExcelKeys: (keyof JobExcelFields)[] = [
   "hiring_group", "sr_drive_url", "years_of_experience", "expected_onboard_date",
-  "domain", "skill_name", "skill_classification", "talent_scarcity", "remarks", "target_level", "new_joiner_channel",
+  "domain", "skill_name", "skill_classification", "talent_scarcity", "remarks", "target_level", "new_joiner_channel", "hrl_ta_partner", "hiring_manager_name",
 ];
 export const emptyJobExcelFields: JobExcelFields = {
   hiring_group: null, sr_drive_url: null, years_of_experience: null, expected_onboard_date: null,
-  domain: null, skill_name: null, skill_classification: null, talent_scarcity: null, remarks: null, target_level: null, new_joiner_channel: null,
+  domain: null, skill_name: null, skill_classification: null, talent_scarcity: null, remarks: null, target_level: null, new_joiner_channel: null, hrl_ta_partner: null, hiring_manager_name: null,
 };
 export function pickJobExcelFields(source: Partial<Record<keyof JobExcelFields, string | null | undefined>>): JobExcelFields {
   const out = { ...emptyJobExcelFields };

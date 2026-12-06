@@ -301,9 +301,11 @@ export function excelRows(jobs: ReportJob[], today: string): ExcelRow[] {
 export const excelColumns: [string, (row: ExcelRow) => string | number | null | undefined][] = [
   ["No.", (r) => r.no],
   ["Talent Supply Model", (r) => talentSupplyLabel(r.job.talent_supply_model)],
+  ["HRL-TA Partner", (r) => r.job.hrl_ta_partner],
   ["Section", (r) => r.job.section],
   ["Dept", (r) => r.job.business_unit],
   ["Group", (r) => r.job.hiring_group],
+  ["Hiring Manager", (r) => r.job.hiring_manager_name],
   ["Position", (r) => r.job.title],
   ["SR Link (Google Drive)", (r) => r.job.sr_drive_url],
   ["SR REF Code", (r) => r.job.job_code],

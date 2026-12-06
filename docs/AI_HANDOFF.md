@@ -88,6 +88,11 @@
 - Báo cáo: Job tuyển đủ HC thì STATUS = Closed (Remaining 0), kể cả khi Job trong ATS còn Open, và có cảnh báo "hãy đóng Job". Kiểm tra thêm Intern Intake/level Intern và Internal mobility/kênh tuyển. CSV có thêm Position Type và New Joiner_ Channel.
 - Panel Job openings: khối Job-level Metrics chỉ còn Top source (Peter: pipeline đã hiện số liệu). Planning GB vẫn bỏ.
 
+### Ô chọn theo Excel trong form Job — 06/12 (Peter yêu cầu)
+- TEST migration `job_people_and_options_20261206`: bảng `job_field_options(field,value,sort)` (RLS: chỉ user ATS đang active được đọc) chứa danh sách gợi ý cho Section, Dept, Group, Location, Skill name, YoE, HRL-TA Partner, Hiring Manager, lấy từ sheet Index + giá trị đang dùng trong sheet 2026 Recruitment Report. **Dữ liệu seed (tên người, mã tổ chức) không đưa vào repo public**; file seed nằm trong thư mục dự án `ats-fixes/job_field_options_seed_20261206.sql`. Thêm cột `jobs.hrl_ta_partner`, `jobs.hiring_manager_name`.
+- Form tạo/sửa Job: các ô trên là ô gõ có gợi ý (datalist), vẫn nhập giá trị mới được; Location mặc định HCM. Code: `web/lib/job-field-options.tsx`.
+- Panel Job openings, Job detail và CSV báo cáo có HRL-TA Partner và Hiring Manager.
+
 ### Bỏ SLA khỏi giao diện — 06/12
 - SLA đã bỏ khỏi Home, chi tiết Job, chi tiết hồ sơ, form Job. Dữ liệu `job_sla_rules` vẫn giữ. Ô "hiring season" bị ẩn và tự để "Normal Time" vì backend vẫn cần bộ ba level/group/season.
 - Cập nhật 06/12 chiều: panel Job openings cũng đã bỏ SLA theo yêu cầu của Peter (xem mục trên).
@@ -111,7 +116,7 @@
 - Bỏ đường gửi lại qua Gmail không còn dùng (M5).
 
 ### Trước khi lên production
-- Chạy trên PROD đúng các migration đã chạy trên TEST: `retire_legacy_offer_create`, `preview_approval_request_email`, `job_report_fields_20261206`, `job_excel_fields_20261206`, `job_excel_index_lists_20261206` (và Edge Function `admin-jobs` v11), và pg_cron `expire_due_offers`.
+- Chạy trên PROD đúng các migration đã chạy trên TEST: `retire_legacy_offer_create`, `preview_approval_request_email`, `job_report_fields_20261206`, `job_excel_fields_20261206`, `job_excel_index_lists_20261206` (và Edge Function `admin-jobs` v11), `job_people_and_options_20261206` + seed, và pg_cron `expire_due_offers`.
 - Trên PROD, người nhận email không được giới hạn vào hộp thư test.
 - Đưa code từ nhánh Preview lên `main` theo từng đợt nhỏ, có kiểm tra.
 - Chọn cách gửi email cho production: giữ Apps Script, Gmail API, hay mua domain + Resend (hướng Peter đang nghiêng tới khi có domain).

@@ -206,6 +206,8 @@ export default function BoschJobsMaster({
           <div className={styles.snapshotHead}><h2>{selected.title}</h2><p>{selected.job_code || dash}</p></div>
           <div className={styles.snapshotSection}><h3>{labels.requisition}</h3>
             <dl className={styles.facts}>
+              <dt>HRL-TA Partner</dt><dd>{factValue(selected.hrl_ta_partner || dash)}</dd>
+              <dt>Hiring Manager</dt><dd>{factValue(selected.hiring_manager_name || dash)}</dd>
               <dt>{labels.section}</dt><dd>{factValue(selected.section || dash)}</dd>
               <dt>{labels.department}</dt><dd>{factValue(selected.business_unit || dash)}</dd>
               <dt>{labels.group}</dt><dd>{factValue(selected.hiring_group || dash)}</dd>
