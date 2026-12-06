@@ -1,5 +1,5 @@
 /* Bosch Enterprise Interviews module frame; not inherited from .shell */
-.root{min-width:0;width:100%;background:white;color:#1a2a3e;font:var(--ats-font-body)/1.45 Arial,"Helvetica Neue",sans-serif}
+.root{min-width:0;width:100%;background:white;color:#1a2a3e;font:var(--ats-font-body)/1.45 var(--ats-font-family)}
 .root *,.root *::before,.root *::after{box-sizing:border-box}
 .crumb{display:flex;align-items:center;gap:9px;font-size:var(--ats-font-body);color:#728094;margin-bottom:14px}
 .crumb strong{color:#20374f}

@@ -1,5 +1,5 @@
 /* Bosch Enterprise Interviews — standalone presentation, never dependent on legacy .shell/.ops-* selectors */
-.root{--iv-ink:#162439;--iv-muted:#526174;--iv-line:#dce3ea;--iv-red:#e20015;color:var(--iv-ink);background:#fff;font:var(--ats-font-body)/1.45 Arial,"Helvetica Neue",sans-serif;width:100%;min-width:0}
+.root{--iv-ink:#162439;--iv-muted:#526174;--iv-line:#dce3ea;--iv-red:#e20015;color:var(--iv-ink);background:#fff;font:var(--ats-font-body)/1.45 var(--ats-font-family);width:100%;min-width:0}
 .root *,.root *::before,.root *::after{box-sizing:border-box}
 .root :is(button,select,a):focus-visible{outline:2px solid #4384c1;outline-offset:2px}
 .root button,.root select{font:inherit}.root button{cursor:pointer}

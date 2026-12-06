@@ -1,6 +1,6 @@
 /* ATS V2 Candidates / Candidate Database — Bosch Enterprise scoped layout.
    Presentation-only. Shared shell, data and actions unchanged. */
-.root{padding:0 3px;--red:#e20015;--ink:#172236;--muted:#657286;--line:#dce2ea;--blue:#0757b8;width:100%;max-width:100%;min-width:0;overflow-x:clip;color:var(--ink);font:var(--ats-font-body)/1.45 Arial,Helvetica,sans-serif;background:#fff}
+.root{padding:0 3px;--red:#e20015;--ink:#172236;--muted:#657286;--line:#dce2ea;--blue:#0757b8;width:100%;max-width:100%;min-width:0;overflow-x:clip;color:var(--ink);font:var(--ats-font-body)/1.45 var(--ats-font-family);background:#fff}
 .root *,.root *::before,.root *::after{box-sizing:border-box}
 .root h1,.root h2,.root h3,.root p{margin:0}
 .root button,.root input,.root select{font:inherit}

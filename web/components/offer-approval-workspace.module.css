@@ -10,9 +10,7 @@
   background: #fff;
   min-height: 100vh;
   font:
-    15px/1.5 Arial,
-    "Helvetica Neue",
-    sans-serif;
+    15px/1.5 var(--ats-font-family);
 }
 .root *,
 .root *::before,

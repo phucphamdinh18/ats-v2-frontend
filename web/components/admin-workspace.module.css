@@ -4,9 +4,7 @@
   --line: #d9e2eb;
   color: var(--ink);
   font:
-    15px/1.5 Arial,
-    "Helvetica Neue",
-    sans-serif;
+    15px/1.5 var(--ats-font-family);
   min-width: 0;
 }
 .root * {

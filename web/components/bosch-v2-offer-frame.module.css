@@ -1,5 +1,5 @@
 /* Bosch Enterprise Offers module frame */
-.root{min-width:0;width:100%;background:#fff;color:#1a2a3e;font:var(--ats-font-body)/1.45 Arial,"Helvetica Neue",sans-serif}
+.root{min-width:0;width:100%;background:#fff;color:#1a2a3e;font:var(--ats-font-body)/1.45 var(--ats-font-family)}
 .root *,.root *::before,.root *::after{box-sizing:border-box}
 .crumb{display:flex;align-items:center;gap:9px;color:#738195;font-size:var(--ats-font-body);margin-bottom:15px}
 .crumb strong{color:#24384f}

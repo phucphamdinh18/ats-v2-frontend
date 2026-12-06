@@ -1,5 +1,5 @@
 /* Bosch V2 Jobs Master — scoped reference styling. No global CSS overrides. */
-.root{--navy:#1e3049;--red:#e20015;--ink:#172236;--muted:#657286;--line:#dce2ea;--soft:#f6f8fa;--blue:#0b55b4;font:var(--ats-font-body)/1.45 Arial,Helvetica,sans-serif;color:var(--ink);background:#fff;min-width:0;width:100%}
+.root{--navy:#1e3049;--red:#e20015;--ink:#172236;--muted:#657286;--line:#dce2ea;--soft:#f6f8fa;--blue:#0b55b4;font:var(--ats-font-body)/1.45 var(--ats-font-family);color:var(--ink);background:#fff;min-width:0;width:100%}
 .root *,.root *::before,.root *::after{box-sizing:border-box}
 .root button,.root select,.root input{font-family:inherit}
 .root button{cursor:pointer}

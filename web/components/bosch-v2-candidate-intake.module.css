@@ -1,5 +1,5 @@
 /* ATS V2 Bosch Candidate Intake — isolated from legacy global CSS */
-.root{--intake-ink:#172335;--intake-red:#c8102e;--intake-border:#d7dee8;--intake-muted:#526277;font:var(--ats-font-body)/1.45 Arial,"Helvetica Neue",sans-serif;color:var(--intake-ink);background:#fff;border:1px solid var(--intake-border);border-radius:7px;padding:18px 18px 16px;margin:10px 0;min-width:0;width:100%}
+.root{--intake-ink:#172335;--intake-red:#c8102e;--intake-border:#d7dee8;--intake-muted:#526277;font:var(--ats-font-body)/1.45 var(--ats-font-family);color:var(--intake-ink);background:#fff;border:1px solid var(--intake-border);border-radius:7px;padding:18px 18px 16px;margin:10px 0;min-width:0;width:100%}
 .root *,.root *::before,.root *::after{box-sizing:border-box}
 .root input,.root select,.root button{font:inherit}
 .root button{cursor:pointer}

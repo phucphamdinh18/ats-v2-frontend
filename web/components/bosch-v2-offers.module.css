@@ -5,9 +5,7 @@
   --of-line: #dce3ea;
   --of-red: #e20015;
   font:
-    var(--ats-font-body)/1.45 Arial,
-    "Helvetica Neue",
-    sans-serif;
+    var(--ats-font-body)/1.45 var(--ats-font-family);
   color: var(--of-ink);
   background: #fff;
   min-width: 0;

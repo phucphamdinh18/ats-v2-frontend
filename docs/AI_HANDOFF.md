@@ -14,7 +14,7 @@
    - Không có khối Recruitment overview, không Filled/Cancelled, không Interview/Offer/Hired.
    - Các file liên quan: `web/components/bosch-jobs-master.tsx`, `web/components/bosch-v2-jobs.module.css`.
 5. **Chỉ giao diện sáng (light).** Đã khoá `color-scheme: only light` và `darkreader-lock` để trình duyệt không tự đổi sang tối. Không thêm dark mode.
-6. Font hiện tại: Arial (`--ats-font-family` trong `web/app/globals.css`). Không dùng `next/font`.
+6. Font hiện tại: **Roboto** (tự host qua `@fontsource-variable/roboto`, có bộ tiếng Việt), dự phòng Arial. Mọi CSS dùng `var(--ats-font-family)`, không ghi cứng Arial. Lý do (06/12): Arial đặt dấu hỏi lệch xa bên phải dấu mũ (ổ, ể), Peter thấy chữ bị lệch. Không dùng `next/font`.
 7. Không commit secret (service_role key, OAuth secret, Script Properties/HMAC của Apps Script) hay dữ liệu ứng viên thật.
 8. Peter viết tiếng Việt, trả lời bằng tiếng Việt.
 
