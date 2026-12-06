@@ -3,15 +3,17 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {BriefcaseBusiness,Save,ShieldCheck,RefreshCw} from "lucide-react";
 import {getJobEdit,updateJobEdit,type JobEditCommand,type JobEditFields,type JobOpeningEditor} from "@/lib/admin-jobs";
 import {talentSupplyModels} from "@/lib/talent-supply";
+import {jobExcelKeys,pickJobExcelFields,isDriveUrl} from "@/lib/job-report-fields";
+import JobExcelFieldset from "./job-excel-fields";
 import {ApiError} from "@/lib/supabase";
 import {useLanguage} from "./language";
 import styles from "./admin-workspace.module.css";
-const keys: (keyof JobEditFields)[]=["title","business_unit","location","level","function_group","hiring_season","req_date","request_type","priority","replacement_for","headcount","section","talent_supply_model","approved_date","closed_date"];
+const keys: (keyof JobEditFields)[]=["title","business_unit","location","level","function_group","hiring_season","req_date","request_type","priority","replacement_for","headcount","section","talent_supply_model","approved_date","closed_date",...jobExcelKeys];
 function fields(j:JobOpeningEditor):JobEditFields {
  return {title:j.title,business_unit:j.business_unit??null,location:j.location??null,level:j.level??null,
  function_group:j.function_group??null,hiring_season:j.hiring_season??null,req_date:j.req_date??null,
  request_type:j.request_type??null,priority:j.priority??null,replacement_for:j.replacement_for??null,
- headcount:j.headcount??1,section:j.section??null,talent_supply_model:j.talent_supply_model??null,approved_date:j.approved_date??null,closed_date:j.closed_date??null};
+ headcount:j.headcount??1,section:j.section??null,talent_supply_model:j.talent_supply_model??null,approved_date:j.approved_date??null,closed_date:j.closed_date??null,...pickJobExcelFields(j)};
 }
 export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:string;onSaved:()=>Promise<void>;onCancel:()=>void;onAccessLost:()=>void}) {
  const {locale}=useLanguage(),en=locale==="en",tr=(vi:string,english:string)=>en?english:vi;
@@ -42,7 +44,7 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
    if(e instanceof ApiError&&e.status===401)onAccessLost();
   }finally{lock.current=false;if(ticket===epoch.current)setBusy(false);}
  }
- function submit(e:FormEvent){e.preventDefault();if(frozen||!job||!Object.keys(changes).length)return;
+ function submit(e:FormEvent){e.preventDefault();if(frozen||!job||!form||!Object.keys(changes).length||!isDriveUrl(form.sr_drive_url))return;
   void save({jobId,requestId:crypto.randomUUID(),expectedUpdatedAt:job.updated_at,changes});}
  const unset=tr("Chưa thiết lập","Not set");
  return <section className={styles.root} aria-label={tr("Sửa Job","Edit Job")}>
@@ -74,8 +76,9 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
     <label>{tr("Ưu tiên","Priority")}<select value={form.priority||""} onChange={e=>set("priority",e.target.value||null)}><option value="">{unset}</option>{["CRITICAL","HIGH","NORMAL","LOW"].map(v=><option key={v}>{v}</option>)}</select></label>
     {form.request_type==="REPLACEMENT"&&<label className={styles.wide}>{tr("Thay thế vị trí","Replacement for")}<input required maxLength={180} value={form.replacement_for||""} onChange={e=>set("replacement_for",e.target.value||null)}/></label>}
    </div></fieldset>
+   <JobExcelFieldset value={form} onChange={set} disabled={frozen} fieldsClass={styles.fields} wideClass={styles.wide}/>
    <footer className={`${styles.actions} ${styles.saveActions}`}><button type="button" disabled={busy||!!pending} onClick={onCancel}>{tr("Hủy","Cancel")}</button>
-    <button type="submit" className={styles.primary} disabled={frozen||!Object.keys(changes).length}><Save size={22}/>{tr("Lưu thay đổi","Save changes")}</button></footer>
-  </form><aside className={styles.side}><section className={styles.card}><h3>{tr("Sửa thông tin Job","Edit Job information")}</h3><p className={styles.muted}>{tr("Mã Job và trạng thái được giữ nguyên. Việc sửa không thay đổi team, hồ sơ ứng viên, lịch phỏng vấn hoặc Offer.","Job code and status stay unchanged. Editing does not change the team, applications, interviews or Offers.")}</p><p className={styles.muted}>{tr("Số HC, Section, mô hình nguồn và ngày duyệt/đóng được dùng cho Báo cáo tuyển dụng. Các trường chưa thiết lập sẽ giữ trống nếu bạn không sửa.","Headcount, section, supply model and approved/closed dates feed the recruitment report. Unset fields remain unset unless edited.")}</p></section></aside></div>}
+    <button type="submit" className={styles.primary} disabled={frozen||!Object.keys(changes).length||!isDriveUrl(form.sr_drive_url)}><Save size={22}/>{tr("Lưu thay đổi","Save changes")}</button></footer>
+  </form><aside className={styles.side}><section className={styles.card}><h3>{tr("Sửa thông tin Job","Edit Job information")}</h3><p className={styles.muted}>{tr("Mã Job và trạng thái được giữ nguyên. Việc sửa không thay đổi team, hồ sơ ứng viên, lịch phỏng vấn hoặc Offer.","Job code and status stay unchanged. Editing does not change the team, applications, interviews or Offers.")}</p><p className={styles.muted}>{tr("Số HC, Section, mô hình nguồn, ngày duyệt/đóng và phần Thông tin báo cáo được dùng cho Báo cáo tuyển dụng (theo file Excel). Các trường chưa thiết lập sẽ giữ trống nếu bạn không sửa.","Headcount, section, supply model, approved/closed dates and the report details feed the recruitment report (Excel layout). Unset fields remain unset unless edited.")}</p></section></aside></div>}
  </section>;
 }

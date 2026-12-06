@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState, type ChangeEvent } from "react";
-import { RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { Download, RefreshCw } from "lucide-react";
+import { allHomeOffers } from "@/lib/home-data";
 import type { Job } from "@/lib/policy";
 import {
   ALL, UNSET, averageDuration, emptyFilters, fillRate, filterOptions, groupBy, locationKey, modelKey, modelOrder,
   remainingPivot, requestedJobs, requestsByMonth, sectionKey, summarize, unitKey, type DashboardFilters, type DashboardRow,
+  dimensionKeys, excelColumns, excelCsv, excelRows, offerStatsByJob, withOfferStats, type ExcelIssue, type OfferStats,
 } from "@/lib/recruitment-dashboard";
 import { talentSupplyLabel } from "@/lib/talent-supply";
 import { useLanguage } from "./language";
@@ -30,15 +32,22 @@ function text(en: boolean) {
     byModel: "Hiring status by talent supply model", byModelHint: "Like the “2026 Hiring Status” sheet",
     monthly: "Requested HC by month", monthlyHint: (year: string) => year === ALL ? "Approved date (or request date), all years" : `Approved date (or request date), ${year}`,
     total: "Total", none: "No Jobs match these filters.", noRemaining: "No remaining HC.",
-    hcNote: "HC uses each Job's Headcount field. Recruited = hires (capped at headcount) or the full headcount for Filled Jobs; Closed or Cancelled Jobs count their unfilled HC as cancelled.",
+    hcNote: "HC uses each Job's Headcount field. Recruited = accepted offers or hires, whichever is higher (capped at headcount), or the full headcount for Filled Jobs; Closed or Cancelled Jobs count their unfilled HC as cancelled.",
     gapsTitle: "In the Excel report but not yet in ATS",
     gapsBody: "These still need new data before the report can show them.",
     gaps: [
-      "Approved HC separate from requested HC",
-      "Domain, skill, skill classification and talent scarcity",
-      "Offer refused, shortlisted by TA/HM, joiner channel and onboarding deviation",
-      "Monthly targets, Q4 demand cost estimates and weekly insight notes",
+      "HRL-TA partner and Hiring Manager columns (kept in each Job's Team, not yet in this export)",
+      "Shortlisted by TA vs. by HM (ATS has one Screening step) and New Joiner channel",
+      "Approved HC separate from requested HC, monthly targets and weekly insight notes",
     ],
+    dimension: "Breakdown by", dims: { domain: "Domain", skill_classification: "Skill classification", talent_scarcity: "Talent scarcity", hiring_group: "Group" },
+    dimensionHint: "Requested, recruited and remaining HC",
+    sheet: "Recruitment report sheet", sheetHint: "One row per Job, same columns and formulas as the Excel sheet",
+    exportCsv: "Export CSV (Excel)", offersUnavailable: "Offer data is not available for your role, so offer columns show —.",
+    checks: "Data checks (Guidelines)", checksNone: "All checks pass.",
+    issue: { negativeDuration: "Duration is negative (closed date before approved date)", missingApproved: "Missing approved date", missingClosed: "Closed or cancelled without a closed date", offerOpen: "#Offer − accepted − refused ≠ 0 (an offer is still waiting)", obBeforeApproved: "Onboarding before approval" } as Record<ExcelIssue, string>,
+    statusLabel: { Processing: "Processing", "On Hold": "On Hold", Closed: "Closed", Cancelled: "Cancelled" } as Record<string, string>,
+    sheetHead: { position: "Position", status: "STATUS", duration: "Duration (CD)", hc: "HC", recruited: "Recruited", cancelled: "Cancelled", remaining: "Remaining", app: "Applications", shortlisted: "Shortlisted", interview: "Interview", offered: "Offered", accepted: "Accepted", refused: "Refused", joiner: "New joiner", obDate: "OB date", deviation: "OB deviation", domain: "Domain", scarcity: "Scarcity" },
     months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   } : {
     crumb: "Tuyển dụng · tất cả Job được phân quyền", title: "Báo cáo tuyển dụng",
@@ -56,15 +65,22 @@ function text(en: boolean) {
     byModel: "Tình trạng tuyển theo mô hình nguồn", byModelHint: "Tương tự sheet “2026 Hiring Status”",
     monthly: "HC yêu cầu theo tháng", monthlyHint: (year: string) => year === ALL ? "Theo ngày duyệt (hoặc ngày yêu cầu), mọi năm" : `Theo ngày duyệt (hoặc ngày yêu cầu), năm ${year}`,
     total: "Tổng", none: "Không có Job nào khớp bộ lọc.", noRemaining: "Không còn HC cần tuyển.",
-    hcNote: "HC lấy từ trường Số HC của Job. Đã tuyển = số người được tuyển (tối đa bằng Số HC), hoặc đủ Số HC nếu Job đã tuyển đủ; Job đã đóng hoặc đã hủy tính phần HC chưa tuyển là đã hủy.",
+    hcNote: "HC lấy từ trường Số HC của Job. Đã tuyển = số offer được nhận hoặc số người đã tuyển, lấy số lớn hơn (tối đa bằng Số HC), hoặc đủ Số HC nếu Job đã tuyển đủ; Job đã đóng hoặc đã hủy tính phần HC chưa tuyển là đã hủy.",
     gapsTitle: "Có trong file Excel nhưng ATS chưa có dữ liệu",
     gapsBody: "Các mục này vẫn cần thêm dữ liệu thì báo cáo mới hiển thị được.",
     gaps: [
-      "HC được duyệt (Approved HC) tách riêng với HC yêu cầu",
-      "Domain, kỹ năng, phân loại kỹ năng và độ khan hiếm",
-      "Offer bị từ chối, shortlist bởi TA/HM, kênh tuyển và lệch ngày onboard",
-      "Chỉ tiêu theo tháng, chi phí dự kiến Q4 và ghi chú insight hằng tuần",
+      "Cột HRL-TA Partner và Hiring Manager (đang nằm trong phần Team của từng Job, chưa đưa vào file xuất)",
+      "Shortlist bởi TA và bởi HM tách riêng (ATS chỉ có một bước Sàng lọc), kênh tuyển của người mới",
+      "HC được duyệt tách riêng với HC yêu cầu, chỉ tiêu theo tháng và ghi chú insight hằng tuần",
     ],
+    dimension: "Phân tích theo", dims: { domain: "Domain", skill_classification: "Phân loại kỹ năng", talent_scarcity: "Độ khan hiếm", hiring_group: "Group" },
+    dimensionHint: "HC yêu cầu, đã tuyển và còn lại",
+    sheet: "Bảng chi tiết theo Job", sheetHint: "Mỗi dòng một Job, cùng cột và công thức với sheet Excel",
+    exportCsv: "Xuất CSV (mở bằng Excel)", offersUnavailable: "Vai trò của bạn không xem được dữ liệu Offer, nên các cột Offer hiển thị —.",
+    checks: "Kiểm tra dữ liệu (theo Guidelines)", checksNone: "Tất cả kiểm tra đều đạt.",
+    issue: { negativeDuration: "Duration âm (ngày đóng trước ngày duyệt)", missingApproved: "Thiếu ngày duyệt", missingClosed: "Đã đóng/hủy nhưng thiếu ngày đóng", offerOpen: "#Offer − accepted − refused ≠ 0 (còn offer chờ phản hồi)", obBeforeApproved: "Onboard trước ngày duyệt" } as Record<ExcelIssue, string>,
+    statusLabel: { Processing: "Processing", "On Hold": "On Hold", Closed: "Closed", Cancelled: "Cancelled" } as Record<string, string>,
+    sheetHead: { position: "Vị trí", status: "STATUS", duration: "Duration (ngày)", hc: "HC", recruited: "Đã tuyển", cancelled: "Đã hủy", remaining: "Còn lại", app: "Hồ sơ", shortlisted: "Shortlist", interview: "Phỏng vấn", offered: "Offer", accepted: "Nhận", refused: "Từ chối", joiner: "Người mới", obDate: "Ngày OB", deviation: "Lệch OB", domain: "Domain", scarcity: "Khan hiếm" },
     months: ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12"],
   };
 }
@@ -77,8 +93,35 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
   const t = text(en);
   const [filters, setFilters] = useState<DashboardFilters>(emptyFilters);
   const [refreshing, setRefreshing] = useState(false);
-  const options = useMemo(() => filterOptions(jobs), [jobs]);
-  const scoped = useMemo(() => requestedJobs(jobs, filters), [jobs, filters]);
+  const [dimension, setDimension] = useState<keyof typeof dimensionKeys>("domain");
+  const [offerStats, setOfferStats] = useState<Map<string, OfferStats> | null>(null);
+  const offerTicket = useRef(0);
+  const loadOffers = useCallback(async () => {
+    const ticket = ++offerTicket.current;
+    try {
+      const offers = await allHomeOffers(() => ticket === offerTicket.current);
+      if (ticket === offerTicket.current) setOfferStats(offerStatsByJob(offers));
+    } catch {
+      if (ticket === offerTicket.current) setOfferStats(null);
+    }
+  }, []);
+  useEffect(() => { void loadOffers(); return () => { offerTicket.current++; }; }, [loadOffers]);
+  const reportJobs = useMemo(() => withOfferStats(jobs, offerStats), [jobs, offerStats]);
+  const options = useMemo(() => filterOptions(reportJobs), [reportJobs]);
+  const scoped = useMemo(() => requestedJobs(reportJobs, filters), [reportJobs, filters]);
+  const today = new Date().toISOString().slice(0, 10);
+  const sheet = useMemo(() => excelRows(scoped, today), [scoped, today]);
+  const issues = sheet.filter((row) => row.issues.length);
+  const byDimension = useMemo(() => groupBy(scoped, dimensionKeys[dimension]), [scoped, dimension]);
+  const exportCsv = () => {
+    const blob = new Blob([excelCsv(sheet)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `recruitment-report-${today}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const total = useMemo(() => summarize(scoped), [scoped]);
   const byUnit = useMemo(() => groupBy(scoped, unitKey, sectionKey), [scoped]);
   const byModel = useMemo(() => groupBy(scoped, modelKey).sort((a, b) => modelOrder(a.key, b.key)), [scoped]);
@@ -115,7 +158,7 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
         <div><h1>{t.title}</h1><p className={styles.muted}>{t.subtitle}</p></div>
         {onRefresh && <button className={styles.action} type="button" disabled={refreshing} onClick={async () => {
           setRefreshing(true);
-          try { await onRefresh(); } finally { setRefreshing(false); }
+          try { await Promise.all([onRefresh(), loadOffers()]); } finally { setRefreshing(false); }
         }}><RefreshCw size={14} aria-hidden="true"/>{refreshing ? t.refreshing : t.refresh}</button>}
       </div>
       <div className={styles.filters}>
@@ -232,6 +275,61 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
               <td>{row.requested}</td><td>{row.recruited}</td><td>{row.cancelled}</td>
               <td className={row.remaining ? styles.attention : undefined}>{row.remaining}</td>
               <td>{num(row.applications)}</td><td>{num(row.offer)}</td><td>{num(row.hired)}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </section>
+      <section className={styles.panel} aria-label={t.dimension}>
+        <div className={styles.panelHead}><h2>{t.dimension}{" "}
+          <select className={styles.inlineSelect} value={dimension} onChange={(e) => setDimension(e.target.value as keyof typeof dimensionKeys)}>
+            {(Object.keys(dimensionKeys) as (keyof typeof dimensionKeys)[]).map((key) => <option key={key} value={key}>{t.dims[key]}</option>)}
+          </select></h2><span>{t.dimensionHint}</span></div>
+        <div className={styles.scroll}>
+          <table className={styles.table}>
+            <thead><tr><th scope="col">{t.dims[dimension]}</th><th scope="col">{t.requested}</th><th scope="col">{t.recruited}</th>
+              <th scope="col">{t.cancelled}</th><th scope="col">{t.remaining}</th><th scope="col">{t.applications}</th><th scope="col">{t.fill}</th></tr></thead>
+            <tbody>{byDimension.map((row) => { const r = fillRate(row); return <tr key={row.key}><th scope="row">{label(row.key)}</th>
+              <td>{row.requested}</td><td>{row.recruited}</td><td>{row.cancelled}</td>
+              <td className={row.remaining ? styles.attention : undefined}>{row.remaining}</td>
+              <td>{num(row.applications)}</td><td>{r == null ? dash : `${r}%`}</td></tr>; })}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className={styles.panel} aria-label={t.checks}>
+        <div className={styles.panelHead}><h2>{t.checks}</h2><span>{issues.length ? `${issues.length} Job` : ""}</span></div>
+        {!issues.length ? <p className={styles.empty}>{t.checksNone}</p> : <ul className={styles.checks}>
+          {issues.map((row) => <li key={row.job.id}><b>{row.job.job_code || row.job.title}</b> · {row.job.title}: {row.issues.map((issue) => t.issue[issue as ExcelIssue]).join("; ")}</li>)}
+        </ul>}
+      </section>
+
+      <section className={styles.panel} aria-label={t.sheet}>
+        <div className={styles.panelHead}><h2>{t.sheet}</h2><span>{t.sheetHint}</span>
+          <button className={styles.action} type="button" onClick={exportCsv}><Download size={14} aria-hidden="true"/>{t.exportCsv}</button></div>
+        {!offerStats && <p className={styles.note}>{t.offersUnavailable}</p>}
+        <div className={styles.scroll}>
+          <table className={`${styles.table} ${styles.sheet}`}>
+            <thead><tr>
+              <th scope="col">No.</th><th scope="col">{t.model}</th><th scope="col">{t.section}</th><th scope="col">{t.unit}</th>
+              <th scope="col" className={styles.textHead}>{t.sheetHead.position}</th><th scope="col">{t.sheetHead.domain}</th><th scope="col">{t.sheetHead.scarcity}</th>
+              <th scope="col">{t.sheetHead.status}</th><th scope="col">{t.sheetHead.duration}</th><th scope="col">{t.sheetHead.hc}</th>
+              <th scope="col">{t.sheetHead.recruited}</th><th scope="col">{t.sheetHead.cancelled}</th><th scope="col">{t.sheetHead.remaining}</th>
+              <th scope="col">{t.sheetHead.app}</th><th scope="col">{t.sheetHead.shortlisted}</th><th scope="col">{t.sheetHead.interview}</th>
+              <th scope="col">{t.sheetHead.offered}</th><th scope="col">{t.sheetHead.accepted}</th><th scope="col">{t.sheetHead.refused}</th>
+              <th scope="col">{t.sheetHead.joiner}</th><th scope="col">{t.sheetHead.obDate}</th><th scope="col">{t.sheetHead.deviation}</th>
+            </tr></thead>
+            <tbody>{sheet.map((row) => <tr key={row.job.id} className={row.issues.length ? styles.flagged : undefined}>
+              <td>{row.no}</td><td className={styles.textCell}>{modelLabel(row.job.talent_supply_model || UNSET)}</td>
+              <td className={styles.textCell}>{row.job.section || dash}</td><td className={styles.textCell}>{row.job.business_unit || dash}</td>
+              <th scope="row">{row.job.sr_drive_url ? <a href={row.job.sr_drive_url} target="_blank" rel="noreferrer noopener">{row.job.title}</a> : row.job.title}
+                {row.job.job_code && <small className={styles.code}>{row.job.job_code}</small>}</th>
+              <td className={styles.textCell}>{row.job.domain || dash}</td><td className={styles.textCell}>{row.job.talent_scarcity || dash}</td>
+              <td className={styles.textCell}>{row.status ? t.statusLabel[row.status] : dash}</td><td>{row.duration ?? dash}</td>
+              <td>{row.requested}</td><td>{row.recruited}</td><td>{row.cancelled}</td>
+              <td className={row.remaining ? styles.attention : undefined}>{row.remaining}</td>
+              <td>{num(row.applications)}</td><td>{num(row.shortlisted)}</td><td>{num(row.interview)}</td>
+              <td>{num(row.offered)}</td><td>{num(row.accepted)}</td><td>{num(row.refused)}</td>
+              <td className={styles.textCell}>{row.joinerName || dash}</td><td>{row.joinerDate || dash}</td><td>{row.obDeviation ?? dash}</td>
+            </tr>)}</tbody>
           </table>
         </div>
       </section>

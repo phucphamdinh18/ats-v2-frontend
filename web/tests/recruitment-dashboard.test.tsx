@@ -1,8 +1,10 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+vi.mock("../lib/home-data", () => ({ allHomeOffers: vi.fn(async () => offersFixture) }));
 import RecruitmentDashboard from "../components/recruitment-dashboard";
+import type { WorkflowOffer } from "../lib/offer-approval";
 import { LanguageProvider } from "../components/language";
-import { averageDuration, emptyFilters, groupBy, jobHeadcount, modelKey, remainingPivot, requestedJobs, summarize } from "../lib/recruitment-dashboard";
+import { averageDuration, emptyFilters, excelCsv, excelRows, excelStatus, groupBy, jobHeadcount, modelKey, offerStatsByJob, remainingPivot, requestedJobs, summarize, withOfferStats } from "../lib/recruitment-dashboard";
 import type { Job } from "../lib/policy";
 
 const metrics = (hired: number) => ({ total_candidates: 5, new_count: 1, screening_count: 1, interview_count: 2, offer_count: 1, hired_count: hired, rejected_count: 0, source_summary: [] });
@@ -14,6 +16,11 @@ const jobs: Job[] = [
   { id: "e", job_code: "E", title: "E", status: "FILLED", business_unit: "BD", location: "HCM", level: 49, headcount: 2, approved_date: "2026-01-01", closed_date: "2026-01-11", metrics: metrics(1) },
   { id: "f", job_code: "F", title: "F", status: "DRAFT", section: "SX", business_unit: "SX/BSV", location: "HCM", level: 50, headcount: 9 },
 ];
+const offer = (id: string, job_id: string, status: string, start_date = "2026-04-20") =>
+  ({ id, application_id: id, candidate_name: `Cand ${id}`, job_title: job_id, job_id, status, version: 2, revision: 1,
+    fields: { level: "L52", department: "", function: "", salary: 1, currency: "VND", salary_period: "MONTH", start_date }, snapshot: null,
+    approver_id: null, template_id: null, decision_note: null }) as unknown as WorkflowOffer;
+var offersFixture: WorkflowOffer[] = [offer("1", "b", "ACCEPTED"), offer("2", "b", "DECLINED"), offer("3", "a", "SENT"), offer("4", "a", "PENDING")];
 afterEach(cleanup);
 
 it("splits each Job's headcount into recruited, cancelled and remaining", () => {
@@ -51,4 +58,37 @@ it("renders the dashboard, filters by approved year and shows no SLA", () => {
   fireEvent.change(screen.getByLabelText("Năm duyệt"), { target: { value: "2025" } });
   expect(within(region()).queryByText("MS/ETA")).toBeNull();
   expect(screen.queryByText(/SLA/)).toBeNull();
+});
+
+it("counts offers per Job like the Excel offer columns and uses accepted offers as recruited", () => {
+  const stats = offerStatsByJob(offersFixture);
+  expect(stats.get("b")).toMatchObject({ offered: 2, accepted: 1, refused: 1, pending: 0 });
+  expect(stats.get("a")).toMatchObject({ offered: 1, accepted: 0, pending: 1 });
+  const [a, b] = withOfferStats(jobs, stats);
+  expect(jobHeadcount({ ...b, metrics: metrics(0) })).toMatchObject({ recruited: 1, cancelled: 1 });
+  expect(excelStatus(a)).toBe("Processing");
+  expect(excelStatus(b)).toBe("Closed");
+  expect(excelStatus(jobs[2])).toBe("Cancelled");
+  expect(excelStatus(jobs[3])).toBe("On Hold");
+});
+
+it("builds Excel rows with Duration (CD), OB deviation and Guidelines checks", () => {
+  const report = withOfferStats(requestedJobs(jobs, emptyFilters), offerStatsByJob(offersFixture));
+  report[1] = { ...report[1], expected_onboard_date: "2026-04-15" };
+  const rows = excelRows(report, "2026-03-12");
+  expect(rows[0]).toMatchObject({ status: "Processing", duration: 10, offered: 1, offerCheck: 1, issues: [] });
+  expect(rows[1]).toMatchObject({ status: "Closed", duration: 30, joinerName: "Cand 1", joinerDate: "2026-04-20", obDeviation: 5, offerCheck: 0 });
+  expect(rows[2].issues).toEqual(["missingApproved", "missingClosed"]);
+  const bad = excelRows([{ ...jobs[1], closed_date: "2026-03-01" }], "2026-03-12")[0];
+  expect(bad.issues).toContain("negativeDuration");
+  const csv = excelCsv(rows);
+  expect(csv.split("\r\n")[0]).toContain("Duration (CD)");
+  expect(csv).not.toContain("Planning GB");
+});
+
+it("neutralises spreadsheet formulas in the CSV export", () => {
+  const rows = excelRows([{ ...jobs[0], title: "=HYPERLINK(1)", remarks: "a,b" }], "2026-03-12");
+  const csv = excelCsv(rows);
+  expect(csv).toContain("'=HYPERLINK(1)");
+  expect(csv).toContain('"a,b"');
 });

@@ -19,6 +19,8 @@ import {
   type JobOpeningFields,
 } from "@/lib/admin-jobs";
 import { talentSupplyModels } from "@/lib/talent-supply";
+import { emptyJobExcelFields, isDriveUrl, pickJobExcelFields } from "@/lib/job-report-fields";
+import JobExcelFieldset from "./job-excel-fields";
 import { useLanguage } from "./language";
 import styles from "./admin-workspace.module.css";
 const blank: JobOpeningFields = {
@@ -38,6 +40,7 @@ const blank: JobOpeningFields = {
   talent_supply_model: "HIRING",
   approved_date: null,
   closed_date: null,
+  ...emptyJobExcelFields,
 };
 export default function AdminConsole({
   jobs,
@@ -107,6 +110,7 @@ export default function AdminConsole({
         talent_supply_model: job.talent_supply_model || "",
         approved_date: job.approved_date || null,
         closed_date: job.closed_date || null,
+        ...pickJobExcelFields(job),
       });
     } catch (e) {
       if (seq !== ticket.current) return;
@@ -167,7 +171,7 @@ export default function AdminConsole({
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (frozen || (draftId && !editing)) return;
+    if (frozen || (draftId && !editing) || !isDriveUrl(form.sr_drive_url)) return;
     const action = (e.nativeEvent as SubmitEvent)
       .submitter as HTMLButtonElement | null;
     void save({
@@ -439,6 +443,13 @@ export default function AdminConsole({
               )}
             </div>
           </fieldset>
+          <JobExcelFieldset
+            value={form}
+            onChange={change}
+            disabled={frozen || (!!draftId && !editing)}
+            fieldsClass={styles.fields}
+            wideClass={styles.wide}
+          />
           <footer className={`${styles.actions} ${styles.saveActions}`}>
             <button
               type="submit"

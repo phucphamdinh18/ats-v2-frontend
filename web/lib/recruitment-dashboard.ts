@@ -1,5 +1,6 @@
 import type { Job } from "./policy";
-import { talentSupplyModels } from "./talent-supply";
+import { talentSupplyLabel, talentSupplyModels } from "./talent-supply";
+import type { WorkflowOffer } from "./offer-approval";
 
 /**
  * Read-only recruitment dashboard model, modelled on the weekly recruitment report.
@@ -70,7 +71,9 @@ function emptyRow(key: string, section = ""): DashboardRow {
 export function jobHeadcount(job: Job) {
   const requested = headcountOf(job);
   const hired = job.metrics ? job.metrics.hired_count ?? 0 : 0;
-  const recruited = job.status === "FILLED" ? requested : Math.min(hired, requested);
+  // Excel: #Recruited HC = #Offer accepted. ATS also counts hires, so use whichever is higher.
+  const accepted = (job as ReportJob).offerStats?.accepted ?? 0;
+  const recruited = job.status === "FILLED" ? requested : Math.min(Math.max(hired, accepted), requested);
   const open = requested - recruited;
   const cancelled = ENDED_STATES.has(job.status) ? open : 0;
   const remaining = OPEN_STATES.has(job.status) ? open : 0;
@@ -186,3 +189,159 @@ export function filterOptions(jobs: Job[]) {
     models: unique(requested.map(modelKey)).sort((a, b) => modelOrder(a, b)),
   };
 }
+
+/* ---------- Excel "2026 Recruitment Report" sheet: one row per Job ---------- */
+
+export type OfferStats = {
+  offered: number; accepted: number; refused: number; pending: number;
+  joiners: { name: string; startDate: string | null; level: string | null }[];
+};
+export type ReportJob = Job & { offerStats?: OfferStats };
+
+const SENT_STATES = new Set(["SENT", "ACCEPTED", "DECLINED", "EXPIRED"]);
+/** Offers per Job. Offered = sent to the candidate; refused = declined or expired without an answer. */
+export function offerStatsByJob(offers: WorkflowOffer[]): Map<string, OfferStats> {
+  const out = new Map<string, OfferStats>();
+  for (const offer of offers) {
+    if (!offer.job_id || !SENT_STATES.has(offer.status)) continue;
+    const stats = out.get(offer.job_id) || { offered: 0, accepted: 0, refused: 0, pending: 0, joiners: [] };
+    stats.offered++;
+    if (offer.status === "ACCEPTED") {
+      stats.accepted++;
+      const fields = offer.snapshot || offer.fields;
+      stats.joiners.push({ name: offer.candidate_name, startDate: fields?.start_date || null, level: fields?.level || null });
+    } else if (offer.status === "SENT") stats.pending++;
+    else stats.refused++;
+    out.set(offer.job_id, stats);
+  }
+  return out;
+}
+export function withOfferStats(jobs: Job[], stats: Map<string, OfferStats> | null): ReportJob[] {
+  return stats ? jobs.map((job) => ({ ...job, offerStats: stats.get(job.id) || { offered: 0, accepted: 0, refused: 0, pending: 0, joiners: [] } })) : jobs;
+}
+
+export type ExcelStatus = "Processing" | "On Hold" | "Closed" | "Cancelled";
+/** ATS Job status mapped to the Excel STATUS droplist. */
+export function excelStatus(job: Job): ExcelStatus | null {
+  if (job.status === "OPEN") return "Processing";
+  if (job.status === "ON_HOLD" || job.status === "PAUSED") return "On Hold";
+  if (job.status === "FILLED") return "Closed";
+  if (job.status === "CANCELLED") return "Cancelled";
+  if (job.status === "CLOSED") return jobHeadcount(job).recruited > 0 ? "Closed" : "Cancelled";
+  return null;
+}
+const DAY = 86_400_000;
+const days = (from: string, to: string) => {
+  const value = Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / DAY);
+  return Number.isFinite(value) ? value : null;
+};
+/** Excel Duration (CD): Closed/Cancelled = closed − approved; Processing = today − approved; otherwise blank. */
+export function durationDays(job: Job, today: string): number | null {
+  const status = excelStatus(job);
+  if (!job.approved_date) return null;
+  if (status === "Closed" || status === "Cancelled") return job.closed_date ? days(job.approved_date, job.closed_date) : null;
+  if (status === "Processing") return days(job.approved_date, today);
+  return null;
+}
+
+export type ExcelRow = {
+  job: ReportJob; no: number; status: ExcelStatus | null; duration: number | null;
+  requested: number; recruited: number; cancelled: number; remaining: number;
+  applications: number | null; shortlisted: number | null; interview: number | null;
+  offered: number | null; accepted: number | null; refused: number | null; offerCheck: number | null;
+  joinerName: string; joinerLevel: string; joinerDate: string | null; obDeviation: number | null;
+  issues: string[];
+};
+export type ExcelIssue = "negativeDuration" | "missingApproved" | "missingClosed" | "offerOpen" | "obBeforeApproved";
+
+/** Builds the Excel sheet rows and the Guidelines validation checks for each Job. */
+export function excelRows(jobs: ReportJob[], today: string): ExcelRow[] {
+  return jobs.map((job, index) => {
+    const hc = jobHeadcount(job);
+    const status = excelStatus(job);
+    const duration = durationDays(job, today);
+    const stats = job.offerStats;
+    const joiners = stats?.joiners || [];
+    const joinerDate = joiners.map((j) => j.startDate).filter((d): d is string => !!d).sort()[0] || null;
+    // Excel OB Date Deviation: blank for Cancelled/Processing, otherwise joiner OB date − expected OB date.
+    const obDeviation = status !== "Closed" || !joinerDate || !job.expected_onboard_date ? null : days(job.expected_onboard_date, joinerDate);
+    const offerCheck = stats ? stats.offered - stats.accepted - stats.refused : null;
+    const issues: ExcelIssue[] = [];
+    if (duration != null && duration < 0) issues.push("negativeDuration");
+    if (!job.approved_date) issues.push("missingApproved");
+    if ((status === "Closed" || status === "Cancelled") && !job.closed_date) issues.push("missingClosed");
+    if ((status === "Closed" || status === "Cancelled") && offerCheck) issues.push("offerOpen");
+    const m = job.metrics;
+    return {
+      job, no: index + 1, status, duration, ...hc,
+      applications: m ? m.total_candidates : null,
+      shortlisted: m ? m.screening_count : null,
+      interview: m ? m.interview_count : null,
+      offered: stats ? stats.offered : null, accepted: stats ? stats.accepted : null, refused: stats ? stats.refused : null,
+      offerCheck,
+      joinerName: joiners.map((j) => j.name).join(", "),
+      joinerLevel: [...new Set(joiners.map((j) => j.level).filter(Boolean))].join(", "),
+      joinerDate, obDeviation, issues,
+    };
+  });
+}
+
+/** Columns in the same order as the Excel sheet (columns the ATS does not hold are left out). */
+export const excelColumns: [string, (row: ExcelRow) => string | number | null | undefined][] = [
+  ["No.", (r) => r.no],
+  ["Talent Supply Model", (r) => talentSupplyLabel(r.job.talent_supply_model)],
+  ["Section", (r) => r.job.section],
+  ["Dept", (r) => r.job.business_unit],
+  ["Group", (r) => r.job.hiring_group],
+  ["Position", (r) => r.job.title],
+  ["SR Link (Google Drive)", (r) => r.job.sr_drive_url],
+  ["SR REF Code", (r) => r.job.job_code],
+  ["Total HCs", (r) => r.requested],
+  ["Target Level", (r) => (r.job.level == null ? null : `L${r.job.level}`)],
+  ["YoE (Years)", (r) => r.job.years_of_experience],
+  ["Expected OB Date", (r) => r.job.expected_onboard_date],
+  ["Location", (r) => r.job.location],
+  ["Domain", (r) => r.job.domain],
+  ["Skill Name", (r) => r.job.skill_name],
+  ["Skill Classification", (r) => r.job.skill_classification],
+  ["Talent Scarcity Level", (r) => r.job.talent_scarcity],
+  ["Approved Date", (r) => r.job.approved_date],
+  ["Closed Date", (r) => r.job.closed_date],
+  ["Duration (CD)", (r) => r.duration],
+  ["STATUS", (r) => r.status],
+  ["#Requested HC", (r) => r.requested],
+  ["#Recruited HC", (r) => r.recruited],
+  ["#Cancelled HC", (r) => r.cancelled],
+  ["#Remaining HC", (r) => r.remaining],
+  ["#Application", (r) => r.applications],
+  ["#Shortlisted", (r) => r.shortlisted],
+  ["#Interview", (r) => r.interview],
+  ["#Offered", (r) => r.offered],
+  ["#Offer accepted", (r) => r.accepted],
+  ["#Offer refused", (r) => r.refused],
+  ["New Joiner_Full Name", (r) => r.joinerName],
+  ["New Joiner_Level", (r) => r.joinerLevel],
+  ["New Joiner_OB Date", (r) => r.joinerDate],
+  ["OB Date Deviation", (r) => r.obDeviation],
+  ["Remarks", (r) => r.job.remarks],
+  ["#Offer - #Offer accepted - #Offer refused", (r) => r.offerCheck],
+];
+
+export function excelCsv(rows: ExcelRow[]): string {
+  const cell = (value: string | number | null | undefined) => {
+    const text = value == null ? "" : String(value);
+    // Keep spreadsheet formulas from running when the CSV is opened in Excel.
+    const safe = /^[=+\-@\t\r]/.test(text) && typeof value !== "number" ? `'${text}` : text;
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const lines = [excelColumns.map(([name]) => cell(name)).join(",")];
+  for (const row of rows) lines.push(excelColumns.map(([, get]) => cell(get(row))).join(","));
+  return "\ufeff" + lines.join("\r\n");
+}
+
+export const dimensionKeys = {
+  domain: (job: Job) => job.domain?.trim() || UNSET,
+  skill_classification: (job: Job) => job.skill_classification?.trim() || UNSET,
+  talent_scarcity: (job: Job) => job.talent_scarcity?.trim() || UNSET,
+  hiring_group: (job: Job) => job.hiring_group?.trim() || UNSET,
+} as const;

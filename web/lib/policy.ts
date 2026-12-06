@@ -19,6 +19,15 @@ export type Job = {
   talent_supply_model?: string | null;
   approved_date?: string | null;
   closed_date?: string | null;
+  hiring_group?: string | null;
+  sr_drive_url?: string | null;
+  years_of_experience?: string | null;
+  expected_onboard_date?: string | null;
+  domain?: string | null;
+  skill_name?: string | null;
+  skill_classification?: string | null;
+  talent_scarcity?: string | null;
+  remarks?: string | null;
   sla_target_workdays?: number | null;
   metrics?: {
     total_candidates: number; new_count: number; screening_count: number;

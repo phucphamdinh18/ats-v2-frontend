@@ -1,3 +1,4 @@
+import type { JobExcelFields } from "./job-report-fields";
 import type { Job } from "./policy";
 import { ApiError, getClient } from "./supabase";
 
@@ -163,7 +164,7 @@ export function setAdminUserActive(userId: string, enabled: boolean) {
   });
 }
 
-export type JobOpeningFields = {
+export type JobOpeningFields = JobExcelFields & {
   title: string;
   business_unit: string;
   location: string;
@@ -242,7 +243,7 @@ export function assignJobRecruiter(input: {
   });
 }
 
-export type JobEditFields = {
+export type JobEditFields = JobExcelFields & {
  title: string; business_unit: string | null; location: string | null;
  level: number | null; function_group: string | null; hiring_season: string | null;
  req_date: string | null; request_type: string | null; priority: string | null; replacement_for: string | null;

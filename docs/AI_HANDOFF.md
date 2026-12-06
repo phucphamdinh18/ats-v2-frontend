@@ -70,6 +70,13 @@
 - Báo cáo toàn Job thuộc khu vực Reports/Recruitment report hoặc trang Dashboard riêng đã được Peter xác nhận. Khi làm báo cáo, giữ lại Recruitment Analysis theo từng Job và logic pipeline hiện có.
 - **Bài học khi publish Preview:** workflow “Publish isolated Google Calendar preview” phải được chạy từ `main` với input `preview_ref=preview/recruitment-report-dashboard-2026-12-06`; không để giá trị mặc định của Calendar branch. Run #162 đã publish thành công commit `33ac1b8`. Sau mọi thay đổi của Claude/ChatGPT, kiểm tra diff trên `bosch-jobs-master.tsx` và log checkout SHA trong workflow; tên nhánh đúng không đảm bảo nội dung Job vẫn đúng nếu commit mới đã thay đổi nó.
 
+### Đồng bộ báo cáo với file Excel + sửa Home — 06/12 (chiều)
+- Home: không còn tự tải lại mỗi phút với màn hình "Đang tải". Chỉ âm thầm cập nhật khi quay lại tab, tối đa 5 phút/lần; nút Refresh vẫn tải ngay. Cột Priority queue có độ rộng cố định nên thẳng hàng giữa các dòng.
+- TEST migration `job_excel_fields_20261206` (Peter duyệt): thêm vào `jobs` các cột theo sheet "2026 Recruitment Report": `hiring_group` (Group), `sr_drive_url` (SR link, **chỉ nhận link Google Drive**), `years_of_experience`, `expected_onboard_date`, `domain`, `skill_name`, `skill_classification`, `talent_scarcity`, `remarks`. Danh sách chọn lấy từ sheet Index. **Không có Planning GB** (Peter bỏ). RPC tạo/sửa Job đã cập nhật. File: `docs/migrations/20261206_job_excel_fields.sql`; rollback trong `ats-fixes/rollback/job_excel_fields_before_20261206.sql`. PROD cần chạy giống vậy.
+- Form tạo/sửa Job có phần "Thông tin báo cáo tuyển dụng" (`web/components/job-excel-fields.tsx`, `web/lib/job-report-fields.ts`).
+- Báo cáo tuyển dụng tính theo công thức Excel (`web/lib/recruitment-dashboard.ts`): STATUS (OPEN→Processing, ON_HOLD/PAUSED→On Hold, FILLED→Closed, CLOSED có người→Closed, còn lại→Cancelled); Duration (CD) = ngày đóng − ngày duyệt khi Closed/Cancelled, hôm nay − ngày duyệt khi Processing; #Recruited = offer được nhận (hoặc số hire nếu lớn hơn, tối đa Số HC); #Remaining = yêu cầu − đã tuyển − hủy; #Offered/accepted/refused lấy từ Offer (refused = DECLINED hoặc EXPIRED); OB Date Deviation = ngày OB của người mới − ngày OB dự kiến; cột kiểm tra #Offer − accepted − refused. Có bảng chi tiết theo Job, xuất CSV đúng thứ tự cột Excel, phân tích theo Domain/Skill classification/Khan hiếm/Group và danh sách kiểm tra dữ liệu theo sheet Guidelines.
+- Còn thiếu so với Excel: cột HRL-TA Partner và Hiring Manager trong bảng (dữ liệu có trong Team của Job), shortlist TA/HM tách riêng, kênh tuyển người mới, HC được duyệt, chỉ tiêu và insight.
+
 ### Bỏ SLA khỏi giao diện — 06/12
 - SLA đã bỏ khỏi Home, chi tiết Job, chi tiết hồ sơ, form Job. Dữ liệu `job_sla_rules` vẫn giữ. Ô "hiring season" bị ẩn và tự để "Normal Time" vì backend vẫn cần bộ ba level/group/season.
 - Ngoại lệ: trang Job openings của Peter vẫn đọc `job_sla_rules` như bản gốc `33ac1b8` (không sửa).
@@ -93,7 +100,7 @@
 - Bỏ đường gửi lại qua Gmail không còn dùng (M5).
 
 ### Trước khi lên production
-- Chạy trên PROD đúng các migration đã chạy trên TEST: `retire_legacy_offer_create`, `preview_approval_request_email`, `job_report_fields_20261206`, và pg_cron `expire_due_offers`.
+- Chạy trên PROD đúng các migration đã chạy trên TEST: `retire_legacy_offer_create`, `preview_approval_request_email`, `job_report_fields_20261206`, `job_excel_fields_20261206`, và pg_cron `expire_due_offers`.
 - Trên PROD, người nhận email không được giới hạn vào hộp thư test.
 - Đưa code từ nhánh Preview lên `main` theo từng đợt nhỏ, có kiểm tra.
 - Chọn cách gửi email cho production: giữ Apps Script, Gmail API, hay mua domain + Resend (hướng Peter đang nghiêng tới khi có domain).
