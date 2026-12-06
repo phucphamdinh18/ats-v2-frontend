@@ -19,7 +19,7 @@ import {
   type JobOpeningFields,
 } from "@/lib/admin-jobs";
 import { talentSupplyModels } from "@/lib/talent-supply";
-import { emptyJobExcelFields, isDriveUrl, pickJobExcelFields } from "@/lib/job-report-fields";
+import { emptyJobExcelFields, isDriveUrl, locations, pickJobExcelFields, positionTypes } from "@/lib/job-report-fields";
 import JobExcelFieldset from "./job-excel-fields";
 import { useLanguage } from "./language";
 import styles from "./admin-workspace.module.css";
@@ -308,8 +308,10 @@ export default function AdminConsole({
                 <input
                   maxLength={120}
                   value={form.location}
+                  list="ats-job-locations"
                   onChange={(e) => change("location", e.target.value)}
                 />
+                <datalist id="ats-job-locations">{locations.map((v) => <option key={v} value={v} />)}</datalist>
               </label>
               <label className={styles.wide}>
                 {tr("Mã Job", "Job code")}
@@ -405,18 +407,15 @@ export default function AdminConsole({
                 />
               </label>
               <label>
-                {tr("Loại yêu cầu", "Request type")}
+                Position Type
                 <select
                   value={form.request_type}
                   onChange={(e) => {
                     change("request_type", e.target.value);
-                    if (e.target.value === "NEW") change("replacement_for", "");
+                    if (e.target.value !== "REPLACEMENT") change("replacement_for", "");
                   }}
                 >
-                  <option value="NEW">{tr("Tuyển mới", "New hire")}</option>
-                  <option value="REPLACEMENT">
-                    {tr("Thay thế", "Replacement")}
-                  </option>
+                  {positionTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label>
@@ -449,6 +448,7 @@ export default function AdminConsole({
             disabled={frozen || (!!draftId && !editing)}
             fieldsClass={styles.fields}
             wideClass={styles.wide}
+            model={form.talent_supply_model}
           />
           <footer className={`${styles.actions} ${styles.saveActions}`}>
             <button

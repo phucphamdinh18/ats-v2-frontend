@@ -3,6 +3,7 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { readViewState, writeViewState } from "@/lib/view-state";
 import { durationDays, excelStatus, jobHeadcount } from "@/lib/recruitment-dashboard";
+import { positionTypeLabel } from "@/lib/job-report-fields";
 import { useLanguage } from "./language";
 import JobTeamAccess, { JobTeamDirectory } from "./job-team-access";
 import BoschOffersWorkspace from "./bosch-offers-workspace";
@@ -138,13 +139,13 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
           <dt>Group</dt><dd>{job.hiring_group || "—"}</dd>
           <dt>{en ? "Function" : "Nhóm chức năng"}</dt><dd>{job.function_group || "—"}</dd>
           <dt>{en ? "Location" : "Địa điểm"}</dt><dd>{job.location || "—"}</dd>
-          <dt>{en ? "Level" : "Cấp bậc"}</dt><dd>{job.level == null ? "—" : `L${job.level}`}</dd>
+          <dt>Target level</dt><dd>{job.target_level || (job.level == null ? "—" : `L${job.level}`)}</dd>
           <dt>{en ? "YoE (years)" : "Kinh nghiệm (năm)"}</dt><dd>{job.years_of_experience || "—"}</dd>
           <dt>{en ? "SR link" : "Link SR"}</dt><dd>{job.sr_drive_url ? <a href={job.sr_drive_url} target="_blank" rel="noreferrer noopener">{en ? "Open Google Drive" : "Mở Google Drive"}</a> : "—"}</dd>
         </dl></section>
         <section className={styles.detailPane}><h3>{en ? "Hiring Settings" : "Thông số tuyển dụng"}</h3><dl className={styles.facts}>
           <dt>{en ? "Request date" : "Ngày Req"}</dt><dd>{readableDate(job.req_date, locale)}</dd>
-          <dt>{en ? "Request type" : "Loại yêu cầu"}</dt><dd>{job.request_type === "NEW" ? (en ? "New headcount" : "Tuyển mới") : job.request_type === "REPLACEMENT" ? (en ? "Replacement" : "Thay thế") : "—"}</dd>
+          <dt>Position Type</dt><dd>{positionTypeLabel(job.request_type) || "—"}</dd>
           <dt>{en ? "Replacement for" : "Thay thế cho"}</dt><dd>{job.replacement_for || "—"}</dd>
           <dt>{en ? "Headcount" : "Số HC"}</dt><dd>{job.headcount ?? "—"}</dd>
           <dt>{en ? "Talent supply model" : "Mô hình nguồn"}</dt><dd>{talentSupplyLabel(job.talent_supply_model) || "—"}</dd>
@@ -161,6 +162,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
           <dt>{en ? "Remarks" : "Ghi chú"}</dt><dd>{job.remarks || "—"}</dd>
         </dl></section>
         <section className={styles.detailPane}><h3>{en ? "Recruitment report status" : "Trạng thái theo báo cáo"}</h3><dl className={styles.facts}>
+          <dt>{en ? "New Joiner channel" : "Kênh tuyển người mới"}</dt><dd>{job.new_joiner_channel || "—"}</dd>
           <dt>STATUS</dt><dd>{excelStatus(job) || "—"}</dd>
           <dt>Duration (CD)</dt><dd>{reportDuration == null ? "—" : `${reportDuration} ${en ? "days" : "ngày"}`}</dd>
           <dt>{en ? "Requested HC" : "HC yêu cầu"}</dt><dd>{reportHc.requested}</dd>

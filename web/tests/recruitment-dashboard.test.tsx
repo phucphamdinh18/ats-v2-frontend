@@ -92,3 +92,18 @@ it("neutralises spreadsheet formulas in the CSV export", () => {
   expect(csv).toContain("'=HYPERLINK(1)");
   expect(csv).toContain('"a,b"');
 });
+
+it("applies the Guidelines status rules", () => {
+  // Fully recruited but still Open: Closed with Remaining 0, flagged to close the Job (rule 1.1/1.3).
+  const full = { ...jobs[0], headcount: 1, metrics: metrics(1) };
+  expect(excelStatus(full)).toBe("Closed");
+  const [row] = excelRows([full], "2026-03-12");
+  expect(row).toMatchObject({ status: "Closed", remaining: 0, recruited: 1 });
+  expect(row.issues).toContain("stillOpen");
+  // Intern Intake needs target level Intern; Internal mobility needs Normal IJR / Org re-assignment.
+  expect(excelRows([{ ...jobs[3], target_level: "L50" }], "2026-06-01")[0].issues).toContain("internLevel");
+  expect(excelRows([{ ...jobs[3], target_level: "Intern" }], "2026-06-01")[0].issues).not.toContain("internLevel");
+  const mobility = { ...jobs[4], talent_supply_model: "INTERNAL_MOBILITY" };
+  expect(excelRows([mobility], "2026-03-12")[0].issues).toContain("mobilityChannel");
+  expect(excelRows([{ ...mobility, new_joiner_channel: "Normal IJR" }], "2026-03-12")[0].issues).not.toContain("mobilityChannel");
+});

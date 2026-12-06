@@ -11,7 +11,7 @@ export type Job = {
   function_group?: "Tech/Product" | "Non-Tech/Non-Product" | null;
   hiring_season?: "High Time" | "Normal Time" | null;
   req_date?: string | null;
-  request_type?: "NEW" | "REPLACEMENT" | null;
+  request_type?: "NEW" | "REPLACEMENT" | "INTERNSHIP" | null;
   priority?: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;
   replacement_for?: string | null;
   headcount?: number | null;
@@ -28,6 +28,8 @@ export type Job = {
   skill_classification?: string | null;
   talent_scarcity?: string | null;
   remarks?: string | null;
+  target_level?: string | null;
+  new_joiner_channel?: string | null;
   sla_target_workdays?: number | null;
   metrics?: {
     total_candidates: number; new_count: number; screening_count: number;

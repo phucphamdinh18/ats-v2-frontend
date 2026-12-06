@@ -182,7 +182,7 @@ export default function Workspace() {
         const jobRows: Job[] = [];
         for (let offset = 0; ; offset += 100) {
           const result = await client.from("jobs")
-            .select("id,job_code,title,status,business_unit,location,level,function_group,hiring_season,req_date,request_type,priority,replacement_for,headcount,section,talent_supply_model,approved_date,closed_date,hiring_group,sr_drive_url,years_of_experience,expected_onboard_date,domain,skill_name,skill_classification,talent_scarcity,remarks")
+            .select("id,job_code,title,status,business_unit,location,level,function_group,hiring_season,req_date,request_type,priority,replacement_for,headcount,section,talent_supply_model,approved_date,closed_date,hiring_group,sr_drive_url,years_of_experience,expected_onboard_date,domain,skill_name,skill_classification,talent_scarcity,remarks,target_level,new_joiner_channel")
             .order("job_code").order("id").range(offset, offset + 99);
           if (result.error) throw result.error;
           if (!gate.current.current(ticket)) return;

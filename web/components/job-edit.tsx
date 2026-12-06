@@ -3,7 +3,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {BriefcaseBusiness,Save,ShieldCheck,RefreshCw} from "lucide-react";
 import {getJobEdit,updateJobEdit,type JobEditCommand,type JobEditFields,type JobOpeningEditor} from "@/lib/admin-jobs";
 import {talentSupplyModels} from "@/lib/talent-supply";
-import {jobExcelKeys,pickJobExcelFields,isDriveUrl} from "@/lib/job-report-fields";
+import {jobExcelKeys,pickJobExcelFields,isDriveUrl,locations,positionTypes} from "@/lib/job-report-fields";
 import JobExcelFieldset from "./job-excel-fields";
 import {ApiError} from "@/lib/supabase";
 import {useLanguage} from "./language";
@@ -62,7 +62,7 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
     <label className={styles.wide}>{tr("Tên vị trí","Job title")}<input required minLength={3} maxLength={180} value={form.title} onChange={e=>set("title",e.target.value)}/></label>
     <label>Section<input maxLength={120} placeholder="MS/ESB" value={form.section||""} onChange={e=>set("section",e.target.value||null)}/></label>
     <label>{tr("Phòng ban (Dept)","Department")}<input maxLength={120} value={form.business_unit||""} onChange={e=>set("business_unit",e.target.value||null)}/></label>
-    <label>{tr("Địa điểm","Location")}<input maxLength={120} value={form.location||""} onChange={e=>set("location",e.target.value||null)}/></label>
+    <label>{tr("Địa điểm","Location")}<input maxLength={120} list="ats-edit-locations" value={form.location||""} onChange={e=>set("location",e.target.value||null)}/><datalist id="ats-edit-locations">{locations.map(v=><option key={v} value={v}/>)}</datalist></label>
    </div></fieldset>
    <fieldset disabled={frozen}><legend>{tr("Yêu cầu tuyển dụng","Hiring requirements")}</legend><div className={styles.fields}>
     <label>Level<select value={form.level??""} onChange={e=>set("level",e.target.value===""?null:Number(e.target.value))}><option value="">{unset}</option>{Array.from({length:16},(_,i)=>15-i).map(v=><option key={v} value={v}>{v}</option>)}</select></label>
@@ -72,11 +72,11 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
     <label>{tr("Ngày duyệt","Approved date")}<input type="date" value={form.approved_date||""} onChange={e=>set("approved_date",e.target.value||null)}/></label>
     <label>{tr("Ngày đóng","Closed date")}<input type="date" min={form.approved_date||undefined} value={form.closed_date||""} onChange={e=>set("closed_date",e.target.value||null)}/></label>
     <label>{tr("Ngày yêu cầu","Requisition date")}<input type="date" value={form.req_date||""} onChange={e=>set("req_date",e.target.value||null)}/></label>
-    <label>{tr("Loại yêu cầu","Request type")}<select value={form.request_type||""} onChange={e=>{set("request_type",e.target.value||null);if(e.target.value!=="REPLACEMENT")set("replacement_for",null);}}><option value="">{unset}</option><option value="NEW">{tr("Tuyển mới","New hire")}</option><option value="REPLACEMENT">{tr("Thay thế","Replacement")}</option></select></label>
+    <label>Position Type<select value={form.request_type||""} onChange={e=>{set("request_type",e.target.value||null);if(e.target.value!=="REPLACEMENT")set("replacement_for",null);}}><option value="">{unset}</option>{positionTypes.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
     <label>{tr("Ưu tiên","Priority")}<select value={form.priority||""} onChange={e=>set("priority",e.target.value||null)}><option value="">{unset}</option>{["CRITICAL","HIGH","NORMAL","LOW"].map(v=><option key={v}>{v}</option>)}</select></label>
     {form.request_type==="REPLACEMENT"&&<label className={styles.wide}>{tr("Thay thế vị trí","Replacement for")}<input required maxLength={180} value={form.replacement_for||""} onChange={e=>set("replacement_for",e.target.value||null)}/></label>}
    </div></fieldset>
-   <JobExcelFieldset value={form} onChange={set} disabled={frozen} fieldsClass={styles.fields} wideClass={styles.wide}/>
+   <JobExcelFieldset value={form} onChange={set} disabled={frozen} fieldsClass={styles.fields} wideClass={styles.wide} model={form.talent_supply_model}/>
    <footer className={`${styles.actions} ${styles.saveActions}`}><button type="button" disabled={busy||!!pending} onClick={onCancel}>{tr("Hủy","Cancel")}</button>
     <button type="submit" className={styles.primary} disabled={frozen||!Object.keys(changes).length||!isDriveUrl(form.sr_drive_url)}><Save size={22}/>{tr("Lưu thay đổi","Save changes")}</button></footer>
   </form><aside className={styles.side}><section className={styles.card}><h3>{tr("Sửa thông tin Job","Edit Job information")}</h3><p className={styles.muted}>{tr("Mã Job và trạng thái được giữ nguyên. Việc sửa không thay đổi team, hồ sơ ứng viên, lịch phỏng vấn hoặc Offer.","Job code and status stay unchanged. Editing does not change the team, applications, interviews or Offers.")}</p><p className={styles.muted}>{tr("Số HC, Section, mô hình nguồn, ngày duyệt/đóng và phần Thông tin báo cáo được dùng cho Báo cáo tuyển dụng (theo file Excel). Các trường chưa thiết lập sẽ giữ trống nếu bạn không sửa.","Headcount, section, supply model, approved/closed dates and the report details feed the recruitment report (Excel layout). Unset fields remain unset unless edited.")}</p></section></aside></div>}

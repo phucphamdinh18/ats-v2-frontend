@@ -82,6 +82,12 @@
 - Job detail (tab Chi tiết) có thêm Group, YoE, link SR, ngày OB dự kiến, khối "Hồ sơ kỹ năng" và "Trạng thái theo báo cáo".
 - SLA không còn hiển thị ở đâu trong UI. `workspace.tsx` vẫn tải `job_sla_rules` (chỉ để tương thích dữ liệu).
 
+### Danh sách chọn theo sheet Index + luật Guidelines — 06/12 (Peter yêu cầu)
+- TEST migration `job_excel_index_lists_20261206`: thêm `jobs.target_level` (Intern, L49–L54, SL1, SL1+, SL2, SL2+) và `jobs.new_joiner_channel` (11 kênh trong sheet Index); `request_type` nhận thêm `INTERNSHIP` (Position Type = New Hire / Replacement / Internship). Ràng buộc DB: Intern Intake → target level Intern; Internal mobility → kênh Normal IJR hoặc Org re-assignment. Edge Function `admin-jobs` v11 nhận INTERNSHIP và giới hạn body 8 KB (bản cũ v10 lưu trong `ats-fixes/rollback/admin-jobs_v10_before_20261206.ts`). Rollback SQL: `ats-fixes/rollback/job_excel_index_lists_before_20261206.sql`. File: `docs/migrations/20261206_job_excel_index_lists.sql`.
+- Level số (0–15) cũ vẫn giữ vì backend cần cho bộ ba level/group/season; UI và báo cáo ưu tiên Target level của Excel.
+- Báo cáo: Job tuyển đủ HC thì STATUS = Closed (Remaining 0), kể cả khi Job trong ATS còn Open, và có cảnh báo "hãy đóng Job". Kiểm tra thêm Intern Intake/level Intern và Internal mobility/kênh tuyển. CSV có thêm Position Type và New Joiner_ Channel.
+- Panel Job openings: khối Job-level Metrics chỉ còn Top source (Peter: pipeline đã hiện số liệu). Planning GB vẫn bỏ.
+
 ### Bỏ SLA khỏi giao diện — 06/12
 - SLA đã bỏ khỏi Home, chi tiết Job, chi tiết hồ sơ, form Job. Dữ liệu `job_sla_rules` vẫn giữ. Ô "hiring season" bị ẩn và tự để "Normal Time" vì backend vẫn cần bộ ba level/group/season.
 - Cập nhật 06/12 chiều: panel Job openings cũng đã bỏ SLA theo yêu cầu của Peter (xem mục trên).
@@ -105,7 +111,7 @@
 - Bỏ đường gửi lại qua Gmail không còn dùng (M5).
 
 ### Trước khi lên production
-- Chạy trên PROD đúng các migration đã chạy trên TEST: `retire_legacy_offer_create`, `preview_approval_request_email`, `job_report_fields_20261206`, `job_excel_fields_20261206`, và pg_cron `expire_due_offers`.
+- Chạy trên PROD đúng các migration đã chạy trên TEST: `retire_legacy_offer_create`, `preview_approval_request_email`, `job_report_fields_20261206`, `job_excel_fields_20261206`, `job_excel_index_lists_20261206` (và Edge Function `admin-jobs` v11), và pg_cron `expire_due_offers`.
 - Trên PROD, người nhận email không được giới hạn vào hộp thư test.
 - Đưa code từ nhánh Preview lên `main` theo từng đợt nhỏ, có kiểm tra.
 - Chọn cách gửi email cho production: giữ Apps Script, Gmail API, hay mua domain + Resend (hướng Peter đang nghiêng tới khi có domain).

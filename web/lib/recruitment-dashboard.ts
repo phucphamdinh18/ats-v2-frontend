@@ -1,6 +1,7 @@
 import type { Job } from "./policy";
 import { talentSupplyLabel, talentSupplyModels } from "./talent-supply";
 import type { WorkflowOffer } from "./offer-approval";
+import { positionTypeLabel } from "./job-report-fields";
 
 /**
  * Read-only recruitment dashboard model, modelled on the weekly recruitment report.
@@ -39,7 +40,7 @@ export function requestDate(job: Job): string | null {
   return value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value : null;
 }
 export function jobYear(job: Job): string | null { return requestDate(job)?.slice(0, 4) ?? null; }
-export function levelKey(job: Job): string { return job.level == null ? UNSET : `L${job.level}`; }
+export function levelKey(job: Job): string { return job.target_level || (job.level == null ? UNSET : `L${job.level}`); }
 export function unitKey(job: Job): string { return job.business_unit?.trim() || UNSET; }
 export function sectionKey(job: Job): string { return job.section?.trim() || UNSET; }
 export function locationKey(job: Job): string { return job.location?.trim() || UNSET; }
@@ -223,6 +224,10 @@ export function withOfferStats(jobs: Job[], stats: Map<string, OfferStats> | nul
 export type ExcelStatus = "Processing" | "On Hold" | "Closed" | "Cancelled";
 /** ATS Job status mapped to the Excel STATUS droplist. */
 export function excelStatus(job: Job): ExcelStatus | null {
+  if (job.status === "DRAFT") return null;
+  const hc = jobHeadcount(job);
+  // Guidelines 1.1/1.3: a Job whose HC is fully recruited is Closed (Remaining = 0), never Processing.
+  if ((job.status === "OPEN" || job.status === "ON_HOLD" || job.status === "PAUSED") && hc.requested > 0 && hc.recruited >= hc.requested) return "Closed";
   if (job.status === "OPEN") return "Processing";
   if (job.status === "ON_HOLD" || job.status === "PAUSED") return "On Hold";
   if (job.status === "FILLED") return "Closed";
@@ -252,7 +257,7 @@ export type ExcelRow = {
   joinerName: string; joinerLevel: string; joinerDate: string | null; obDeviation: number | null;
   issues: string[];
 };
-export type ExcelIssue = "negativeDuration" | "missingApproved" | "missingClosed" | "offerOpen" | "obBeforeApproved";
+export type ExcelIssue = "negativeDuration" | "missingApproved" | "missingClosed" | "offerOpen" | "stillOpen" | "internLevel" | "mobilityChannel";
 
 /** Builds the Excel sheet rows and the Guidelines validation checks for each Job. */
 export function excelRows(jobs: ReportJob[], today: string): ExcelRow[] {
@@ -271,6 +276,12 @@ export function excelRows(jobs: ReportJob[], today: string): ExcelRow[] {
     if (!job.approved_date) issues.push("missingApproved");
     if ((status === "Closed" || status === "Cancelled") && !job.closed_date) issues.push("missingClosed");
     if ((status === "Closed" || status === "Cancelled") && offerCheck) issues.push("offerOpen");
+    // Fully recruited in ATS but the Job is still Open/On Hold: close it and set the closed date.
+    if (status === "Closed" && ["OPEN", "ON_HOLD", "PAUSED"].includes(job.status)) issues.push("stillOpen");
+    // Guidelines 6 and 5.
+    if (job.talent_supply_model === "INTERN_INTAKE" && job.target_level !== "Intern") issues.push("internLevel");
+    if (job.talent_supply_model === "INTERNAL_MOBILITY" && hc.recruited > 0
+      && !(job.new_joiner_channel === "Normal IJR" || job.new_joiner_channel === "Org re-assignment")) issues.push("mobilityChannel");
     const m = job.metrics;
     return {
       job, no: index + 1, status, duration, ...hc,
@@ -296,8 +307,9 @@ export const excelColumns: [string, (row: ExcelRow) => string | number | null | 
   ["Position", (r) => r.job.title],
   ["SR Link (Google Drive)", (r) => r.job.sr_drive_url],
   ["SR REF Code", (r) => r.job.job_code],
+  ["Position Type", (r) => positionTypeLabel(r.job.request_type)],
   ["Total HCs", (r) => r.requested],
-  ["Target Level", (r) => (r.job.level == null ? null : `L${r.job.level}`)],
+  ["Target Level", (r) => r.job.target_level || (r.job.level == null ? null : `L${r.job.level}`)],
   ["YoE (Years)", (r) => r.job.years_of_experience],
   ["Expected OB Date", (r) => r.job.expected_onboard_date],
   ["Location", (r) => r.job.location],
@@ -322,6 +334,7 @@ export const excelColumns: [string, (row: ExcelRow) => string | number | null | 
   ["New Joiner_Full Name", (r) => r.joinerName],
   ["New Joiner_Level", (r) => r.joinerLevel],
   ["New Joiner_OB Date", (r) => r.joinerDate],
+  ["New Joiner_ Channel", (r) => r.job.new_joiner_channel],
   ["OB Date Deviation", (r) => r.obDeviation],
   ["Remarks", (r) => r.job.remarks],
   ["#Offer - #Offer accepted - #Offer refused", (r) => r.offerCheck],

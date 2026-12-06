@@ -304,9 +304,9 @@ it("Jobs Overview keeps the original table and requisition details in Job Snapsh
   expect(screen.queryByRole("columnheader", { name: "Loại Req / Ngày" })).toBeNull();
   expect(screen.queryByRole("columnheader", { name: "SLA mục tiêu" })).toBeNull();
   expect(screen.getByRole("complementary", { name: "Tóm tắt Job" })).toBeTruthy();
-  expect(screen.getByText("Loại yêu cầu").nextElementSibling?.textContent).toBe("Tuyển mới");
+  expect(screen.getByText("Position Type").nextElementSibling?.textContent).toBe("New Hire");
   expect(screen.getByText("Ngày Req").nextElementSibling?.textContent).toBe("15/10/2026");
-  expect(screen.getByText("Level").nextElementSibling?.textContent).toBe("L52");
+  expect(screen.getByText("Target level").nextElementSibling?.textContent).toBe("L52");
   expect(screen.getByText("Ưu tiên").nextElementSibling?.textContent).toBe("Cao");
   expect(screen.getAllByText("ATS-101").length).toBeGreaterThan(0);
   expect(screen.getByText("Nguồn chính").nextElementSibling?.textContent).toBe("—");
@@ -315,6 +315,8 @@ it("Jobs Overview keeps the original table and requisition details in Job Snapsh
   expect(snapshot.textContent).not.toContain("SLA");
   expect(within(snapshot).getByText("Hồ sơ kỹ năng")).toBeTruthy();
   expect(within(snapshot).getByText("Số HC")).toBeTruthy();
+  // Job-level metrics show only Top source; the hiring pipeline already shows the counts.
+  expect(within(snapshot).queryByText("Phỏng vấn")).toBeNull();
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "HIGH" } });
   expect(screen.queryByRole("button", { name: "Mở pipeline ATS Draft Role" })).toBeNull();
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "ALL" } });
