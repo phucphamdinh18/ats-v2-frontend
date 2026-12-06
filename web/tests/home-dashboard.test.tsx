@@ -159,11 +159,11 @@ it("multi-role Home switches perspective without granting privileges or fabricat
 });
 
 
-it("shows the Job SLA instead of TA assignment in Home tasks", async () => {
+it("shows the Job headcount instead of TA assignment in Home tasks", async () => {
  mock.tasks.mockResolvedValue([]);mock.interviews.mockResolvedValue([]);
  mock.recruiters.mockResolvedValue([{job_id:"j",user_id:"p",display_name:"Phuc",email:"p@test.invalid",ta_assignment:"PRIMARY"},{job_id:"j",user_id:"s",display_name:"Linh",email:"l@test.invalid",ta_assignment:"SUPPORT"}]);
- render(<Home {...props} roles={["ADMIN"]} jobs={[{id:"j",title:"Engineer",job_code:"J",status:"OPEN",sla_target_workdays:35,metrics:{new_count:1} as never}]}/>);
- await screen.findByText("SLA: 35 ngày làm việc");
+ render(<Home {...props} roles={["ADMIN"]} jobs={[{id:"j",title:"Engineer",job_code:"J",status:"OPEN",headcount:3,metrics:{new_count:1} as never}]}/>);
+ await screen.findByText("Số HC: 3");
  expect(screen.queryByText("Phuc (TA chính)")).toBeNull();
  expect(screen.queryByText("Linh (TA hỗ trợ)")).toBeNull();
 });
@@ -171,11 +171,12 @@ it("shows the Job SLA instead of TA assignment in Home tasks", async () => {
 it("filters the priority queue and renders only sourced Job attention fields", async () => {
  mock.tasks.mockResolvedValue([task(1)]);
  mock.interviews.mockImplementation(async (status: string) => status === "SCHEDULED" ? [interview(1)] : []);
- const job = {id:"job-attention",title:"Embedded Engineer",job_code:"EMB-1",status:"OPEN",priority:"HIGH" as const,sla_target_workdays:35,metrics:{total_candidates:2,new_count:2,screening_count:0,interview_count:0,hired_count:0,rejected_count:0,source_summary:[]}};
+ const job = {id:"job-attention",title:"Embedded Engineer",job_code:"EMB-1",status:"OPEN",priority:"HIGH" as const,headcount:3,metrics:{total_candidates:2,new_count:2,screening_count:0,interview_count:0,hired_count:0,rejected_count:0,source_summary:[]}};
  render(<Home {...props} roles={["ADMIN"]} jobs={[job]}/>);
  await screen.findByText("Xem 2 hồ sơ mới");
  expect(screen.getByRole("heading", {name:"Hàng đợi ưu tiên"})).toBeTruthy();
- expect(screen.getByRole("columnheader", {name:"SLA mục tiêu"})).toBeTruthy();
+ expect(screen.getByRole("columnheader", {name:"Số HC"})).toBeTruthy();
+ expect(screen.queryByText(/SLA/)).toBeNull();
  expect(screen.queryByText("Open applications")).toBeNull();
  fireEvent.click(screen.getByRole("button", {name:"Đánh giá hồ sơ (1)"}));
  expect(screen.getByText("Xem 2 hồ sơ mới")).toBeTruthy();

@@ -14,8 +14,8 @@
 .filters{display:flex;gap:12px;flex-wrap:wrap}
 .filters label{display:flex;flex-direction:column;gap:4px;min-width:0}
 .filters span{font-size:var(--ats-font-meta);font-weight:700;color:#425166}
-.filters select{min-width:180px;max-width:260px;padding:9px 11px;border:1px solid #cbd4df;border-radius:5px;background:#fff;color:#283a54}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.filters select{min-width:160px;max-width:240px;padding:9px 11px;border:1px solid #cbd4df;border-radius:5px;background:#fff;color:#283a54}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
 .kpi{display:flex;flex-direction:column;gap:2px;min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:7px;background:#fbfcfd}
 .kpi span{font-weight:700;color:#425166;overflow-wrap:anywhere}
 .kpi strong{font-size:28px;line-height:1.2;font-weight:800}
@@ -47,3 +47,5 @@
 .columnBar{display:block;width:100%;max-width:28px;min-height:2px;border-radius:3px 3px 0 0;background:var(--accent)}
 .column small{font-size:13px;color:var(--muted);white-space:nowrap}
 .gaps ul{margin:0;padding:14px 17px 16px 36px;display:grid;gap:6px;color:#34465f}
+.table td.textCell{text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:90px}
+.table thead th.textHead{text-align:left}

@@ -182,7 +182,7 @@ export default function Workspace() {
         const jobRows: Job[] = [];
         for (let offset = 0; ; offset += 100) {
           const result = await client.from("jobs")
-            .select("id,job_code,title,status,business_unit,location,level,function_group,hiring_season,req_date,request_type,priority,replacement_for")
+            .select("id,job_code,title,status,business_unit,location,level,function_group,hiring_season,req_date,request_type,priority,replacement_for,headcount,section,talent_supply_model,approved_date,closed_date")
             .order("job_code").order("id").range(offset, offset + 99);
           if (result.error) throw result.error;
           if (!gate.current.current(ticket)) return;
@@ -192,9 +192,6 @@ export default function Workspace() {
           if (page.length < 100) break;
           if (offset >= 100000) throw new Error("Danh sách Job quá lớn để tải đầy đủ. Liên hệ quản trị viên.");
         }
-        const rules = await client.from("job_sla_rules")
-          .select("level,function_group,hiring_season,target_workdays");
-        if (rules.error) throw rules.error;
         // Job metrics are optional for limited roles such as Interviewer. A 403
         // from this secondary request must not clear a valid ATS session.
         let overviewJobs: Awaited<ReturnType<typeof jobOverview>>["jobs"] = [];
@@ -204,14 +201,8 @@ export default function Workspace() {
           if (!(cause instanceof ApiError) || cause.status !== 403) throw cause;
         }
         const metricsByJob = new Map(overviewJobs.map((row) => [row.job_id, row]));
-        const byKey = new Map((rules.data || []).map((rule) =>
-          [`${rule.level}:${rule.function_group}:${rule.hiring_season}`, rule.target_workdays],
-        ));
         jobs = jobRows.map((job) => ({
           ...job,
-          sla_target_workdays: job.level != null && job.function_group && job.hiring_season
-            ? byKey.get(`${job.level}:${job.function_group}:${job.hiring_season}`) ?? null
-            : null,
           metrics: metricsByJob.get(job.id),
         }));
       }

@@ -11,6 +11,7 @@ import BoschJobInterviewReport from "./bosch-job-interview-report";
 import BoschJobActivity from "./bosch-job-activity";
 import OfferProposalActivity from "./offer-proposal-activity";
 import type { Job } from "@/lib/policy";
+import { talentSupplyLabel } from "@/lib/talent-supply";
 import { ArrowLeft, CalendarDays, CalendarPlus, ChevronDown, Layers3, MapPin, Pencil, Target } from "lucide-react";
 import styles from "./bosch-v2-job-detail.module.css";
 import type { Application } from "@/lib/applications";
@@ -117,7 +118,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       <span><MapPin size={16}/>{job.location || (en ? "Location —" : "Địa điểm —")}</span>
       <span><Layers3 size={16}/>{job.business_unit || job.function_group || (en ? "Department —" : "Đơn vị —")}</span>
       <span><CalendarDays size={16}/>{en ? "Req" : "Ngày Req"}: {readableDate(job.req_date, locale)}</span>
-      <span><Target size={16}/>{en ? "SLA target" : "Mục tiêu SLA"}: {job.sla_target_workdays == null ? "—" : `${job.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}`}</span>
+      <span><Target size={16}/>{en ? "Headcount" : "Số HC"}: {job.headcount ?? "—"}</span>
     </div>
     <nav className={styles.tabs} aria-label={en ? "Job sections" : "Các tab của Job"}>
       {tabs.filter(({ id }) => id !== "offers" || canViewOffers).map((item) =>
@@ -131,7 +132,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       <div className={styles.detailsGrid}>
         <section className={styles.detailPane}><h3>{en ? "Requisition Information" : "Thông tin yêu cầu tuyển"}</h3><dl className={styles.facts}>
           <dt>{en ? "Job ID" : "Mã Job"}</dt><dd>{job.job_code || "—"}</dd><dt>{en ? "Position" : "Vị trí"}</dt><dd>{job.title}</dd>
-          <dt>{en ? "Status" : "Trạng thái"}</dt><dd>{job.status}</dd><dt>{en ? "Business unit" : "Đơn vị"}</dt><dd>{job.business_unit || "—"}</dd>
+          <dt>{en ? "Status" : "Trạng thái"}</dt><dd>{job.status}</dd><dt>Section</dt><dd>{job.section || "—"}</dd><dt>{en ? "Department" : "Phòng ban (Dept)"}</dt><dd>{job.business_unit || "—"}</dd>
           <dt>{en ? "Function" : "Nhóm chức năng"}</dt><dd>{job.function_group || "—"}</dd>
           <dt>{en ? "Location" : "Địa điểm"}</dt><dd>{job.location || "—"}</dd>
           <dt>{en ? "Level" : "Cấp bậc"}</dt><dd>{job.level == null ? "—" : `L${job.level}`}</dd>
@@ -140,12 +141,13 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
           <dt>{en ? "Request date" : "Ngày Req"}</dt><dd>{readableDate(job.req_date, locale)}</dd>
           <dt>{en ? "Request type" : "Loại yêu cầu"}</dt><dd>{job.request_type === "NEW" ? (en ? "New headcount" : "Tuyển mới") : job.request_type === "REPLACEMENT" ? (en ? "Replacement" : "Thay thế") : "—"}</dd>
           <dt>{en ? "Replacement for" : "Thay thế cho"}</dt><dd>{job.replacement_for || "—"}</dd>
-          <dt>{en ? "Hiring season" : "Giai đoạn tuyển"}</dt><dd>{job.hiring_season || "—"}</dd>
+          <dt>{en ? "Headcount" : "Số HC"}</dt><dd>{job.headcount ?? "—"}</dd>
+          <dt>{en ? "Talent supply model" : "Mô hình nguồn"}</dt><dd>{talentSupplyLabel(job.talent_supply_model) || "—"}</dd>
+          <dt>{en ? "Approved date" : "Ngày duyệt"}</dt><dd>{readableDate(job.approved_date ?? null, locale)}</dd>
+          <dt>{en ? "Closed date" : "Ngày đóng"}</dt><dd>{readableDate(job.closed_date ?? null, locale)}</dd>
           <dt>{en ? "Priority" : "Ưu tiên"}</dt><dd>{job.priority || "—"}</dd>
-          <dt>{en ? "SLA target" : "Mục tiêu SLA"}</dt><dd>{job.sla_target_workdays == null ? "—" : `${job.sla_target_workdays} ${en ? "workdays" : "ngày làm việc"}`}</dd>
-          <dt>{en ? "SLA actual" : "SLA thực tế"}</dt><dd>—</dd>
         </dl></section>
-      </div><p className={styles.footnote}>{en ? "SLA target is configured by Level/Function/Season. The Job API does not provide actual SLA, Hiring Manager or TA PIC." : "SLA mục tiêu lấy từ ma trận Level/Function/Season. API Job chưa cung cấp SLA thực tế, tên HM hoặc TA PIC."}</p>
+      </div>
       {canViewAnalysis && <section className={styles.analysisSection} aria-label={en ? "Recruitment analysis" : "Phân tích tuyển dụng"}>
         <div className={styles.sectionHead}><div><h2>{en ? "Recruitment Analysis" : "Phân tích tuyển dụng"}</h2><p>{en ? "ATS activity grouped by the selected week or month; refresh the report to fetch the latest data." : "Hoạt động ATS nhóm theo tuần hoặc tháng; tải lại báo cáo để lấy dữ liệu mới nhất."}</p></div></div>
         <BoschJobInterviewReport key={`${job.id}:analysis`} jobId={job.id} view="analysis" onAccessLost={onAccessLost || NOOP_ACCESS}/>

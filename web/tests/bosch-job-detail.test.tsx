@@ -66,16 +66,16 @@ it("hides unauthorized Offer navigation on Job Detail",()=>{
 });
 
 
-it("Job Details shows real requisition metadata and configured SLA without inventing actual SLA", () => {
- const rich: Job = {...job, level:52, function_group:"Tech/Product", request_type:"REPLACEMENT", replacement_for:"Previous engineer", hiring_season:"Normal Time", priority:"HIGH", sla_target_workdays:35};
+it("Job Details shows requisition metadata from the weekly report fields and no SLA", () => {
+ const rich: Job = {...job, level:52, function_group:"Tech/Product", request_type:"REPLACEMENT", replacement_for:"Previous engineer", hiring_season:"Normal Time", priority:"HIGH", headcount:3, section:"MS/ESB", talent_supply_model:"INTERNAL_MOBILITY", approved_date:"2026-11-02"};
  render(<BoschJobDetail job={rich} onBack={vi.fn()} onModule={vi.fn()} canViewOffers={false} canAdmin={false}><span>Pipeline</span></BoschJobDetail>);
  fireEvent.click(screen.getByRole("button",{name:"Chi tiết Job & Phân tích"}));
  const detail=screen.getByRole("region",{name:"Chi tiết Job và Phân tích tuyển dụng"});
  expect(detail.textContent).toContain("Previous engineer");
- expect(detail.textContent).toContain("35 ngày làm việc");
- expect(detail.textContent).toContain("Normal Time");
+ expect(detail.textContent).toContain("Internal Mobility");
+ expect(detail.textContent).toContain("MS/ESB");
  expect(detail.textContent).toContain("L52");
- expect(detail.textContent).toContain("SLA thực tế");
+ expect(detail.textContent).not.toContain("SLA");
  expect(detail.textContent).not.toContain("On time");
 });
 it("returns to Pipeline when the session used the removed Sourcing tab", () => {

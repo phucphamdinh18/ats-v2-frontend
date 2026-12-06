@@ -1,14 +1,16 @@
 import type { Job } from "./policy";
+import { talentSupplyModels } from "./talent-supply";
 
 /**
  * Read-only recruitment dashboard model, modelled on the weekly recruitment report.
  *
- * ATS has no headcount field on a Job yet, so every non-draft Job counts as one
- * requested HC. Metrics come from the same authorized per-Job snapshot as the Jobs page;
- * a Job whose metrics are missing stays unknown instead of being counted as zero.
+ * Headcount comes from the Job's headcount field (1 when unknown). Pipeline metrics come
+ * from the same authorized per-Job snapshot as the Jobs page; a Job whose metrics are
+ * missing stays unknown instead of being counted as zero.
  */
 export type DashboardRow = {
   key: string;
+  section: string;
   requested: number;
   recruited: number;
   cancelled: number;
@@ -20,39 +22,37 @@ export type DashboardRow = {
   hired: number | null;
 };
 
-export type DashboardFilters = { location: string; unit: string; year: string };
+export type DashboardFilters = { year: string; section: string; unit: string; location: string; model: string };
 export const ALL = "ALL";
 export const UNSET = "__unset__";
+export const emptyFilters: DashboardFilters = { year: ALL, section: ALL, unit: ALL, location: ALL, model: ALL };
 
 const OPEN_STATES = new Set(["OPEN", "ON_HOLD", "PAUSED"]);
+const ENDED_STATES = new Set(["CANCELLED", "CLOSED"]);
 
-export function jobYear(job: Job): string | null {
-  const value = job.req_date || null;
-  return value && /^\d{4}/.test(value) ? value.slice(0, 4) : null;
+/** The report counts a requisition from its approved date; fall back to the request date. */
+export function requestDate(job: Job): string | null {
+  const value = job.approved_date || job.req_date || null;
+  return value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value : null;
 }
-
-export function levelKey(job: Job): string {
-  return job.level == null ? UNSET : `L${job.level}`;
-}
-
-export function unitKey(job: Job): string {
-  return job.business_unit?.trim() || UNSET;
-}
-
-export function locationKey(job: Job): string {
-  return job.location?.trim() || UNSET;
+export function jobYear(job: Job): string | null { return requestDate(job)?.slice(0, 4) ?? null; }
+export function levelKey(job: Job): string { return job.level == null ? UNSET : `L${job.level}`; }
+export function unitKey(job: Job): string { return job.business_unit?.trim() || UNSET; }
+export function sectionKey(job: Job): string { return job.section?.trim() || UNSET; }
+export function locationKey(job: Job): string { return job.location?.trim() || UNSET; }
+export function modelKey(job: Job): string { return job.talent_supply_model || UNSET; }
+export function headcountOf(job: Job): number {
+  return job.headcount != null && job.headcount >= 1 ? Math.trunc(job.headcount) : 1;
 }
 
 /** Jobs that represent a hiring request (drafts are not yet requested HC). */
 export function requestedJobs(jobs: Job[], filters: DashboardFilters): Job[] {
   return jobs.filter((job) => job.status !== "DRAFT"
-    && (filters.location === ALL || locationKey(job) === filters.location)
+    && (filters.year === ALL || (jobYear(job) || UNSET) === filters.year)
+    && (filters.section === ALL || sectionKey(job) === filters.section)
     && (filters.unit === ALL || unitKey(job) === filters.unit)
-    && (filters.year === ALL || (jobYear(job) || UNSET) === filters.year));
-}
-
-function hiredOf(job: Job): number | null {
-  return job.metrics ? job.metrics.hired_count ?? 0 : null;
+    && (filters.location === ALL || locationKey(job) === filters.location)
+    && (filters.model === ALL || modelKey(job) === filters.model));
 }
 
 function addMetric(current: number | null, value: number | null | undefined): number | null {
@@ -60,31 +60,36 @@ function addMetric(current: number | null, value: number | null | undefined): nu
   return current + value;
 }
 
-function emptyRow(key: string): DashboardRow {
-  return { key, requested: 0, recruited: 0, cancelled: 0, remaining: 0, onHold: 0, applications: 0, interview: 0, offer: 0, hired: 0 };
+function emptyRow(key: string, section = ""): DashboardRow {
+  return { key, section, requested: 0, recruited: 0, cancelled: 0, remaining: 0, onHold: 0, applications: 0, interview: 0, offer: 0, hired: 0 };
 }
 
-/**
- * One HC per Job, so requested = recruited + cancelled + remaining (+ jobs in other states).
- * Recruited: the Job has a hire or is FILLED. Cancelled: CANCELLED, or CLOSED without a hire.
- */
+/** HC split for one Job: requested = recruited + cancelled + remaining (for open/ended states). */
+export function jobHeadcount(job: Job) {
+  const requested = headcountOf(job);
+  const hired = job.metrics ? job.metrics.hired_count ?? 0 : 0;
+  const recruited = job.status === "FILLED" ? requested : Math.min(hired, requested);
+  const open = requested - recruited;
+  const cancelled = ENDED_STATES.has(job.status) ? open : 0;
+  const remaining = OPEN_STATES.has(job.status) ? open : 0;
+  return { requested, recruited, cancelled, remaining, onHold: job.status === "OPEN" ? 0 : remaining };
+}
+
 export function addJob(row: DashboardRow, job: Job): DashboardRow {
-  const hired = hiredOf(job);
-  const hasHire = (hired ?? 0) > 0 || job.status === "FILLED";
-  const isCancelled = !hasHire && (job.status === "CANCELLED" || job.status === "CLOSED");
-  const isRecruited = hasHire;
-  const isRemaining = !isCancelled && !isRecruited && OPEN_STATES.has(job.status);
+  const hc = jobHeadcount(job);
+  const m = job.metrics;
   return {
     key: row.key,
-    requested: row.requested + 1,
-    recruited: row.recruited + (isRecruited ? 1 : 0),
-    cancelled: row.cancelled + (isCancelled ? 1 : 0),
-    remaining: row.remaining + (isRemaining ? 1 : 0),
-    onHold: row.onHold + (isRemaining && job.status !== "OPEN" ? 1 : 0),
-    applications: addMetric(row.applications, job.metrics ? job.metrics.total_candidates : null),
-    interview: addMetric(row.interview, job.metrics ? job.metrics.interview_count : null),
-    offer: addMetric(row.offer, job.metrics ? job.metrics.offer_count : null),
-    hired: addMetric(row.hired, hired),
+    section: row.section,
+    requested: row.requested + hc.requested,
+    recruited: row.recruited + hc.recruited,
+    cancelled: row.cancelled + hc.cancelled,
+    remaining: row.remaining + hc.remaining,
+    onHold: row.onHold + hc.onHold,
+    applications: addMetric(row.applications, m ? m.total_candidates : null),
+    interview: addMetric(row.interview, m ? m.interview_count : null),
+    offer: addMetric(row.offer, m ? m.offer_count : null),
+    hired: addMetric(row.hired, m ? m.hired_count ?? 0 : null),
   };
 }
 
@@ -92,49 +97,65 @@ export function summarize(jobs: Job[], key = "total"): DashboardRow {
   return jobs.reduce(addJob, emptyRow(key));
 }
 
-export function groupBy(jobs: Job[], keyOf: (job: Job) => string): DashboardRow[] {
+const unsetLast = (a: string, b: string) => (a === UNSET ? 1 : 0) - (b === UNSET ? 1 : 0);
+
+export function groupBy(jobs: Job[], keyOf: (job: Job) => string, sectionOf?: (job: Job) => string): DashboardRow[] {
   const groups = new Map<string, DashboardRow>();
   for (const job of jobs) {
     const key = keyOf(job);
-    groups.set(key, addJob(groups.get(key) || emptyRow(key), job));
+    const section = sectionOf ? sectionOf(job) : "";
+    const id = `${section}␟${key}`;
+    groups.set(id, addJob(groups.get(id) || emptyRow(key, section), job));
   }
   return [...groups.values()].sort((a, b) =>
-    (a.key === UNSET ? 1 : 0) - (b.key === UNSET ? 1 : 0) || b.requested - a.requested || a.key.localeCompare(b.key));
+    unsetLast(a.section, b.section) || a.section.localeCompare(b.section)
+    || unsetLast(a.key, b.key) || b.requested - a.requested || a.key.localeCompare(b.key));
 }
 
-/** Remaining HC by unit × level, like the report's pivot sheet. */
+/** Remaining HC by section × level, like the report's pivot sheet. */
 export function remainingPivot(jobs: Job[]) {
   const levels = new Set<string>();
   const rows = new Map<string, Map<string, number>>();
   for (const job of jobs) {
-    if (!addJob(emptyRow(""), job).remaining) continue;
+    const { remaining } = jobHeadcount(job);
+    if (!remaining) continue;
     const level = levelKey(job);
-    const unit = unitKey(job);
+    const group = sectionKey(job) === UNSET ? unitKey(job) : sectionKey(job);
     levels.add(level);
-    const row = rows.get(unit) || new Map<string, number>();
-    row.set(level, (row.get(level) || 0) + 1);
-    rows.set(unit, row);
+    const row = rows.get(group) || new Map<string, number>();
+    row.set(level, (row.get(level) || 0) + remaining);
+    rows.set(group, row);
   }
-  const levelOrder = [...levels].sort((a, b) =>
-    (a === UNSET ? 1 : 0) - (b === UNSET ? 1 : 0) || Number(a.slice(1)) - Number(b.slice(1)));
-  const unitOrder = [...rows.keys()].sort((a, b) => (a === UNSET ? 1 : 0) - (b === UNSET ? 1 : 0) || a.localeCompare(b));
+  const levelOrder = [...levels].sort((a, b) => unsetLast(a, b) || Number(a.slice(1)) - Number(b.slice(1)));
+  const groupOrder = [...rows.keys()].sort((a, b) => unsetLast(a, b) || a.localeCompare(b));
   return {
     levels: levelOrder,
-    rows: unitOrder.map((unit) => {
-      const cells = levelOrder.map((level) => rows.get(unit)?.get(level) || 0);
-      return { unit, cells, total: cells.reduce((sum, value) => sum + value, 0) };
+    rows: groupOrder.map((group) => {
+      const cells = levelOrder.map((level) => rows.get(group)?.get(level) || 0);
+      return { unit: group, cells, total: cells.reduce((sum, value) => sum + value, 0) };
     }),
   };
 }
 
-/** Requested HC per month of request date for the selected year. */
+/** Requested HC per month of approved (or request) date. */
 export function requestsByMonth(jobs: Job[]): number[] {
   const months = Array.from({ length: 12 }, () => 0);
   for (const job of jobs) {
-    const month = job.req_date ? Number(job.req_date.slice(5, 7)) : NaN;
-    if (month >= 1 && month <= 12) months[month - 1] += 1;
+    const month = Number(requestDate(job)?.slice(5, 7));
+    if (month >= 1 && month <= 12) months[month - 1] += headcountOf(job);
   }
   return months;
+}
+
+/** Average calendar days from approved date to closed date, like the report's Duration (CD). */
+export function averageDuration(jobs: Job[]): { days: number; jobs: number } | null {
+  const durations = jobs.flatMap((job) => {
+    if (!job.approved_date || !job.closed_date) return [];
+    const days = (Date.parse(job.closed_date) - Date.parse(job.approved_date)) / 86_400_000;
+    return Number.isFinite(days) && days >= 0 ? [days] : [];
+  });
+  if (!durations.length) return null;
+  return { days: Math.round(durations.reduce((a, b) => a + b, 0) / durations.length), jobs: durations.length };
 }
 
 export function fillRate(row: DashboardRow): number | null {
@@ -142,14 +163,22 @@ export function fillRate(row: DashboardRow): number | null {
   return base > 0 ? Math.round((row.recruited / base) * 100) : null;
 }
 
+export function modelOrder(a: string, b: string) {
+  const index = (value: string) => {
+    const i = talentSupplyModels.findIndex(([key]) => key === value);
+    return i < 0 ? 99 : i;
+  };
+  return index(a) - index(b);
+}
+
 export function filterOptions(jobs: Job[]) {
   const requested = jobs.filter((job) => job.status !== "DRAFT");
-  const unique = (values: string[]) => [...new Set(values)].sort((a, b) =>
-    (a === UNSET ? 1 : 0) - (b === UNSET ? 1 : 0) || a.localeCompare(b));
+  const unique = (values: string[]) => [...new Set(values)].sort((a, b) => unsetLast(a, b) || a.localeCompare(b));
   return {
-    locations: unique(requested.map(locationKey)),
+    years: unique(requested.map((job) => jobYear(job) || UNSET)).sort((a, b) => unsetLast(a, b) || b.localeCompare(a)),
+    sections: unique(requested.map(sectionKey)),
     units: unique(requested.map(unitKey)),
-    years: unique(requested.map((job) => jobYear(job) || UNSET)).sort((a, b) =>
-      (a === UNSET ? 1 : 0) - (b === UNSET ? 1 : 0) || b.localeCompare(a)),
+    locations: unique(requested.map(locationKey)),
+    models: unique(requested.map(modelKey)).sort((a, b) => modelOrder(a, b)),
   };
 }

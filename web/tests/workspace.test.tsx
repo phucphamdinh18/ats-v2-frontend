@@ -286,7 +286,7 @@ it("Jobs Overview displays the seven-column table and keeps requisition details 
   scope(true, ["HIRING_MANAGER"], [
     { id: "overview-1", title: "ATS Test Embedded", status: "OPEN", job_code: "ATS-101",
       business_unit: "EPC", function_group: "Tech/Product", request_type: "NEW", req_date: "2026-10-15",
-      level: 52, priority: "HIGH", sla_target_workdays: 32,
+      level: 52, priority: "HIGH", headcount: 2,
       metrics: { total_candidates: 7, new_count: 4, screening_count: 2, interview_count: 1, hired_count: 0, rejected_count: 0,
         source_summary: [{ source: "Referral", sub_source: "Internal", source_ownership: "Company", count: 7 }] } },
     { id: "overview-2", title: "ATS Draft Role", status: "DRAFT", job_code: "ATS-102", priority: "LOW" },
@@ -310,9 +310,9 @@ it("Jobs Overview displays the seven-column table and keeps requisition details 
   expect(screen.getByText("Level").nextElementSibling?.textContent).toBe("L52");
   expect(screen.getByText("Ưu tiên").nextElementSibling?.textContent).toBe("Cao");
   expect(screen.getAllByText("ATS-101").length).toBeGreaterThan(0);
-  expect(screen.getByText("SLA mục tiêu").nextElementSibling?.textContent).toBe("—");
+  expect(screen.getByText("Số HC").nextElementSibling?.textContent).toBe("2");
   expect(screen.getByText("Nguồn chính").nextElementSibling?.textContent).toBe("—");
-  expect(screen.getByText("SLA thực tế").nextElementSibling?.textContent).toBe("—");
+  expect(screen.queryByText(/SLA/)).toBeNull();
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "HIGH" } });
   expect(screen.queryByRole("button", { name: "Mở pipeline ATS Draft Role" })).toBeNull();
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "ALL" } });
