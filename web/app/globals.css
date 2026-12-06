@@ -1,4 +1,5 @@
 :root {
+  color-scheme: only light;
   /* Arial, as on the Preview before 2026-12-06 (Peter asked for the lighter look back). */
   --ats-font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
   --ats-font-body: 16px;
