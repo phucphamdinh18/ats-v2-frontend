@@ -2,7 +2,7 @@
   color-scheme: only light;
   /* Roboto (self-hosted, full Vietnamese subset) keeps the light Arial-like look but stacks
      Vietnamese marks (ổ, ể, ẩ, Ỵ…) tightly; Arial draws the hook far to the right. Peter 2026-12-06. */
-  --ats-font-family: "Roboto Variable", Roboto, var(--ats-font-family);
+  --ats-font-family: "Roboto Variable", Roboto, Arial, "Helvetica Neue", Helvetica, sans-serif;
   --ats-font-body: 16px;
   --ats-font-meta: 15px;
   --ats-font-section: 20px;
