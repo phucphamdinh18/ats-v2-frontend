@@ -14,21 +14,22 @@ import BoschModuleLayout from "./bosch-module-layout";
 import { jobOverview } from "@/lib/applications";
 import TalentPool from "./talent-pool";
 import RecruitmentOperations from "./recruitment-operations";
+import RecruitmentDashboard from "./recruitment-dashboard";
 import AdminConsole from "./admin-console";
 import AdminUserAccess from "./admin-user-access";
 import AtsNotificationCenter from "./ats-notification-center";
 import JobEdit from "./job-edit";
 import { format, friendlyError, jobStatusLabel, roleLabel } from "@/lib/i18n";
 
-type WorkspaceTab = "home" | "jobs" | "talent" | "users";
+type WorkspaceTab = "home" | "jobs" | "report" | "talent" | "users";
 
 function readSavedWorkspaceTab(userId: string, roles: string[]): WorkspaceTab {
   try {
     const saved = window.sessionStorage.getItem(`ats-v2:last-workspace-tab:${userId}`);
-    const validTabs: WorkspaceTab[] = ["home", "jobs", "talent", "users"];
+    const validTabs: WorkspaceTab[] = ["home", "jobs", "report", "talent", "users"];
     let restored: WorkspaceTab = validTabs.includes(saved as WorkspaceTab) ? saved as WorkspaceTab : "jobs";
     if (
-      (restored === "talent" && !canReview(roles)) ||
+      ((restored === "talent" || restored === "report") && !canReview(roles)) ||
       (restored === "users" && !roles.includes("ADMIN"))
     ) restored = "jobs";
     return restored;
@@ -424,6 +425,7 @@ export default function Workspace() {
   useEffect(() => {
     if (["create","edit"].includes(jobView) && !adminAllowed) setJobView("master");
     if (tab === "users" && !adminAllowed) setTab("jobs");
+    if (tab === "report" && !reviewAllowed) setTab("jobs");
   }, [tab, jobView, adminAllowed, reviewAllowed]);
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
   const normalizedGlobalQuery = globalSearchQuery.trim().toLocaleLowerCase(locale);
@@ -431,6 +433,7 @@ export default function Workspace() {
     { label: "Home", description: locale === "en" ? "Recruitment overview" : "Tổng quan tuyển dụng", destination: "home" as const },
     { label: t.jobs, description: "Job Master & Hiring Pipeline", destination: "jobs" as const },
     ...(reviewAllowed ? [
+      { label: locale === "en" ? "Recruitment dashboard" : "Dashboard tuyển dụng", description: locale === "en" ? "HC by department, level and location" : "HC theo đơn vị, level và địa điểm", destination: "report" as const },
       { label: "Talent Pool", description: "Kho ứng viên đã duyệt", destination: "talent" as const },
     ] : []),
     ...(adminAllowed ? [
@@ -557,7 +560,7 @@ export default function Workspace() {
                   </label>
                   <div className={styles.results} role="listbox" aria-label={locale === "en" ? "Search results" : "Kết quả tìm kiếm"}>
                     {globalJobMatches.map((job) => <button key={job.id} type="button" role="option" aria-selected="false" onClick={() => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); setGlobalSearchOpen(false); setGlobalSearchQuery(""); }}><span className={styles.searchResultIcon}><Icon name="jobs" size={16} /></span><span><strong>{job.title}</strong><small>{job.job_code || t.noCode} · {jobStatusLabel(job.status, t)}</small></span><Icon name="arrow" size={15} /></button>)}
-                    {globalNavMatches.map((item) => <button key={item.destination} type="button" role="option" aria-selected="false" onClick={() => { setTab(item.destination); setGlobalSearchOpen(false); setGlobalSearchQuery(""); }}><span className={styles.searchResultIcon}><Icon name={item.destination === "jobs" ? "jobs" : item.destination === "talent" ? "team" : "shield"} size={16} /></span><span><strong>{item.label}</strong><small>{item.description}</small></span><Icon name="arrow" size={15} /></button>)}
+                    {globalNavMatches.map((item) => <button key={item.destination} type="button" role="option" aria-selected="false" onClick={() => { setTab(item.destination); setGlobalSearchOpen(false); setGlobalSearchQuery(""); }}><span className={styles.searchResultIcon}><Icon name={item.destination === "jobs" ? "jobs" : item.destination === "talent" ? "team" : item.destination === "report" ? "chart" : "shield"} size={16} /></span><span><strong>{item.label}</strong><small>{item.description}</small></span><Icon name="arrow" size={15} /></button>)}
                     {!globalJobMatches.length && !globalNavMatches.length && <p className={styles.noResults}>{locale === "en" ? "No matching Jobs or pages." : "Không tìm thấy Job hoặc màn hình phù hợp."}</p>}
                   </div>
                 </>
@@ -600,6 +603,7 @@ export default function Workspace() {
         <nav className={styles.nav} aria-label={t.navigation}>
           <button type="button" className={`${styles.navButton} ${tab === "home" ? styles.active : ""}`} aria-current={tab === "home" ? "page" : undefined} onClick={() => setTab("home")}><Icon name="dashboard"/><span className={styles.navLabel}>Home</span></button>
           <button type="button" className={`${styles.navButton} ${tab === "jobs" ? styles.active : ""}`} aria-current={tab === "jobs" ? "page" : undefined} onClick={() => { setTab("jobs"); setJobView("master"); }}><Icon name="jobs"/><span className={styles.navLabel}>{t.jobs}</span></button>
+          {reviewAllowed && <button type="button" className={`${styles.navButton} ${tab === "report" ? styles.active : ""}`} aria-current={tab === "report" ? "page" : undefined} onClick={() => setTab("report")}><Icon name="chart"/><span className={styles.navLabel}>{locale === "en" ? "Dashboard" : "Dashboard tuyển dụng"}</span></button>}
           {reviewAllowed && <button type="button" className={`${styles.navButton} ${tab === "talent" ? styles.active : ""}`} aria-current={tab === "talent" ? "page" : undefined} onClick={() => setTab("talent")}><Icon name="team"/><span className={styles.navLabel}>{locale === "en" ? "Candidates / Talent Pool" : "Ứng viên / Talent Pool"}</span></button>}
           {adminAllowed && <button type="button" className={`${styles.navButton} ${tab === "users" ? styles.active : ""}`} aria-current={tab === "users" ? "page" : undefined} onClick={() => setTab("users")}><Icon name="shield"/><span className={styles.navLabel}>{locale === "en" ? "ATS accounts" : "Tài khoản ATS"}</span></button>}
         </nav>
@@ -735,6 +739,8 @@ export default function Workspace() {
                   onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }}
                   onOpenJobs={() => { setTab("jobs"); setJobView("master"); }}
                   onOpenInterviews={() => { setTab("jobs"); setJobView("master"); }}/>
+              ) : tab === "report" && reviewAllowed ? (
+                <RecruitmentDashboard key={access.userId} jobs={access.jobs} onRefresh={() => refresh(true)} />
               ) : tab === "talent" && reviewAllowed ? (
                 <BoschModuleLayout module="candidates"><TalentPool key={access.userId} jobs={access.jobs} onAccessLost={invalidate} onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }} /></BoschModuleLayout>
               ) : tab === "users" && adminAllowed ? (
