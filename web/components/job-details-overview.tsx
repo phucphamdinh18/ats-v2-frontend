@@ -1,13 +1,14 @@
 "use client";
-import type { ReactNode } from "react";
-import { Award, ClipboardList, Share2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Award, ClipboardList } from "lucide-react";
+import { listRecruitingTeam, type RecruitingTeamMember } from "@/lib/admin-jobs";
 import { positionTypeLabel } from "@/lib/job-report-fields";
 import { talentSupplyLabel } from "@/lib/talent-supply";
 import type { Job } from "@/lib/policy";
 import styles from "./bosch-v2-job-detail.module.css";
 import own from "./job-details-overview.module.css";
 
-type Target = "pipeline" | "offers" | "team";
+type Target = "pipeline" | "team";
 type Fact = [label: string, value: ReactNode];
 
 function readable(value: string | null | undefined, en: boolean) {
@@ -28,16 +29,30 @@ export function missingReportFields(job: Job, en: boolean): string[] {
 }
 
 function FactList({ facts }: { facts: Fact[] }) {
-  return <dl className={`${styles.jobFacts} ${own.twoCol}`}>
-    {facts.filter(([, v]) => filled(v)).map(([label, value]) => <div className={styles.jobFact} key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+  return <dl className={own.facts}>
+    {facts.filter(([, v]) => filled(v)).map(([label, value]) => <div className={own.fact} key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
   </dl>;
 }
 
-/** Job detail, three tiers: live cards, request facts (filled only), collapsed profile and sources. */
-export default function JobDetailsOverview({ job, en, canViewOffers, onEdit, onOpen, approval }: {
-  job: Job; en: boolean; canViewOffers: boolean; onEdit?: () => void; onOpen: (tab: Target) => void; approval?: ReactNode;
+/** Job detail, three tiers: live cards, request facts (filled only), collapsed profile. */
+export default function JobDetailsOverview({ job, en, onEdit, onOpen, approval }: {
+  job: Job; en: boolean; canViewOffers?: boolean; onEdit?: () => void; onOpen: (tab: Target) => void; approval?: ReactNode;
 }) {
   const m = job.metrics;
+  // HM and HRL-TA come from the Job's Team & Access; the stored names are only a fallback.
+  const [team, setTeam] = useState<RecruitingTeamMember[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve().then(() => listRecruitingTeam(job.id)).then((result) => { if (live) setTeam(result?.members ?? []); }).catch(() => { if (live) setTeam([]); });
+    return () => { live = false; };
+  }, [job.id]);
+  const nameOf = (p: RecruitingTeamMember) => p.display_name?.trim() || p.email?.split("@")[0] || "—";
+  const managers = (team ?? []).filter((p) => p.role === "HIRING_MANAGER").map(nameOf);
+  const recruiters = (team ?? []).filter((p) => p.role === "TA_RECRUITER")
+    .sort((a, b) => (a.ta_assignment === "PRIMARY" ? 0 : 1) - (b.ta_assignment === "PRIMARY" ? 0 : 1)).map(nameOf);
+  const hmName = managers.join(", ") || job.hiring_manager_name || null;
+  const taName = recruiters[0] || job.hrl_ta_partner || null;
+  const assign = <span className={styles.notProvided}>{en ? "Assign in Team & Access" : "Gán ở Nhóm & Quyền"}</span>;
   const hc = Math.max(1, job.headcount ?? 1);
   const hired = m?.hired_count ?? 0;
   const status = job.status === "OPEN" ? (en ? "Open" : "Đang tuyển") : job.status === "DRAFT" ? (en ? "Draft" : "Bản nháp")
@@ -45,10 +60,9 @@ export default function JobDetailsOverview({ job, en, canViewOffers, onEdit, onO
   const none = <span className={styles.notProvided}>{en ? "Not set" : "Chưa có"}</span>;
   const cards: { label: string; value: ReactNode; sub?: ReactNode; to?: Target }[] = [
     { label: en ? "Status" : "Trạng thái", value: status, sub: job.closed_date ? `${en ? "Closed" : "Đóng"} ${readable(job.closed_date, en)}` : undefined },
-    { label: en ? "Headcount filled" : "HC đã tuyển", value: `${Math.min(hired, hc)} / ${hc}`, sub: hc - hired > 0 ? (en ? `${hc - hired} remaining` : `còn ${hc - hired}`) : (en ? "Fully hired" : "Đã đủ"), to: "pipeline" },
-    { label: en ? "At offer stage" : "Đang ở vòng Offer", value: m?.offer_count ?? (m ? 0 : "—"), sub: en ? "From Offers" : "Lấy từ Offers", to: canViewOffers ? "offers" : undefined },
-    { label: "Hiring Manager", value: job.hiring_manager_name || none, sub: en ? "From Team & Access" : "Lấy từ Nhóm & Quyền", to: "team" },
-    { label: "HRL-TA", value: job.hrl_ta_partner || none, sub: en ? "From Team & Access" : "Lấy từ Nhóm & Quyền", to: "team" },
+    { label: en ? "Headcount filled" : "HC đã tuyển", value: `${Math.min(hired, hc)} / ${hc}`, sub: `${hc - hired > 0 ? (en ? `${hc - hired} remaining` : `còn ${hc - hired}`) : (en ? "Fully hired" : "Đã đủ")} · Pipeline →`, to: "pipeline" },
+    { label: "Hiring Manager", value: team === null ? "…" : hmName || assign, sub: en ? "Team & Access →" : "Nhóm & Quyền →", to: "team" },
+    { label: "HRL-TA", value: team === null ? "…" : taName || assign, sub: recruiters.length > 1 ? (en ? `+${recruiters.length - 1} support · Team & Access →` : `+${recruiters.length - 1} hỗ trợ · Nhóm & Quyền →`) : (en ? "Team & Access →" : "Nhóm & Quyền →"), to: "team" },
     { label: en ? "Approved date" : "Ngày duyệt", value: readable(job.approved_date, en) || none, sub: en ? "Recorded on approval" : "Tự ghi khi duyệt" },
     { label: en ? "Expected onboarding" : "Onboard dự kiến", value: readable(job.expected_onboard_date, en) || none },
   ];
@@ -67,11 +81,10 @@ export default function JobDetailsOverview({ job, en, canViewOffers, onEdit, onO
     [en ? "Remarks" : "Ghi chú", job.remarks],
   ];
   const profileCount = profile.filter(([, v]) => filled(v)).length;
-  const sources = m?.source_summary ?? [];
   const missing = missingReportFields(job, en);
   return <section className={`${styles.aux} ${styles.jobDetailsPage}`} aria-label={en ? "Job Details" : "Chi tiết Job"}>
     <div className={styles.sectionHead}><div><h2>{en ? "Job details" : "Chi tiết Job"}</h2>
-      <p>{en ? "Figures with a link come from Pipeline, Offers or Team; only the request itself is typed here." : "Số liệu có liên kết được lấy từ Pipeline, Offers hoặc Nhóm & Quyền; Job chỉ nhập nội dung yêu cầu tuyển."}</p></div></div>
+      <p>{en ? "Cards with an arrow open Pipeline or Team & Access; only the request itself is typed here." : "Thẻ có mũi tên mở Pipeline hoặc Nhóm & Quyền; Job chỉ nhập nội dung yêu cầu tuyển."}</p></div></div>
     {approval}
     <div className={own.cards}>
       {cards.map((card) => {
@@ -89,18 +102,10 @@ export default function JobDetailsOverview({ job, en, canViewOffers, onEdit, onO
         <h3 className={own.cardHead}><ClipboardList size={19}/>{en ? "Hiring request" : "Yêu cầu tuyển dụng"}</h3>
         <FactList facts={request}/>
       </section>
-      <details className={styles.jobCard}>
+      <details className={`${styles.jobCard} ${styles.skillCard}`}>
         <summary><Award size={19}/><span>{en ? "Profile and documents" : "Chân dung và tài liệu"}</span><small>{en ? `${profileCount} of ${profile.length} filled` : `${profileCount}/${profile.length} trường có dữ liệu`}</small></summary>
         {profileCount ? <FactList facts={profile}/> : <p className={own.empty}>{en ? "Nothing filled yet." : "Chưa có dữ liệu."}</p>}
         <p className={own.hint}>{en ? "Skill classification and scarcity fill in from the skill catalog when left empty." : "Phân loại kỹ năng và độ khan hiếm tự điền theo danh mục skill nếu để trống."}</p>
-      </details>
-      <details className={styles.jobCard}>
-        <summary><Share2 size={19}/><span>{en ? "Candidate sources" : "Nguồn ứng viên"}</span><small>{en ? "from Pipeline" : "lấy từ Pipeline"}</small></summary>
-        {sources.length ? <ul className={own.sources}>{sources.map((s) => <li key={`${s.source}|${s.sub_source}`}>
-          <button type="button" onClick={() => onOpen("pipeline")}>{s.sub_source ? `${s.source} · ${s.sub_source}` : s.source}</button><strong>{s.count}</strong></li>)}</ul>
-          : <p className={own.empty}>{en ? "No candidates yet." : "Chưa có ứng viên."}</p>}
-        <dl className={styles.jobFacts}><div className={styles.jobFact}><dt>{en ? "New joiner channel" : "Kênh tuyển người mới"}</dt>
-          <dd>{job.new_joiner_channel || <span className={styles.notProvided}>{en ? "Filled when someone is hired" : "Tự điền khi có người được tuyển"}</span>}</dd></div></dl>
       </details>
     </div>
   </section>;
