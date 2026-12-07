@@ -35,10 +35,6 @@ export default function JobExcelFieldset({ value, onChange, disabled, fieldsClas
         <label>Target level<select value={value.target_level || ""} onChange={text("target_level")} disabled={internIntake}>
           {!internIntake && <option value="">{unset}</option>}{targetLevels.map((v) => <option key={v}>{v}</option>)}</select>
           {internIntake && <small>{tr("Intern Intake bắt buộc level Intern.", "Intern Intake requires level Intern.")}</small>}</label>
-        <label>HRL-TA Partner<input readOnly value={value.hrl_ta_partner || ""} placeholder={tr("Tự lấy từ Nhóm & Quyền", "From Team & Access")} />
-          <small>{tr("Gán TA chính ở tab Nhóm & Quyền của Job.", "Assign the primary TA in the Job's Team & Access tab.")}</small></label>
-        <label>Hiring Manager<input readOnly value={value.hiring_manager_name || ""} placeholder={tr("Tự lấy từ Nhóm & Quyền", "From Team & Access")} />
-          <small>{tr("Gán Hiring Manager ở tab Nhóm & Quyền của Job.", "Assign the Hiring Manager in the Job's Team & Access tab.")}</small></label>
         <label>Group<input maxLength={120} list="ats-opt-group" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.hiring_group || ""} onChange={text("hiring_group")} />
           <OptionList id="ats-opt-group" values={options.hiring_group} /></label>
         <label>{tr("Kinh nghiệm (năm)", "YoE (years)")}<input maxLength={20} list="ats-opt-yoe" placeholder="3+" value={value.years_of_experience || ""} onChange={text("years_of_experience")} />
@@ -53,8 +49,7 @@ export default function JobExcelFieldset({ value, onChange, disabled, fieldsClas
         {mobility ? <label>{tr("Kênh tuyển người mới", "New Joiner channel")}<select value={value.new_joiner_channel || ""} onChange={text("new_joiner_channel")}>
           <option value="">{unset}</option>{channels.map((v) => <option key={v}>{v}</option>)}</select>
           <small>{tr("Internal mobility: chọn Normal IJR hoặc Org re-assignment.", "Internal mobility: choose Normal IJR or Org re-assignment.")}</small></label>
-          : <label>{tr("Kênh tuyển người mới", "New Joiner channel")}<input readOnly value={value.new_joiner_channel || ""} placeholder={tr("Tự điền khi có người được tuyển", "Filled when someone is hired")} />
-          <small>{tr("Lấy theo nguồn của hồ sơ được tuyển.", "Taken from the hired application's source.")}</small></label>}
+          : null}
         <label className={wideClass}>{tr("Link SR (Google Drive)", "SR link (Google Drive)")}
           <input type="url" maxLength={500} placeholder="https://drive.google.com/…" value={value.sr_drive_url || ""} onChange={text("sr_drive_url")}
             aria-invalid={!driveOk} pattern="https://(drive|docs)\.google\.com/.*" title={tr("Chỉ nhận link Google Drive", "Google Drive links only")} />

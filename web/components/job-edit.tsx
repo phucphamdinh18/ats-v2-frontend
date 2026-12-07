@@ -76,12 +76,6 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
     <label>{tr("Ưu tiên","Priority")}<select value={form.priority||""} onChange={e=>set("priority",e.target.value||null)}><option value="">{unset}</option>{["CRITICAL","HIGH","NORMAL","LOW"].map(v=><option key={v}>{v}</option>)}</select></label>
     {form.request_type==="REPLACEMENT"&&<label className={styles.wide}>{tr("Thay thế vị trí","Replacement for")}<input required maxLength={180} value={form.replacement_for||""} onChange={e=>set("replacement_for",e.target.value||null)}/></label>}
    </div></fieldset>
-   <details className={styles.card}><summary>{tr("Điều chỉnh ngày duyệt / ngày đóng (chỉ khi nhập dữ liệu cũ)","Adjust approved / closed date (only for old data)")}</summary>
-    <p className={styles.muted}>{tr("Hai ngày này tự ghi khi Job được duyệt và khi đóng/hủy Job.","Both dates are recorded automatically on approval and when the Job is closed or cancelled.")}</p>
-    <div className={styles.fields}>
-    <label>{tr("Ngày duyệt","Approved date")}<input type="date" value={form.approved_date||""} onChange={e=>set("approved_date",e.target.value||null)}/></label>
-    <label>{tr("Ngày đóng","Closed date")}<input type="date" min={form.approved_date||undefined} value={form.closed_date||""} onChange={e=>set("closed_date",e.target.value||null)}/></label>
-    </div></details>
    <JobExcelFieldset value={form} onChange={set} disabled={frozen} fieldsClass={styles.fields} wideClass={styles.wide} model={form.talent_supply_model}/>
    <footer className={`${styles.actions} ${styles.saveActions}`}><button type="button" disabled={busy||!!pending} onClick={onCancel}>{tr("Hủy","Cancel")}</button>
     <button type="submit" className={styles.primary} disabled={frozen||!Object.keys(changes).length||!isDriveUrl(form.sr_drive_url)}><Save size={22}/>{tr("Lưu thay đổi","Save changes")}</button></footer>

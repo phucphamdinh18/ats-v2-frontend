@@ -432,29 +432,6 @@ export default function AdminConsole({
               )}
             </div>
           </fieldset>
-          <details>
-            <summary>{tr("Nhập ngày duyệt / ngày đóng (chỉ khi nhập Job cũ từ Excel)", "Approved / closed date (only when importing an old Job from Excel)")}</summary>
-            <p>{tr("Job mới không cần: ngày duyệt tự ghi khi được duyệt, ngày đóng tự ghi khi đóng Job.", "Not needed for new Jobs: dates are recorded on approval and on close.")}</p>
-            <div className={styles.fields}>
-              <label>
-                  {tr("Ngày duyệt", "Approved date")}
-                  <input
-                    type="date"
-                    value={form.approved_date || ""}
-                    onChange={(e) => change("approved_date", e.target.value || null)}
-                  />
-                </label>
-                <label>
-                  {tr("Ngày đóng", "Closed date")}
-                  <input
-                    type="date"
-                    min={form.approved_date || undefined}
-                    value={form.closed_date || ""}
-                    onChange={(e) => change("closed_date", e.target.value || null)}
-                  />
-                </label>
-            </div>
-          </details>
           <JobExcelFieldset
             value={form}
             onChange={change}
