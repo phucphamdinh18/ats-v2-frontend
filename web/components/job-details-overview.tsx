@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { Award, ClipboardList } from "lucide-react";
+import { Award, CalendarDays, CheckCircle2, CircleDot, ClipboardList, ExternalLink, UserRound, UsersRound } from "lucide-react";
 import { listRecruitingTeam, type RecruitingTeamMember } from "@/lib/admin-jobs";
 import { positionTypeLabel } from "@/lib/job-report-fields";
 import { talentSupplyLabel } from "@/lib/talent-supply";
@@ -58,13 +58,13 @@ export default function JobDetailsOverview({ job, en, onEdit, onOpen, approval }
   const status = job.status === "OPEN" ? (en ? "Open" : "Đang tuyển") : job.status === "DRAFT" ? (en ? "Draft" : "Bản nháp")
     : job.status === "ON_HOLD" ? (en ? "On hold" : "Tạm dừng") : job.status === "CLOSED" ? (en ? "Closed" : "Đã đóng") : job.status === "CANCELLED" ? (en ? "Cancelled" : "Đã hủy") : job.status;
   const none = <span className={styles.notProvided}>{en ? "Not set" : "Chưa có"}</span>;
-  const cards: { label: string; value: ReactNode; sub?: ReactNode; to?: Target }[] = [
-    { label: en ? "Status" : "Trạng thái", value: status, sub: job.closed_date ? `${en ? "Closed" : "Đóng"} ${readable(job.closed_date, en)}` : undefined },
-    { label: en ? "Headcount filled" : "HC đã tuyển", value: `${Math.min(hired, hc)} / ${hc}`, sub: `${hc - hired > 0 ? (en ? `${hc - hired} remaining` : `còn ${hc - hired}`) : (en ? "Fully hired" : "Đã đủ")} · Pipeline →`, to: "pipeline" },
-    { label: "Hiring Manager", value: team === null ? "…" : hmName || assign, sub: en ? "Team & Access →" : "Nhóm & Quyền →", to: "team" },
-    { label: "HRL-TA", value: team === null ? "…" : taName || assign, sub: recruiters.length > 1 ? (en ? `+${recruiters.length - 1} support · Team & Access →` : `+${recruiters.length - 1} hỗ trợ · Nhóm & Quyền →`) : (en ? "Team & Access →" : "Nhóm & Quyền →"), to: "team" },
-    { label: en ? "Approved date" : "Ngày duyệt", value: readable(job.approved_date, en) || none, sub: en ? "Recorded on approval" : "Tự ghi khi duyệt" },
-    { label: en ? "Expected onboarding" : "Onboard dự kiến", value: readable(job.expected_onboard_date, en) || none },
+  const cards: { label: string; value: ReactNode; sub?: ReactNode; to?: Target; icon: ReactNode; positive?: boolean }[] = [
+    { label: en ? "Status" : "Trạng thái", value: status, sub: job.closed_date ? `${en ? "Closed" : "Đóng"} ${readable(job.closed_date, en)}` : undefined, icon: job.status === "OPEN" ? <CheckCircle2 aria-hidden="true"/> : <CircleDot aria-hidden="true"/>, positive: job.status === "OPEN" },
+    { label: en ? "Headcount filled" : "HC đã tuyển", value: `${Math.min(hired, hc)} / ${hc}`, sub: `${hc - hired > 0 ? (en ? `${hc - hired} remaining` : `còn ${hc - hired}`) : (en ? "Fully hired" : "Đã đủ")} · Pipeline →`, to: "pipeline", icon: <UsersRound aria-hidden="true"/> },
+    { label: "Hiring Manager", value: team === null ? "…" : hmName || assign, sub: en ? "Team & Access →" : "Nhóm & Quyền →", to: "team", icon: <UsersRound aria-hidden="true"/> },
+    { label: "HRL-TA", value: team === null ? "…" : taName || assign, sub: recruiters.length > 1 ? (en ? `+${recruiters.length - 1} support · Team & Access →` : `+${recruiters.length - 1} hỗ trợ · Nhóm & Quyền →`) : (en ? "Team & Access →" : "Nhóm & Quyền →"), to: "team", icon: <UserRound aria-hidden="true"/> },
+    { label: en ? "Approved date" : "Ngày duyệt", value: readable(job.approved_date, en) || none, sub: en ? "Recorded on approval" : "Tự ghi khi duyệt", icon: <CalendarDays aria-hidden="true"/> },
+    { label: en ? "Expected onboarding" : "Onboard dự kiến", value: readable(job.expected_onboard_date, en) || none, icon: <CalendarDays aria-hidden="true"/> },
   ];
   const code = job.job_code && job.job_code.length > 18 ? <span title={job.job_code}>{job.job_code.slice(0, 14)}…</span> : job.job_code;
   const request: Fact[] = [
@@ -77,7 +77,7 @@ export default function JobDetailsOverview({ job, en, onEdit, onOpen, approval }
   const profile: Fact[] = [
     ["Domain", job.domain], [en ? "Skill" : "Kỹ năng", job.skill_name], [en ? "Skill classification" : "Phân loại kỹ năng", job.skill_classification],
     [en ? "Talent scarcity" : "Độ khan hiếm", job.talent_scarcity],
-    [en ? "SR link" : "Link SR", job.sr_drive_url ? <a href={job.sr_drive_url} target="_blank" rel="noreferrer noopener">{en ? "Open Google Drive" : "Mở Google Drive"}</a> : null],
+    [en ? "SR link" : "Link SR", job.sr_drive_url ? <a className={own.driveLink} href={job.sr_drive_url} target="_blank" rel="noreferrer noopener">{en ? "Open Google Drive" : "Mở Google Drive"}<ExternalLink size={15} aria-hidden="true"/></a> : null],
     [en ? "Remarks" : "Ghi chú", job.remarks],
   ];
   const profileCount = profile.filter(([, v]) => filled(v)).length;
@@ -88,7 +88,7 @@ export default function JobDetailsOverview({ job, en, onEdit, onOpen, approval }
     {approval}
     <div className={own.cards}>
       {cards.map((card) => {
-        const body = <><span className={own.cardLabel}>{card.label}</span><strong className={own.cardValue}>{card.value}</strong>{card.sub && <small className={own.cardSub}>{card.sub}</small>}</>;
+        const body = <><span className={`${own.cardIcon} ${card.positive ? own.positive : ""}`}>{card.icon}</span><span className={own.cardContent}><span className={own.cardLabel}>{card.label}</span><strong className={`${own.cardValue} ${card.positive ? own.positiveText : ""}`}>{card.value}</strong>{card.sub && <small className={own.cardSub}>{card.sub}</small>}</span></>;
         return card.to ? <button type="button" key={card.label} className={`${own.card} ${own.cardLink}`} onClick={() => onOpen(card.to!)}>{body}</button>
           : <div key={card.label} className={own.card}>{body}</div>;
       })}
