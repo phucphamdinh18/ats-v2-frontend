@@ -1,0 +1,21 @@
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.card{display:flex;min-width:0;flex-direction:column;gap:3px;padding:12px 14px;border:1px solid #d9dfe6;border-radius:7px;background:#fff;text-align:left;font:inherit}
+.cardLink{cursor:pointer}
+.cardLink:hover{border-color:#0755af;box-shadow:0 0 0 1px #0755af inset}
+.cardLabel{color:#66758a;font-size:var(--ats-font-body)}
+.cardValue{overflow-wrap:anywhere;color:#1c2838;font-size:17px;font-weight:700}
+.cardSub{color:#66758a;font-size:12.5px}
+.nudge{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px;padding:10px 14px;border:1px solid #f0c36d;border-radius:7px;background:#fffaf0;color:#6b4a00;font-size:var(--ats-font-body)}
+.nudge span{flex:1 1 300px}
+.nudge button{min-height:32px;padding:0 12px;border:1px solid #0755af;border-radius:6px;background:#0755af;color:#fff;font-weight:700;cursor:pointer}
+.static{padding-bottom:4px}
+.cardHead{display:flex;align-items:center;gap:10px;margin:0;min-height:47px;padding:10px 14px;background:#f3f6f9;color:#1e2c3e;font-size:16px;font-weight:750}
+.cardHead svg{color:#1c5e98}
+.twoCol{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+@media (max-width:820px){.twoCol{grid-template-columns:minmax(0,1fr)}}
+.empty{margin:10px 18px;color:#8993a1;font-style:italic;font-size:var(--ats-font-body)}
+.hint{margin:0 18px 12px;color:#66758a;font-size:12.5px}
+.sources{margin:6px 18px 4px;padding:0;list-style:none}
+.sources li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #e2e7ed;font-size:var(--ats-font-body)}
+.sources button{padding:0;border:0;background:none;color:#0755af;font:inherit;text-align:left;cursor:pointer}
+.sources button:hover{text-decoration:underline}

@@ -35,10 +35,10 @@ export default function JobExcelFieldset({ value, onChange, disabled, fieldsClas
         <label>Target level<select value={value.target_level || ""} onChange={text("target_level")} disabled={internIntake}>
           {!internIntake && <option value="">{unset}</option>}{targetLevels.map((v) => <option key={v}>{v}</option>)}</select>
           {internIntake && <small>{tr("Intern Intake bắt buộc level Intern.", "Intern Intake requires level Intern.")}</small>}</label>
-        <label>HRL-TA Partner<input maxLength={120} list="ats-opt-ta" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.hrl_ta_partner || ""} onChange={text("hrl_ta_partner")} />
-          <OptionList id="ats-opt-ta" values={options.hrl_ta_partner} /></label>
-        <label>Hiring Manager<input maxLength={120} list="ats-opt-hm" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.hiring_manager_name || ""} onChange={text("hiring_manager_name")} />
-          <OptionList id="ats-opt-hm" values={options.hiring_manager_name} /></label>
+        <label>HRL-TA Partner<input readOnly value={value.hrl_ta_partner || ""} placeholder={tr("Tự lấy từ Nhóm & Quyền", "From Team & Access")} />
+          <small>{tr("Gán TA chính ở tab Nhóm & Quyền của Job.", "Assign the primary TA in the Job's Team & Access tab.")}</small></label>
+        <label>Hiring Manager<input readOnly value={value.hiring_manager_name || ""} placeholder={tr("Tự lấy từ Nhóm & Quyền", "From Team & Access")} />
+          <small>{tr("Gán Hiring Manager ở tab Nhóm & Quyền của Job.", "Assign the Hiring Manager in the Job's Team & Access tab.")}</small></label>
         <label>Group<input maxLength={120} list="ats-opt-group" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.hiring_group || ""} onChange={text("hiring_group")} />
           <OptionList id="ats-opt-group" values={options.hiring_group} /></label>
         <label>{tr("Kinh nghiệm (năm)", "YoE (years)")}<input maxLength={20} list="ats-opt-yoe" placeholder="3+" value={value.years_of_experience || ""} onChange={text("years_of_experience")} />
@@ -47,11 +47,14 @@ export default function JobExcelFieldset({ value, onChange, disabled, fieldsClas
         <label>Domain<select value={value.domain || ""} onChange={text("domain")}><option value="">{unset}</option>{domains.map((v) => <option key={v}>{v}</option>)}</select></label>
         <label>{tr("Kỹ năng (Skill name)", "Skill name")}<input maxLength={180} list="ats-opt-skill" placeholder={tr("Chọn hoặc nhập", "Choose or type")} value={value.skill_name || ""} onChange={text("skill_name")} />
           <OptionList id="ats-opt-skill" values={options.skill_name} /></label>
-        <label>Skill classification<select value={value.skill_classification || ""} onChange={text("skill_classification")}><option value="">{unset}</option>{skillClassifications.map((v) => <option key={v}>{v}</option>)}</select></label>
+        <label>Skill classification<select title={tr("Để trống: tự điền theo danh mục skill", "Leave empty to fill from the skill catalog")} value={value.skill_classification || ""} onChange={text("skill_classification")}><option value="">{unset}</option>{skillClassifications.map((v) => <option key={v}>{v}</option>)}</select>
+          <small>{tr("Để trống: tự điền theo skill đã dùng trước đó.", "Leave empty: filled from earlier Jobs with this skill.")}</small></label>
         <label>{tr("Độ khan hiếm", "Talent scarcity")}<select value={value.talent_scarcity || ""} onChange={text("talent_scarcity")}><option value="">{unset}</option>{talentScarcities.map((v) => <option key={v}>{v}</option>)}</select></label>
-        <label>{tr("Kênh tuyển người mới", "New Joiner channel")}<select value={value.new_joiner_channel || ""} onChange={text("new_joiner_channel")}>
+        {mobility ? <label>{tr("Kênh tuyển người mới", "New Joiner channel")}<select value={value.new_joiner_channel || ""} onChange={text("new_joiner_channel")}>
           <option value="">{unset}</option>{channels.map((v) => <option key={v}>{v}</option>)}</select>
-          {mobility && <small>{tr("Internal mobility: chọn Normal IJR hoặc Org re-assignment.", "Internal mobility: choose Normal IJR or Org re-assignment.")}</small>}</label>
+          <small>{tr("Internal mobility: chọn Normal IJR hoặc Org re-assignment.", "Internal mobility: choose Normal IJR or Org re-assignment.")}</small></label>
+          : <label>{tr("Kênh tuyển người mới", "New Joiner channel")}<input readOnly value={value.new_joiner_channel || ""} placeholder={tr("Tự điền khi có người được tuyển", "Filled when someone is hired")} />
+          <small>{tr("Lấy theo nguồn của hồ sơ được tuyển.", "Taken from the hired application's source.")}</small></label>}
         <label className={wideClass}>{tr("Link SR (Google Drive)", "SR link (Google Drive)")}
           <input type="url" maxLength={500} placeholder="https://drive.google.com/…" value={value.sr_drive_url || ""} onChange={text("sr_drive_url")}
             aria-invalid={!driveOk} pattern="https://(drive|docs)\.google\.com/.*" title={tr("Chỉ nhận link Google Drive", "Google Drive links only")} />

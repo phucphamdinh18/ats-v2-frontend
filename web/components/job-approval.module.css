@@ -1,0 +1,26 @@
+.panel{margin:0 0 14px;padding:12px 16px;border:1px solid #d9dfe6;border-radius:7px;background:#fff}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.text{display:flex;flex:1 1 280px;min-width:0;flex-direction:column;gap:2px}
+.text strong{color:#1c2838;font-size:15px;font-weight:700}
+.text span{color:#59697d;font-size:var(--ats-font-body);overflow-wrap:anywhere}
+.wait{color:#b26a00;flex:0 0 auto}
+.ok{color:#18794e;flex:0 0 auto}
+.bad{color:#c0262d;flex:0 0 auto}
+.primary,.secondary,.approve,.reject{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:6px;font-weight:700;font-size:var(--ats-font-body);cursor:pointer}
+.primary{border:1px solid #0755af;background:#0755af;color:#fff}
+.secondary{border:1px solid #c5ced8;background:#fff;color:#1d2939}
+.approve{border:1px solid #18794e;background:#18794e;color:#fff}
+.reject{border:1px solid #c0262d;background:#fff;color:#c0262d}
+.primary:disabled,.secondary:disabled,.approve:disabled,.reject:disabled{opacity:.5;cursor:not-allowed}
+.decide{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.decide input,.form input,.form select{min-height:36px;padding:0 10px;border:1px solid #c5ced8;border-radius:6px;font:inherit;font-size:var(--ats-font-body)}
+.decide input{width:240px;max-width:100%}
+.form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid #e2e7ed}
+.form label{display:flex;flex-direction:column;gap:4px;color:#59697d;font-size:var(--ats-font-body);font-weight:600}
+.grow{flex:1 1 240px}
+.error{width:100%;margin:8px 0 0;color:#c0262d;font-size:var(--ats-font-body)}
+.inbox{margin:0 0 16px;padding:14px 16px;border:1px solid #f0c36d;border-radius:7px;background:#fffaf0}
+.inbox h2{margin:0 0 8px;color:#1c2838;font-size:16px}
+.inboxRow{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #f3dfb8}
+.link{padding:0;border:0;background:none;color:#0755af;font:inherit;font-size:15px;font-weight:700;text-align:left;cursor:pointer}
+.link:hover{text-decoration:underline}

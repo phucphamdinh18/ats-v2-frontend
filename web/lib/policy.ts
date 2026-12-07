@@ -36,6 +36,8 @@ export type Job = {
   metrics?: {
     total_candidates: number; new_count: number; screening_count: number;
     interview_count: number; offer_count?: number | null; hired_count: number; rejected_count: number;
+    /** Applications that ever reached the stage (from stage history); absent when the database lacks ats_job_funnel. */
+    ever_screen_count?: number; ever_interview_count?: number; ever_offer_count?: number;
     source_summary: { source: string; sub_source: string; source_ownership: string; count: number }[];
   };
 };

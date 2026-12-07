@@ -286,8 +286,9 @@ export function excelRows(jobs: ReportJob[], today: string): ExcelRow[] {
     return {
       job, no: index + 1, status, duration, ...hc,
       applications: m ? m.total_candidates : null,
-      shortlisted: m ? m.screening_count : null,
-      interview: m ? m.interview_count : null,
+      // Excel counts everyone who ever reached the stage; fall back to the current stage count.
+      shortlisted: m ? m.ever_screen_count ?? m.screening_count : null,
+      interview: m ? m.ever_interview_count ?? m.interview_count : null,
       offered: stats ? stats.offered : null, accepted: stats ? stats.accepted : null, refused: stats ? stats.refused : null,
       offerCheck,
       joinerName: joiners.map((j) => j.name).join(", "),

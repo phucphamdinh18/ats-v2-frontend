@@ -1,6 +1,6 @@
 # ATS V2 — Ghi chú bàn giao chung cho Claude và ChatGPT
 
-**Cập nhật:** 06/12/2026
+**Cập nhật:** 07/12/2026
 **Đọc file này trước khi sửa bất cứ thứ gì.** Thông tin dịch vụ chi tiết hơn (service map, secrets, workflow) xem thêm [CLAUDE_PROJECT_HANDOFF.md](CLAUDE_PROJECT_HANDOFF.md); nếu hai file mâu thuẫn về nhánh làm việc thì **file này đúng hơn**.
 
 ## 1. Quy tắc bắt buộc
@@ -108,6 +108,18 @@
 - Gộp nhánh Claude (`ats-unified`) vào nhánh chung (commit `7ae4db3`).
 - Font về Arial (commit `9317cbb`).
 - Màn hình bị tối là do trình duyệt tự ép dark mode; đã khoá giao diện sáng (commit `d47ff91`, Preview run #171).
+
+### Workflow Job: trường tự tính + phê duyệt Job — 07/12 (Peter duyệt "cả 3 giai đoạn")
+- Tài liệu tư vấn: https://claude.ai/artifact/RK8NYhs1mfd2wjhSexYqJX. Nguyên tắc: Job chỉ nhập nội dung yêu cầu tuyển; số liệu khác lấy từ Pipeline, Offers, Team, trạng thái Job.
+- TEST migration `docs/migrations/20261207_job_derived_fields_and_approval.sql` (rollback trong `ats-fixes/rollback/`):
+  - Ngày duyệt tự ghi khi DRAFT→OPEN (nếu chưa có) hoặc khi phê duyệt; ngày đóng tự ghi khi CLOSED/CANCELLED, xoá khi mở lại.
+  - `job_skill_catalog`: Skill name đã dùng trước đó tự điền Skill classification / Talent scarcity khi để trống.
+  - `hiring_manager_name`, `hrl_ta_partner` đồng bộ từ Team (job_memberships); không có ai trong Team thì giữ tên cũ.
+  - `new_joiner_channel` tự điền theo nguồn của hồ sơ HIRED (bảng map trong `ats_private.new_joiner_channel_for`; Internal mobility vẫn chọn tay).
+  - RPC `ats_job_funnel()`: số hồ sơ đã từng qua Sơ loại / Phỏng vấn / Offer (theo application_events) → cột Shortlist/Phỏng vấn của báo cáo.
+  - Phê duyệt Job: bảng `job_approval_requests`, RPC `ats_list_job_approvers`, `ats_request_job_approval`, `ats_decide_job_approval`, `ats_list_job_approvals` (dùng auth.uid()). Người duyệt = Admin hoặc người có quyền duyệt Offer. Chưa có email cho bước này (chỉ trong ATS: Home + Job detail).
+- UI: Job detail tab Chi tiết = `job-details-overview.tsx` (thẻ số liệu bấm được, chỉ hiện trường có dữ liệu, nhắc "Còn thiếu N trường"); `job-approval.tsx` (panel trên Job detail + hộp "Yêu cầu tuyển dụng chờ bạn duyệt" trên Home). Form Job: HM/HRL-TA và kênh New Joiner chỉ đọc; ngày duyệt/đóng nằm trong mục thu gọn "chỉ khi nhập dữ liệu cũ".
+- Chưa làm: gộp Level số vào Target level và bỏ Hiring season (Edge Function `admin-jobs` vẫn bắt buộc level 0–15). PROD cần chạy cùng migration.
 
 ## 4. Nên làm tiếp
 

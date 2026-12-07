@@ -7,6 +7,8 @@ import Icon from "./icon";
 import LoadingState from "./loading-state";
 import ApplicationPipeline from "./application-pipeline";
 import BoschJobDetail from "./bosch-job-detail";
+import { JobApprovalInbox } from "./job-approval";
+import { jobFunnel, type JobFunnel } from "@/lib/job-workflow";
 import BoschJobsMaster from "./bosch-jobs-master";
 import BoschHomeDashboard from "./bosch-home-dashboard";
 import styles from "./bosch-v2-shell.module.css";
@@ -204,7 +206,14 @@ export default function Workspace() {
         } catch (cause) {
           if (!(cause instanceof ApiError) || cause.status !== 403) throw cause;
         }
-        const metricsByJob = new Map(overviewJobs.map((row) => [row.job_id, row]));
+        // Cumulative funnel (ever reached a stage), like the Excel report counts it. Optional: older databases lack it.
+        let funnelRows: JobFunnel[] = [];
+        try { funnelRows = await jobFunnel(); } catch { funnelRows = []; }
+        const funnelByJob = new Map(funnelRows.map((row) => [row.job_id, row]));
+        const metricsByJob = new Map(overviewJobs.map((row) => {
+          const f = funnelByJob.get(row.job_id);
+          return [row.job_id, f ? { ...row, ever_screen_count: Number(f.ever_screen), ever_interview_count: Number(f.ever_interview), ever_offer_count: Number(f.ever_offer) } : row];
+        }));
         const byKey = new Map((rules.data || []).map((rule) =>
           [`${rule.level}:${rule.function_group}:${rule.hiring_season}`, rule.target_workdays],
         ));
@@ -734,11 +743,14 @@ export default function Workspace() {
           ) : (
             <>
               {tab === "home" ? (
+                <>
+                <JobApprovalInbox jobs={access.jobs} onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }}/>
                 <BoschHomeDashboard key={access.userId} userId={access.userId} jobs={access.jobs} sourceVersion={homeSourceVersion} onSyncSources={syncHomeSources} roles={access.roles} userName={access.email.split("@")[0].split(/[._-]/)[0]}
                   onAccessLost={invalidate}
                   onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }}
                   onOpenJobs={() => { setTab("jobs"); setJobView("master"); }}
                   onOpenInterviews={() => { setTab("jobs"); setJobView("master"); }}/>
+                </>
               ) : tab === "reports" ? (
                 <RecruitmentDashboard key={access.userId} jobs={access.jobs} onRefresh={() => refresh(true)} />
               ) : tab === "talent" && reviewAllowed ? (
@@ -830,6 +842,7 @@ export default function Workspace() {
                     roles={selectedJobRoles}
                     membershipLoadFailed={access.membershipLoadFailed}
                     onAccessLost={invalidate}
+                    onApprovalChanged={() => { void refresh(true); }}
                   >
                     <ApplicationPipeline key={selectedJob.id} job={selectedJob} viewerId={access.userId} onSessionLost={invalidate} canViewOffers={canViewSelectedJobOffers} canManageApplications={canManageApplicationStages(access.roles, access.memberships, selectedJob.id)} />
                   </BoschJobDetail> : <div className="empty"><h3>Chưa có Job được cấp quyền</h3><p>Job sẽ xuất hiện tại đây khi được chia sẻ cho tài khoản của bạn.</p></div>}

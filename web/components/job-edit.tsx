@@ -71,13 +71,17 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
     <label>{tr("Nhóm chức năng","Function group")}<select value={form.function_group||""} onChange={e=>set("function_group",e.target.value||null)}><option value="">{unset}</option><option>Tech/Product</option><option>Non-Tech/Non-Product</option></select></label>
     <label>{tr("Số HC","Headcount")}<input type="number" min={1} max={500} step={1} required value={form.headcount} onChange={e=>set("headcount",Math.max(1,Math.min(500,Math.trunc(Number(e.target.value)||1))))}/></label>
     <label>{tr("Mô hình nguồn","Talent supply model")}<select value={form.talent_supply_model||""} onChange={e=>set("talent_supply_model",e.target.value||null)}><option value="">{unset}</option>{talentSupplyModels.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-    <label>{tr("Ngày duyệt","Approved date")}<input type="date" value={form.approved_date||""} onChange={e=>set("approved_date",e.target.value||null)}/></label>
-    <label>{tr("Ngày đóng","Closed date")}<input type="date" min={form.approved_date||undefined} value={form.closed_date||""} onChange={e=>set("closed_date",e.target.value||null)}/></label>
     <label>{tr("Ngày yêu cầu","Requisition date")}<input type="date" value={form.req_date||""} onChange={e=>set("req_date",e.target.value||null)}/></label>
     <label>Position Type<select value={form.request_type||""} onChange={e=>{set("request_type",e.target.value||null);if(e.target.value!=="REPLACEMENT")set("replacement_for",null);}}><option value="">{unset}</option>{positionTypes.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
     <label>{tr("Ưu tiên","Priority")}<select value={form.priority||""} onChange={e=>set("priority",e.target.value||null)}><option value="">{unset}</option>{["CRITICAL","HIGH","NORMAL","LOW"].map(v=><option key={v}>{v}</option>)}</select></label>
     {form.request_type==="REPLACEMENT"&&<label className={styles.wide}>{tr("Thay thế vị trí","Replacement for")}<input required maxLength={180} value={form.replacement_for||""} onChange={e=>set("replacement_for",e.target.value||null)}/></label>}
    </div></fieldset>
+   <details className={styles.card}><summary>{tr("Điều chỉnh ngày duyệt / ngày đóng (chỉ khi nhập dữ liệu cũ)","Adjust approved / closed date (only for old data)")}</summary>
+    <p className={styles.muted}>{tr("Hai ngày này tự ghi khi Job được duyệt và khi đóng/hủy Job.","Both dates are recorded automatically on approval and when the Job is closed or cancelled.")}</p>
+    <div className={styles.fields}>
+    <label>{tr("Ngày duyệt","Approved date")}<input type="date" value={form.approved_date||""} onChange={e=>set("approved_date",e.target.value||null)}/></label>
+    <label>{tr("Ngày đóng","Closed date")}<input type="date" min={form.approved_date||undefined} value={form.closed_date||""} onChange={e=>set("closed_date",e.target.value||null)}/></label>
+    </div></details>
    <JobExcelFieldset value={form} onChange={set} disabled={frozen} fieldsClass={styles.fields} wideClass={styles.wide} model={form.talent_supply_model}/>
    <footer className={`${styles.actions} ${styles.saveActions}`}><button type="button" disabled={busy||!!pending} onClick={onCancel}>{tr("Hủy","Cancel")}</button>
     <button type="submit" className={styles.primary} disabled={frozen||!Object.keys(changes).length||!isDriveUrl(form.sr_drive_url)}><Save size={22}/>{tr("Lưu thay đổi","Save changes")}</button></footer>

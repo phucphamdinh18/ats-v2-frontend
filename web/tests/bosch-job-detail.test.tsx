@@ -114,7 +114,7 @@ it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recru
  expect(screen.queryByRole("button",{name:"Offers"})).toBeNull();
  const detailsTab = screen.getByRole("button", { name: "Chi tiết Job" });
  fireEvent.click(detailsTab);
- expect(screen.getByText("Thiết lập tuyển dụng")).toBeTruthy();
+ expect(screen.getByText("Yêu cầu tuyển dụng")).toBeTruthy();
  expect(screen.queryByRole("heading", { name: "Phân tích tuyển dụng" })).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Nhóm & Quyền"}));
  const roster = within(await screen.findByRole("region", { name: "Team & Access" }));
@@ -152,7 +152,7 @@ it("switches Job Detail metadata, tabs and permission labels from VI to EN", () 
  expect(screen.queryByRole("button", { name: "Sourcing" })).toBeNull();
  expect(screen.getByText("Open")).toBeTruthy();
  fireEvent.click(screen.getByRole("button", { name: "Job Details" }));
- expect(screen.getByText("Hiring settings")).toBeTruthy();
+ expect(screen.getByText("Hiring request")).toBeTruthy();
  expect(screen.getByRole("region", { name: "Job Details" })).toBeTruthy();
 });
 
