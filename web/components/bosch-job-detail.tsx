@@ -111,7 +111,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       {(tab !== "team" || canAdmin) && <div className={styles.actions} ref={actionsRef}>
         <button type="button" className={styles.jobActionsTrigger} aria-haspopup="menu" aria-expanded={actionsOpen} onClick={() => setActionsOpen(x=>!x)} onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setActionsOpen(true); } }}>{en ? "Job actions" : "Thao tác Job"} <ChevronDown size={15}/></button>
         {actionsOpen && <div className={styles.actionMenu} role="menu" aria-label={en ? "Job actions" : "Thao tác Job"} onKeyDown={handleJobActionsKeyDown}>
-          {canAdmin && onEdit && <button type="button" role="menuitem" disabled={! ["DRAFT", "OPEN", "ON_HOLD"].includes(job.status)} onClick={() => { setActionsOpen(false); onEdit(job); }}><Pencil size={17}/><span>{en ? "Edit Job" : "Sửa Job"}<small>{job.title}</small></span></button>}
+          {canAdmin && onEdit && <button type="button" role="menuitem" disabled={false} onClick={() => { setActionsOpen(false); onEdit(job); }}><Pencil size={17}/><span>{en ? "Edit Job" : "Sửa Job"}<small>{job.title}</small></span></button>}
           <button type="button" role="menuitem" disabled={!canInviteSelected} title={!canInviteSelected ? (en ? "Select an active candidate at the Interview stage first." : "Trước tiên hãy chọn ứng viên đang ở vòng Phỏng vấn.") : undefined} onClick={inviteSelectedCandidate}><CalendarPlus size={17}/><span>{en ? "Invite to interview" : "Mời phỏng vấn"}<small>{canInviteSelected ? selectedApplication?.candidate_name : (en ? "Select an Interview candidate in the Pipeline" : "Chọn ứng viên ở vòng Phỏng vấn trong Pipeline")}</small></span></button>
           <button type="button" role="menuitem" onClick={() => { setActionsOpen(false); onBack(); }}><ArrowLeft size={17}/><span>{en ? "All job openings" : "Tất cả Job"}</span></button>
         </div>}
@@ -131,7 +131,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
     </nav>
     {tab === "pipeline" && <div className={styles.content}>{pipelineChildren}</div>}
     {tab === "details" && <JobDetailsOverview job={job} en={en} canViewOffers={canViewOffers}
-      onEdit={canAdmin && onEdit && ["DRAFT", "OPEN", "ON_HOLD"].includes(job.status) ? () => onEdit(job) : undefined}
+      onEdit={canAdmin && onEdit ? () => onEdit(job) : undefined}
       onOpen={(target) => setTab(target)}
       approval={<JobApprovalPanel job={job} canRequest={canAdmin || canManageApplications} onChanged={onApprovalChanged}/>}/>}
     {tab === "analysis" && canViewAnalysis && <section className={`${styles.aux} ${styles.analysisPage}`} aria-label={en ? "Recruitment Analysis" : "Phân tích tuyển dụng"}>

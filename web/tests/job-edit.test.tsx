@@ -57,7 +57,7 @@ it("keeps only view actions in the table and edits the selected Job through the 
  fireEvent.click(screen.getByRole("button",{name:"Thao tác Job"}));fireEvent.click(screen.getByRole("menuitem",{name:"Thêm Job"}));expect(create).toHaveBeenCalledOnce();
  view.rerender(<JobsMaster {...props} onEdit={undefined} onCreate={undefined}/>);expect(screen.queryByRole("button",{name:"Thao tác Job"})).toBeNull();
  view.rerender(<JobsMaster {...props} jobs={[{...job,status:"CLOSED"}]} allJobs={[{...job,status:"CLOSED"}]}/>);
- fireEvent.click(screen.getByRole("button",{name:"Thao tác Job"}));expect(screen.getByRole("menuitem",{name:/Sửa Job/}).hasAttribute("disabled")).toBe(true);
+ fireEvent.click(screen.getByRole("button",{name:"Thao tác Job"}));expect(screen.getByRole("menuitem",{name:/Sửa Job/}).hasAttribute("disabled")).toBe(false);
 });
 it("exposes editing in Job Detail only to Admin for an editable Job",()=>{
  const edit=vi.fn();const props={job,onBack:()=>{},onModule:()=>{},canViewOffers:false,canAdmin:true,onEdit:edit,children:<span>Pipeline</span>};

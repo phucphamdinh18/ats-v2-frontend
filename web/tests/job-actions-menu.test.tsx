@@ -19,10 +19,10 @@ it('supports keyboard navigation and Escape restores focus',async()=>{
  fireEvent.keyDown(add,{key:'ArrowDown'});expect(document.activeElement).toBe(edit);
  fireEvent.keyDown(edit,{key:'Escape'});expect(screen.queryByRole('menu')).toBeNull();expect(document.activeElement).toBe(trigger);
 });
-it('closes when clicking outside and disables edit without a selected editable Job',()=>{
+it('closes when clicking outside and disables edit without a selected Job and allows editing closed Jobs',()=>{
  const view=render(<Menu job={null} en onEdit={vi.fn()} onCreate={vi.fn()}/>);
  fireEvent.click(screen.getByRole('button',{name:'Job actions'}));expect(screen.getByRole('menuitem',{name:/Edit Job/}).hasAttribute('disabled')).toBe(true);
  fireEvent.pointerDown(document.body);expect(screen.queryByRole('menu')).toBeNull();
  view.rerender(<Menu job={{...a,status:'CLOSED'}} en onEdit={vi.fn()} onCreate={vi.fn()}/>);
- fireEvent.click(screen.getByRole('button',{name:'Job actions'}));expect(screen.getByRole('menuitem',{name:/Edit Job/}).hasAttribute('disabled')).toBe(true);
+ fireEvent.click(screen.getByRole('button',{name:'Job actions'}));expect(screen.getByRole('menuitem',{name:/Edit Job/}).hasAttribute('disabled')).toBe(false);
 });

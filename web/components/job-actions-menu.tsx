@@ -6,7 +6,8 @@ import styles from "./bosch-v2-jobs.module.css";
 export default function JobActionsMenu({job,onCreate,onEdit,en}:{job:Job|null;onCreate?:()=>void;onEdit?:(job:Job)=>void;en:boolean}) {
  const [open,setOpen]=useState(false),id=useId();
  const wrapper=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),initialLast=useRef(false);
- const editable=!!job&&["DRAFT","OPEN","ON_HOLD"].includes(job.status);
+ // Peter 2026-12-07: closed or cancelled Jobs stay editable.
+ const editable=!!job;
  useEffect(()=>{
   if(!open)return;
   const items=wrapper.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
