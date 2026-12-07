@@ -244,7 +244,7 @@ export function assignJobRecruiter(input: {
 }
 
 export type JobEditFields = JobExcelFields & {
- title: string; business_unit: string | null; location: string | null;
+ status?: string; title: string; business_unit: string | null; location: string | null;
  level: number | null; function_group: string | null; hiring_season: string | null;
  req_date: string | null; request_type: string | null; priority: string | null; replacement_for: string | null;
  headcount: number; section: string | null; talent_supply_model: string | null; approved_date: string | null; closed_date: string | null;

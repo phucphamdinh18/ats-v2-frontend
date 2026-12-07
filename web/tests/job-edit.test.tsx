@@ -7,17 +7,24 @@ vi.mock("../lib/admin-jobs",()=>({getJobEdit:api.get,updateJobEdit:api.update}))
 const job={id:"j",title:"Existing engineer",job_code:"ATS-KEEP",status:"OPEN",updated_at:"2026-11-18T00:00:00.123456Z",business_unit:null,location:null,level:null,function_group:null,hiring_season:null,priority:null};
 const props={jobId:"j",onSaved:vi.fn(async()=>{}),onCancel:vi.fn(),onAccessLost:vi.fn()};
 beforeEach(()=>{vi.clearAllMocks();api.get.mockResolvedValue({job});api.update.mockResolvedValue({job:{job_id:"j"}});localStorage.clear();});afterEach(cleanup);
-it("loads an open Job, keeps code/status read-only and sends only edited fields without filling null SLA",async()=>{
+it("loads an open Job, keeps the code read-only, offers a status dropdown and sends only edited fields without filling null SLA",async()=>{
  render(<JobEdit {...props}/>);await screen.findByDisplayValue(job.title);
  expect((screen.getByLabelText("Mã Job") as HTMLInputElement).readOnly).toBe(true);
- expect((screen.getByLabelText("Trạng thái") as HTMLInputElement).value).toBe("OPEN");
- expect((screen.getByLabelText("Level") as HTMLSelectElement).value).toBe("");
+ expect((screen.getByLabelText("Trạng thái Job") as HTMLSelectElement).value).toBe("OPEN");
+ expect((screen.getByLabelText("Level (SLA)") as HTMLSelectElement).value).toBe("");
  expect(screen.getByRole("button",{name:"Lưu thay đổi"}).hasAttribute("disabled")).toBe(true);
  fireEvent.change(screen.getByLabelText("Tên vị trí"),{target:{value:"Updated engineer"}});
  fireEvent.click(screen.getByRole("button",{name:"Lưu thay đổi"}));
  await waitFor(()=>expect(props.onSaved).toHaveBeenCalledOnce());
  expect(api.update.mock.calls[0][0]).toMatchObject({jobId:"j",expectedUpdatedAt:job.updated_at,changes:{title:"Updated engineer"}});
  expect(Object.keys(api.update.mock.calls[0][0].changes)).toEqual(["title"]);
+});
+it("sends a status change from the dropdown",async()=>{
+ render(<JobEdit {...props}/>);await screen.findByDisplayValue(job.title);
+ fireEvent.change(screen.getByLabelText("Trạng thái Job"),{target:{value:"ON_HOLD"}});
+ fireEvent.click(screen.getByRole("button",{name:"Lưu thay đổi"}));
+ await waitFor(()=>expect(api.update).toHaveBeenCalled());
+ expect(api.update.mock.calls.at(-1)![0].changes).toEqual({status:"ON_HOLD"});
 });
 it("retries the exact edit after an unknown outcome and cannot alter the payload meanwhile",async()=>{
  api.update.mockRejectedValueOnce(new ApiError("Lost response",503));render(<JobEdit {...props}/>);
