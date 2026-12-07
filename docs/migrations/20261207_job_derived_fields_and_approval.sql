@@ -259,3 +259,23 @@ revoke all on function public.ats_list_job_approvers(), public.ats_request_job_a
   public.ats_decide_job_approval(uuid,text,text), public.ats_list_job_approvals(uuid) from public, anon;
 grant execute on function public.ats_list_job_approvers(), public.ats_request_job_approval(uuid,uuid,text),
   public.ats_decide_job_approval(uuid,text,text), public.ats_list_job_approvals(uuid) to authenticated;
+
+-- 7) Peter 2026-12-07: status and closed date are one thing; the Job closes itself once hires reach headcount.
+create or replace function ats_private.close_job_when_filled(p_job uuid) returns void language plpgsql security definer set search_path='' as $$
+begin
+  update public.jobs j set status = 'CLOSED', updated_at = now()
+  where j.id = p_job and j.status in ('OPEN','ON_HOLD')
+    and (select count(*) from public.applications a where a.job_id = j.id and a.stage = 'HIRED') >= greatest(coalesce(j.headcount,1),1);
+end $$;
+create or replace function ats_private.applications_close_job() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+  if new.stage = 'HIRED' then perform ats_private.close_job_when_filled(new.job_id); end if;
+  return null;
+end $$;
+drop trigger if exists applications_close_job on public.applications;
+create trigger applications_close_job after insert or update of stage on public.applications
+  for each row execute function ats_private.applications_close_job();
+-- A closed date on a Job that is not closed is a typing leftover: clear it.
+update public.jobs set closed_date = null where status not in ('CLOSED','CANCELLED') and closed_date is not null;
+-- Close Jobs that are already fully hired (sets closed_date through job_status_dates).
+select ats_private.close_job_when_filled(id) from public.jobs;
