@@ -145,6 +145,10 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
   const months = useMemo(() => requestsByMonth(scoped), [scoped]);
   const monthMax = Math.max(1, ...months);
   const rate = fillRate(total);
+  const label = (key: string) => key === UNSET ? t.unset : key;
+  const modelLabel = (key: string) => key === UNSET ? t.unset : talentSupplyLabel(key) || key;
+  const set = (key: keyof DashboardFilters) => (event: ChangeEvent<HTMLSelectElement>) =>
+    setFilters((current) => ({ ...current, [key]: event.target.value }));
   const remainingJobs = sheet.filter((row) => row.remaining > 0).length;
   const priorityUnit = byUnit.filter((row) => row.remaining > 0).sort((a, b) => b.remaining - a.remaining)[0];
   const nextStep = issues.length
@@ -153,10 +157,6 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
       ? t.storyNextGap(label(priorityUnit.key), priorityUnit.remaining)
       : t.storyNextClear;
   const rateLabel = rate == null ? dash : `${rate}%`;
-  const label = (key: string) => key === UNSET ? t.unset : key;
-  const modelLabel = (key: string) => key === UNSET ? t.unset : talentSupplyLabel(key) || key;
-  const set = (key: keyof DashboardFilters) => (event: ChangeEvent<HTMLSelectElement>) =>
-    setFilters((current) => ({ ...current, [key]: event.target.value }));
 
   const funnel: [string, number | null][] = [
     [t.applications, total.applications], [t.newCount, total.newCount], [t.screening, total.screening], [t.interview, total.interview], [t.offer, total.offer], [t.hired, total.hired],
