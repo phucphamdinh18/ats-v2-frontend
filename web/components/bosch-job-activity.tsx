@@ -306,15 +306,6 @@ export default function BoschJobActivity({
     setSelectedKey(null);
   }
 
-  function eventActor(record: ActivityRecord) {
-    if (record.type === "application") {
-      const latest = applicationDetails[record.application.application_id]?.events.slice().sort(eventTime).at(-1);
-      return latest?.actor_display_name || "—";
-    }
-    const latest = (offerDetails[record.offer.id] || record.offer).events.slice().sort(eventTime).at(-1);
-    return latest?.actor_name || "—";
-  }
-
   function latestEventLabel(record: ActivityRecord) {
     if (record.type === "application") {
       if (applicationHistoryErrors[record.application.application_id]) return en ? "History unavailable" : "Không tải được lịch sử";
@@ -375,7 +366,7 @@ export default function BoschJobActivity({
                 <td><button type="button" className={styles.candidateButton} aria-label={record.type === "offer" ? `${candidate} · v${record.offer.version}` : candidate} aria-pressed={active} onClick={() => { setSelectedKey(record.key); setOfferDetailError(""); }}>{candidate}</button></td>
                 <td><span className={styles.recordType}>{record.type === "application" ? <UserRound size={15} aria-hidden="true"/> : <FileText size={15} aria-hidden="true"/>}{record.type === "application" ? (en ? "Application" : "Hồ sơ") : (en ? "Offer proposal" : "Đề xuất Offer")}</span></td>
                 <td><span className={`${styles.badge} ${styles[statusTone(state)]}`}>{normalized(state).replace(/\b\w/g, (letter) => letter.toUpperCase())}</span><small className={styles.version}>{secondary === "ACTIVE" ? (en ? "Active" : "Đang xử lý") : secondary}</small></td>
-                <td><span className={styles.latestEvent}>{latestEventLabel(record)}</span><small className={styles.actor}>{eventActor(record)}</small></td>
+                <td><span className={styles.latestEvent}>{latestEventLabel(record)}</span></td>
               </tr>;
             })}</tbody>
           </table> : <div className={styles.emptyState}>
