@@ -563,7 +563,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
               <td><input type="checkbox" aria-label={`Select ${application.candidate_name}`} checked={selected?.application_id === application.application_id} onChange={() => void openDetail(application)}/></td>
               <td><button className={styles.candidateLink} type="button" title={application.candidate_name} onClick={() => void openDetail(application)}>{application.candidate_name}</button></td>
               <td><span className={`${styles.stageBadge} ${stageBadges[stage] ?? ""}`}>{copy.stageLabel(stage)}</span></td>
-              {view ? <td><span className={`${styles.statusPill} ${styles[`tone_${view.tone}`] ?? ""}`}>{view.label}</span>{view.sub && <small className={styles.roundStatus}>{view.sub}</small>}</td> :
+              {view ? <td><span className={`${styles.statusPill} ${styles[`tone_${view.tone}`] ?? ""}`}>{view.label}</span></td> :
               <td className={round ? undefined : styles.emptyValue} title={roundsError ? (en ? "Could not load interview rounds" : "Chưa tải được vòng phỏng vấn") : undefined}>
                 {round ? <>
                   <span>{en ? "Round" : "Vòng"} {round.round_number}</span>
