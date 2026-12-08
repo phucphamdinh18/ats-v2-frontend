@@ -26,6 +26,8 @@ function text(en: boolean) {
     duration: "Avg. time to close", durationValue: (d: number) => `${d} days`, durationHint: (n: number) => `Approved → closed date, ${n} Jobs`, durationNone: "Needs approved and closed dates",
     storyTitle: (remaining: number, jobs: number) => remaining > 0 ? `${remaining} HC remain across ${jobs} Jobs with open demand` : "No HC remain in active demand for this selection",
     storySub: "Executive readout · current authorized Job snapshot; use the evidence below to validate the conclusion.",
+    storyEmptyTitle: "No Jobs match the selected filters",
+    storyEmptySub: "Adjust the filters to see an evidence-based summary. No activity is inferred for an empty selection.",
     storyEvidence: "Evidence",
     storyNext: "Next step",
     storyEvidenceText: (remaining: number, onHold: number, fill: string) => `${remaining} HC remain; ${onHold} are on hold. Fill rate: ${fill}.`,
@@ -66,6 +68,8 @@ function text(en: boolean) {
     duration: "Thời gian tuyển TB", durationValue: (d: number) => `${d} ngày`, durationHint: (n: number) => `Từ ngày duyệt đến ngày đóng, ${n} Job`, durationNone: "Cần ngày duyệt và ngày đóng",
     storyTitle: (remaining: number, jobs: number) => remaining > 0 ? `Còn ${remaining} HC trên ${jobs} Job đang có nhu cầu tuyển` : "Không còn HC trong nhu cầu tuyển đang mở của phạm vi lọc",
     storySub: "Tóm tắt điều hành · ảnh chụp trạng thái Job hiện tại trong phạm vi được phân quyền; đối chiếu bằng chứng bên dưới.",
+    storyEmptyTitle: "Không có Job khớp bộ lọc đã chọn",
+    storyEmptySub: "Điều chỉnh bộ lọc để xem tóm tắt có dữ liệu đối chiếu. Không suy diễn hoạt động khi không có Job phù hợp.",
     storyEvidence: "Bằng chứng",
     storyNext: "Việc tiếp theo",
     storyEvidenceText: (remaining: number, onHold: number, fill: string) => `Còn ${remaining} HC; trong đó ${onHold} HC đang tạm dừng. Tỷ lệ hoàn thành: ${fill}.`,
@@ -210,12 +214,12 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
     <section className={styles.story} aria-label={en ? "Executive summary" : "Tóm tắt điều hành"}>
       <div className={styles.storyLead}>
         <span className={styles.storyEyebrow}>{en ? "KEY MESSAGE" : "KẾT LUẬN CHÍNH"}</span>
-        <h2>{t.storyTitle(total.remaining, remainingJobs)}</h2>
-        <p>{t.storySub}</p>
+        <h2>{scoped.length ? t.storyTitle(total.remaining, remainingJobs) : t.storyEmptyTitle}</h2>
+        <p>{scoped.length ? t.storySub : t.storyEmptySub}</p>
       </div>
       <div className={styles.storySide}>
-        <div><span>{t.storyEvidence}</span><p>{t.storyEvidenceText(total.remaining, total.onHold, rateLabel)}</p></div>
-        <div><span>{t.storyNext}</span><p>{nextStep}</p></div>
+        <div><span>{t.storyEvidence}</span><p>{scoped.length ? t.storyEvidenceText(total.remaining, total.onHold, rateLabel) : dash}</p></div>
+        <div><span>{t.storyNext}</span><p>{scoped.length ? nextStep : (en ? "Adjust the filters." : "Điều chỉnh bộ lọc.")}</p></div>
       </div>
     </section>
 
