@@ -547,8 +547,8 @@ describe("Bosch list-only hiring pipeline", () => {
     api.saveProfile.mockResolvedValue({ candidate_id: "candidate-Ada", full_name: "Ada Nguyen" });
     renderPipeline();
     await selectCandidate();
-    fireEvent.click(await screen.findByLabelText("Thao tác ứng viên"));
-    fireEvent.click(screen.getByRole("button", { name: "Sửa ứng viên" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Thao tác/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Sửa ứng viên/ }));
     const input = await screen.findByDisplayValue("Ada");
     fireEvent.change(input, { target: { value: "Ada Nguyen" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
@@ -684,8 +684,8 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(snapshot.getByRole("button", { name: "Tổng quan", current: "page" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Lịch sử" })).toBeNull();
     expect(screen.queryByText(/TEST ONLY Recruiter/)).toBeNull();
-    fireEvent.click(await screen.findByLabelText("Thao tác ứng viên"));
-    expect(snapshot.getByRole("button", { name: "Sửa ứng viên" })).toBeTruthy();
+    fireEvent.click(await snapshot.findByRole("button", { name: /^Thao tác/ }));
+    expect(snapshot.getByRole("menuitem", { name: /^Sửa ứng viên/ })).toBeTruthy();
     expect(snapshot.queryByRole("button", { name: "Hoạt động" })).toBeNull();
     expect(screen.queryByText("Matching context")).toBeNull();
   });

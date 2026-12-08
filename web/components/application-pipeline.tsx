@@ -478,6 +478,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       previous={previousStage ? { stage: previousStage, label: copy.previous(copy.stageLabel(previousStage)), hint: en ? "Move one stage back" : "Đưa hồ sơ lùi một vòng" } : undefined}
       onMove={(stage) => void moveApplication(selected, stage as TransitionStage)}
       onInvite={onInviteInterview ? () => onInviteInterview(selected) : undefined}
+      onEdit={detail ? () => { openCandidateTab("profile"); setEditingCandidate(true); setSavedCandidate(false); } : undefined}
       onChanged={(text) => {
         setOutcomeNotice(text);
         detailTicket.current += 1; selectedId.current = null; setSelected(null); onSelectionChange?.(null);
@@ -590,12 +591,6 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
             title={en ? "Open Application Details" : "Mở chi tiết hồ sơ"} onClick={openApplicationDetails}>
             <Maximize2 size={15} aria-hidden="true"/>
           </button>
-          {detail && canManageApplications && !editingCandidate && <details className={styles.snapshotMenu}>
-            <summary aria-label={en ? "Candidate actions" : "Thao tác ứng viên"}>⋯</summary>
-            <div>
-              <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openCandidateTab("profile"); setEditingCandidate(true); setSavedCandidate(false); }}>{en ? "Edit Candidate" : "Sửa ứng viên"}</button>
-            </div>
-          </details>}
           <button type="button" className={styles.close} aria-label={copy.close} onClick={() => { detailTicket.current += 1; selectedId.current = null; setSelected(null); onSelectionChange?.(null); }}>×</button>
         </div>
       </div>

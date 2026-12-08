@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, CalendarPlus, ChevronDown, ChevronLeft, LogOut, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarPlus, ChevronDown, ChevronLeft, LogOut, Pencil, RotateCcw, X } from "lucide-react";
 import {
   closeApplication, outcomeError, reasonLabel, reopenApplication, suggestedRejectReason,
   REJECT_REASONS, WITHDRAW_REASONS, type CloseKind, type OutcomeReason,
@@ -11,11 +11,13 @@ export type CandidateMenuTarget = { application_id: string; candidate_name: stri
 type Move = { stage: string; label: string; hint: string; blocked?: string };
 
 /** Peter 2026-12-08: the candidate's own "Thao tác" menu, styled like Job actions. */
-export default function CandidateActionsMenu({ application, en, busy, previous, next, onMove, onInvite, onChanged, jobLocked }: {
+export default function CandidateActionsMenu({ application, en, busy, previous, next, onMove, onInvite, onEdit, onChanged, jobLocked }: {
   application: CandidateMenuTarget; en: boolean; busy?: boolean;
   previous?: Move; next?: Move;
   onMove: (stage: string) => void;
   onInvite?: () => void;
+  /** Opens the candidate profile editor (merged from the old "⋯" menu, Peter 2026-12-08). */
+  onEdit?: () => void;
   onChanged: (message: string) => void;
   /** Reason the Job blocks stage moves, interviews and reopening (Job not Open). */
   jobLocked?: string;
@@ -86,7 +88,10 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
     </button>
     {open && <div id={id} className={styles.panel} role={mode === "menu" ? "menu" : "dialog"} aria-label={en ? "Candidate actions" : "Thao tác ứng viên"} onKeyDown={keys}>
       {mode === "menu" ? <>
-        {jobLocked && <p className={styles.hint}>{jobLocked}</p>}
+        {onEdit && item("edit", <Pencil size={17} aria-hidden="true"/>, en ? "Edit candidate" : "Sửa ứng viên",
+          en ? "Name, contact, profile" : "Tên, liên hệ, hồ sơ", () => { close(); onEdit(); })}
+        {onEdit && <div className={styles.sep} role="separator"/>}
+        {jobLocked && active && <p className={styles.hint}>{jobLocked}</p>}
         {next && item("next", <ArrowRight size={17} aria-hidden="true"/>, next.label, jobLocked || next.blocked || next.hint, () => { close(); onMove(next.stage); }, { disabled: !active || !!jobLocked || !!next.blocked })}
         {onInvite && item("invite", <CalendarPlus size={17} aria-hidden="true"/>, en ? "Invite to interview" : "Mời phỏng vấn",
           en ? "Schedule the next round" : "Lên lịch vòng tiếp theo", () => { close(); onInvite(); }, { disabled: !(active && application.stage === "INTERVIEW") || !!jobLocked })}
