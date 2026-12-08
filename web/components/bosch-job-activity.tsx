@@ -353,19 +353,18 @@ export default function BoschJobActivity({
               <th><CalendarDays size={14} aria-hidden="true"/>{en ? "Date" : "Ngày"}</th>
               <th>{en ? "Candidate" : "Ứng viên"}</th>
               <th>{en ? "Record type" : "Loại bản ghi"}</th>
-              <th>{en ? "Status / version" : "Trạng thái / phiên bản"}</th>
+              <th>{en ? "Status" : "Trạng thái"}</th>
               <th>{en ? "Latest event" : "Hoạt động gần nhất"}</th>
             </tr></thead>
             <tbody>{visibleRecords.map((record) => {
               const active = record.key === selectedKey;
               const candidate = record.type === "application" ? record.application.candidate_name : record.offer.candidate_name;
               const state = record.type === "application" ? record.application.stage : record.offer.status;
-              const secondary = record.type === "application" ? record.application.status : `v${record.offer.version}`;
               return <tr key={record.key} className={active ? styles.selectedRow : ""} aria-selected={active}>
                 <td><time dateTime={record.date}>{formatDate(record.date, en)}</time></td>
-                <td><button type="button" className={styles.candidateButton} aria-label={record.type === "offer" ? `${candidate} · v${record.offer.version}` : candidate} aria-pressed={active} onClick={() => { setSelectedKey(record.key); setOfferDetailError(""); }}>{candidate}</button></td>
+                <td><button type="button" className={styles.candidateButton} aria-label={candidate} aria-pressed={active} onClick={() => { setSelectedKey(record.key); setOfferDetailError(""); }}>{candidate}</button></td>
                 <td><span className={styles.recordType}>{record.type === "application" ? <UserRound size={15} aria-hidden="true"/> : <FileText size={15} aria-hidden="true"/>}{record.type === "application" ? (en ? "Application" : "Hồ sơ") : (en ? "Offer proposal" : "Đề xuất Offer")}</span></td>
-                <td><span className={`${styles.badge} ${styles[statusTone(state)]}`}>{normalized(state).replace(/\b\w/g, (letter) => letter.toUpperCase())}</span><small className={styles.version}>{secondary === "ACTIVE" ? (en ? "Active" : "Đang xử lý") : secondary}</small></td>
+                <td><span className={`${styles.badge} ${styles[statusTone(state)]}`}>{normalized(state).replace(/\b\w/g, (letter) => letter.toUpperCase())}</span></td>
                 <td><span className={styles.latestEvent}>{latestEventLabel(record)}</span></td>
               </tr>;
             })}</tbody>
