@@ -493,7 +493,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
         <h2>{copy.pipeline} <span aria-hidden="true" title={en ? "Stage totals come from the preloaded Job overview." : "Tổng số từng vòng lấy từ thống kê Job đã tải sẵn."}>ⓘ</span></h2>
         <span className={styles.summaryScope}>{copy.jobPipeline}</span>
       </div>
-      <div className={styles.stageSummary} data-offers={canViewOffers} role="group" aria-label={copy.counts}>
+      <div className={styles.stageSummary} data-offers={canViewOffers} style={{ ["--stage-cols" as string]: canViewOffers ? 6 : 5 }} role="group" aria-label={copy.counts}>
         {(["NEW", "SCREEN", "INTERVIEW", "OFFER", "HIRED"] as const).filter((stage) => stage !== "OFFER" || canViewOffers).map((stage) => {
           const total = stage === "NEW" ? pipelineMetrics?.new_count : stage === "SCREEN" ? pipelineMetrics?.screening_count : stage === "INTERVIEW" ? interviewTotal : stage === "OFFER" ? offerTotal : stage === "HIRED" ? pipelineMetrics?.hired_count : undefined;
           const active = stageFilter === stage;
@@ -505,13 +505,21 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
             <small>{countLabel}</small>
           </button>;
         })}
+        {(() => {
+          const counts = states ? stopCounts(states) : null;
+          const total = counts ? STOP_GROUPS.reduce((n, g) => n + (g === "OFFER_DECLINED" ? 0 : counts[g]), 0) : pipelineMetrics?.rejected_count;
+          const withdrew = counts?.WITHDRAWN ?? 0, rejected = total == null ? null : total - withdrew;
+          const breakdown = counts ? STOP_GROUPS.filter((g) => g !== "OFFER_DECLINED" && counts[g] > 0).map((g) => `${stopGroupLabel(g, en)}: ${counts[g]}`).join("\n") : "";
+          const active = stageFilter === "REJECTED";
+          return <button type="button" aria-pressed={active} className={`${styles.stageCell} ${styles.stageStopped} ${active ? styles.stageSelected : ""}`}
+            title={breakdown || (en ? "Rejected or withdrew" : "Bị loại hoặc ứng viên rút")} aria-label={copy.filterStage(en ? "Stopped" : "Đã dừng")}
+            onClick={() => setStageFilter((current) => current === "REJECTED" ? null : "REJECTED")}>
+            <span>{en ? "Stopped" : "Đã dừng"}</span>
+            <strong>{total ?? "—"}</strong>
+            <small>{rejected == null ? (en ? "Overall" : "Tổng số") : <>{en ? "Rejected" : "Loại"} <b>{rejected}</b> · {en ? "Withdrew" : "Rút"} <b>{withdrew}</b></>}</small>
+          </button>;
+        })()}
       </div>
-      {states ? (() => { const counts = stopCounts(states); return <div className={styles.stopChips} role="group" aria-label={en ? "Stopped applications" : "Hồ sơ đã dừng"}>
-        <span>{en ? "Stopped:" : "Đã dừng:"}</span>
-        {STOP_GROUPS.filter((g) => g !== "OTHER" || counts.OTHER > 0).map((g) => <button type="button" key={g} aria-pressed={stageFilter === "REJECTED" && g !== "OFFER_DECLINED"}
-          disabled={g === "OFFER_DECLINED"} title={g === "OFFER_DECLINED" ? (en ? "See the Offers tab" : "Xem ở tab Offers") : undefined}
-          onClick={() => setStageFilter((current) => current === "REJECTED" ? null : "REJECTED")}>{stopGroupLabel(g, en)} <b>{counts[g]}</b></button>)}
-      </div>; })() : pipelineMetrics?.rejected_count != null && <button type="button" aria-pressed={stageFilter === "REJECTED"} className={`${styles.rejected} ${stageFilter === "REJECTED" ? styles.rejectedSelected : ""}`} onClick={() => setStageFilter((current) => current === "REJECTED" ? null : "REJECTED")}>{en ? "Rejected" : "Từ chối"}: {pipelineMetrics.rejected_count}</button>}
     </div>
     <div className={styles.listSection}>
     <div className={styles.toolbar}>
