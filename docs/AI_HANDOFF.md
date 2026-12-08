@@ -132,6 +132,17 @@
 - Cần TEST migration `docs/migrations/20261208_application_outcomes_and_weekly.sql` (Peter tự chạy trong SQL Editor; rollback trong project files). Chưa chạy thì UI tự quay về hiển thị cũ, các thao tác Loại/Rút báo cần cập nhật DB.
 - PROD cần cùng migration.
 
+### 08/12 – 7 quy tắc nghiệp vụ để số liệu liên kết (Peter duyệt)
+Database TEST: `docs/migrations/20261208_ats_logic_guards.sql` (chạy SAU `20261208_application_outcomes_and_weekly.sql`). Các chặn nằm ở trigger nên mọi đường (UI, Edge Function) đều theo.
+1. **Offer cần phỏng vấn:** chỉ chuyển sang Offer khi vòng PV cuối đã diễn ra và không bị kết luận "Không đạt" (`INTERVIEW_REQUIRED_BEFORE_OFFER`, `INTERVIEW_NOT_PASSED`).
+2. **Offer theo HC:** đã tuyển + đã nhận offer + offer đang chạy (chờ duyệt/đã duyệt/đã gửi) không vượt Số HC (`HEADCOUNT_FULL`). Kiểm tra khi gửi duyệt và khi gửi offer.
+3. **Chỉ Job Đang tuyển mới thao tác:** Job Nháp, Tạm dừng, Đã đóng, Đã hủy thì khóa chuyển vòng, xếp lịch PV và offer (`JOB_NOT_OPEN`). Loại, rút, onboard và sửa Job vẫn được.
+4. **Job đủ người:** Pipeline hiện banner "còn N ứng viên đang xử lý" + nút đóng tất cả với lý do "Vị trí đã tuyển đủ" (`ats_close_remaining_applications`).
+5. **Job nháp phải được duyệt:** Nháp → Đang tuyển chỉ khi có yêu cầu duyệt APPROVED (`JOB_APPROVAL_REQUIRED`). Duyệt xong Job tự mở (có mã Job, ngày mở). Form tạo Job chỉ còn "Lưu nháp".
+6. **Đã nhận offer = đã lấp chỗ:** trạng thái "Chờ onboard", tính vào HC đã tuyển ở Chi tiết Job. Ứng viên không đến thì đánh dấu "Ứng viên rút" để mở lại chỗ.
+7. **Tăng HC mở lại Job:** Job đã đóng vì đủ người, tăng Số HC thì tự chuyển lại Đang tuyển.
+Ba cách đếm Offer là có chủ đích: Pipeline = đang ở Offer, tab Offers = số đề xuất, Report = đã từng tới Offer.
+
 ## 4. Nên làm tiếp
 
 ### Việc gần

@@ -5,7 +5,6 @@ import {
   FilePlus2,
   ShieldCheck,
   Save,
-  ArrowRight,
   Building2,
   CalendarClock,
 } from "lucide-react";
@@ -449,15 +448,9 @@ export default function AdminConsole({
               <Save size={22} aria-hidden="true" />
               {tr("Lưu nháp", "Save draft")}
             </button>
-            <button
-              className={styles.primary}
-              type="submit"
-              value="OPEN"
-              disabled={frozen || (!!draftId && !editing)}
-            >
-              {tr("Lưu & mở tuyển", "Save & open")}
-              <ArrowRight size={22} aria-hidden="true" />
-            </button>
+            <p className={styles.saveHint}>
+              {tr("Job mở tuyển sau khi được duyệt: lưu nháp, rồi gửi duyệt trong Chi tiết Job.", "A Job opens once approved: save the draft, then send it for approval in Job Details.")}
+            </p>
           </footer>
         </form>
         <aside className={styles.side}>

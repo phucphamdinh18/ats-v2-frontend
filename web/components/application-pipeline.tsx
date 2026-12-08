@@ -22,7 +22,7 @@ import { ApiError } from "@/lib/supabase";
 import { listOfferBoard, moveApplicationToOffer, type OfferBoardItem } from "@/lib/offers";
 import ManualCandidateForm from "./manual-candidate-form";
 import CandidateActionsMenu from "./candidate-actions-menu";
-import { listApplicationStates, statusView, stopCounts, stopGroupLabel, STOP_GROUPS, type ApplicationState } from "@/lib/application-outcomes";
+import { closeRemainingApplications, filledCount, listApplicationStates, outcomeError, statusView, stopCounts, stopGroupLabel, STOP_GROUPS, type ApplicationState } from "@/lib/application-outcomes";
 import { CandidateFeedbackRound, useCandidateInterviewRounds } from "./candidate-interview-progress";
 import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
 import CandidateEditForm from "./candidate-edit-form";
@@ -73,6 +73,20 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const [states, setStates] = useState<ApplicationState[] | null>(null);
   const [outcomeNotice, setOutcomeNotice] = useState("");
   const stateById = useMemo(() => new Map((states ?? []).map((row) => [row.application_id, row])), [states]);
+  const headcount = Math.max(1, Number((job as { headcount?: number | null }).headcount ?? 1));
+  const filled = states ? filledCount(states) : 0;
+  const stillActive = states ? states.filter((s) => s.status === "ACTIVE" && ["NEW", "SCREEN", "INTERVIEW"].includes(s.stage) && s.offer_status !== "ACCEPTED").length : 0;
+  const jobLocked = job.status && job.status !== "OPEN" ? (en ? "This Job is not open: stage moves, interviews and offers are locked. You can still reject or mark withdrawn." : "Job không ở trạng thái Đang tuyển: khóa chuyển vòng, phỏng vấn và offer. Vẫn loại hoặc ghi nhận rút được.") : undefined;
+  const [closingRest, setClosingRest] = useState(false);
+  async function closeRest() {
+    setClosingRest(true);
+    try {
+      const result = await closeRemainingApplications(job.id);
+      setOutcomeNotice(en ? `Closed ${result.closed} applications as "Position filled"${result.skipped ? `, ${result.skipped} need attention (open offer or scheduled interview)` : ""}.`
+        : `Đã đóng ${result.closed} hồ sơ với lý do "Vị trí đã tuyển đủ"${result.skipped ? `, còn ${result.skipped} hồ sơ cần xử lý tay (đang có offer hoặc lịch PV)` : ""}.`);
+      void refreshPipelineMetrics(); void load();
+    } catch (cause) { setOutcomeNotice(outcomeError(cause, en)); } finally { setClosingRest(false); }
+  }
   const [state, setState] = useState<State>("loading");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -389,6 +403,12 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   }
 
   const nextStage = selected ? NEXT_STAGE[selected.stage] : undefined;
+  function offerBlock(s: ApplicationState | undefined): string | undefined {
+    if (!s) return undefined;
+    if (filled >= headcount) return en ? "Headcount filled (incl. accepted offers)" : "Job đã đủ HC (tính cả người đã nhận offer)";
+    if (!s.interview_round || s.next_interview_at) return en ? "Finish at least one interview round first" : "Cần phỏng vấn xong ít nhất 1 vòng";
+    return undefined;
+  }
   const previousStage = selected ? PREVIOUS_STAGE[selected.stage] : undefined;
 
   const refreshAfterCandidateCreated = useCallback(async () => {
@@ -453,8 +473,8 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
 
   const moveStage = selected && canManageApplications && !editingCandidate && <CandidateActionsMenu
       key={selected.application_id + selected.stage + selected.status}
-      application={selected} en={en} busy={transitionBusy}
-      next={nextStage ? { stage: nextStage, label: transitionRequestTarget === nextStage ? `${copy.retryMove} ${copy.stageLabel(nextStage)}` : copy.next(copy.stageLabel(nextStage)), hint: nextStage === "OFFER" ? (en ? "Start an offer proposal" : "Tạo đề xuất offer") : (en ? "Move one stage forward" : "Chuyển tiếp một vòng") } : undefined}
+      application={{ ...selected, offer_status: stateById.get(selected.application_id)?.offer_status ?? null }} en={en} busy={transitionBusy} jobLocked={jobLocked}
+      next={nextStage ? { blocked: nextStage === "OFFER" ? offerBlock(stateById.get(selected.application_id)) : undefined, stage: nextStage, label: transitionRequestTarget === nextStage ? `${copy.retryMove} ${copy.stageLabel(nextStage)}` : copy.next(copy.stageLabel(nextStage)), hint: nextStage === "OFFER" ? (en ? "Start an offer proposal" : "Tạo đề xuất offer") : (en ? "Move one stage forward" : "Chuyển tiếp một vòng") } : undefined}
       previous={previousStage ? { stage: previousStage, label: copy.previous(copy.stageLabel(previousStage)), hint: en ? "Move one stage back" : "Đưa hồ sơ lùi một vòng" } : undefined}
       onMove={(stage) => void moveApplication(selected, stage as TransitionStage)}
       onInvite={onInviteInterview ? () => onInviteInterview(selected) : undefined}
@@ -501,6 +521,10 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       {state === "ready" && !filteredStageUnavailable && <span className={styles.muted}>{stageFilter === "OFFER" ? copy.offerCount(visibleCandidateCount) : copy.pageCount(visibleCandidateCount)}</span>}
     </div>
     {!canManageApplications && <div className={styles.notice} role="status">{copy.readOnly}</div>}
+    {canManageApplications && states && stillActive > 0 && (job.status === "CLOSED" || filled >= headcount) && <div className={styles.notice} role="status">
+      {en ? `This Job is filled (${filled}/${headcount}) but ${stillActive} candidates are still in progress.` : `Job đã đủ người (${filled}/${headcount}) nhưng còn ${stillActive} ứng viên đang xử lý.`}
+      <button type="button" className={styles.retry} disabled={closingRest} onClick={() => void closeRest()}>{closingRest ? (en ? "Closing…" : "Đang đóng…") : (en ? "Close all as Position filled" : "Đóng tất cả: Đã tuyển đủ")}</button>
+    </div>}
     {outcomeNotice && <div className={styles.notice} role="status">{outcomeNotice}<button type="button" className={styles.retry} onClick={() => setOutcomeNotice("")}>{en ? "Dismiss" : "Đóng"}</button></div>}
     {state === "loading" && <p className={styles.loadingStatus} role="status" aria-live="polite"><span className={styles.loadingSpinner} aria-hidden="true" />{copy.loading}</p>}
     {state === "forbidden" && <div className={`${styles.notice} ${styles.error}`} role="alert">{copy.forbidden}</div>}

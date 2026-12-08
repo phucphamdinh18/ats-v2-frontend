@@ -62,8 +62,8 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
   {loading&&<p role="status">{tr("Đang tải Job…","Loading Job…")}</p>}
   {job&&form&&<div className={styles.layout}><form className={styles.card} onSubmit={submit}>
    <fieldset disabled={frozen}><legend>{tr("Trạng thái","Status")}</legend><div className={styles.fields}>
-    <label>{tr("Trạng thái Job","Job status")}<select aria-label={tr("Trạng thái Job","Job status")} value={form.status||job.status} onChange={e=>set("status",e.target.value)}>{statusOptions.map(([v,vi,eng])=><option key={v} value={v}>{tr(vi,eng)}</option>)}</select>
-     <small>{tr("Job tự chuyển Đã đóng khi tuyển đủ Số HC. Ngày duyệt/ngày đóng tự ghi theo trạng thái.","The Job closes itself when headcount is filled. Approved/closed dates follow the status.")}</small></label>
+    <label>{tr("Trạng thái Job","Job status")}<select aria-label={tr("Trạng thái Job","Job status")} value={form.status||job.status} onChange={e=>set("status",e.target.value)}>{statusOptions.map(([v,vi,eng])=>{const needsApproval=v==="OPEN"&&job.status==="DRAFT"&&!job.approved_date;return <option key={v} value={v} disabled={needsApproval}>{tr(vi,eng)}{needsApproval?tr(" (cần duyệt trước)"," (needs approval)"):""}</option>;})}</select>
+     <small>{tr("Job nháp chỉ mở tuyển sau khi được duyệt. Job tự đóng khi đủ HC và tự mở lại nếu tăng HC.","A draft opens only after approval. The Job closes when headcount is filled and reopens if headcount is raised.")}</small></label>
     <label>{tr("Mã Job","Job code")}<input readOnly value={job.job_code||tr("Tự tạo khi mở Job","Created when the Job opens")}/></label>
    </div></fieldset>
    <fieldset disabled={frozen}><legend>{tr("Vị trí","Position")}</legend><div className={styles.fields}>

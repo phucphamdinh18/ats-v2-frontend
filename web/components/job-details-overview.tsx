@@ -54,13 +54,15 @@ export default function JobDetailsOverview({ job, en, onEdit, onOpen, approval }
   const taName = recruiters[0] || job.hrl_ta_partner || null;
   const assign = <span className={styles.notProvided}>{en ? "Assign in Team & Access" : "Gán ở Nhóm & Quyền"}</span>;
   const hc = Math.max(1, job.headcount ?? 1);
-  const hired = m?.hired_count ?? 0;
+  const hiredOnly = m?.hired_count ?? 0;
+  const accepted = m?.accepted_count ?? 0;
+  const hired = hiredOnly + accepted;
   const status = job.status === "OPEN" ? (en ? "Open" : "Đang tuyển") : job.status === "DRAFT" ? (en ? "Draft" : "Bản nháp")
     : job.status === "ON_HOLD" ? (en ? "On hold" : "Tạm dừng") : job.status === "CLOSED" ? (en ? "Closed" : "Đã đóng") : job.status === "CANCELLED" ? (en ? "Cancelled" : "Đã hủy") : job.status;
   const none = <span className={styles.notProvided}>{en ? "Not set" : "Chưa có"}</span>;
   const cards: { label: string; value: ReactNode; sub?: ReactNode; to?: Target; icon: ReactNode; positive?: boolean }[] = [
     { label: en ? "Status" : "Trạng thái", value: status, sub: job.closed_date ? `${en ? "Closed" : "Đóng"} ${readable(job.closed_date, en)}` : undefined, icon: job.status === "OPEN" ? <CheckCircle2 aria-hidden="true"/> : <CircleDot aria-hidden="true"/>, positive: job.status === "OPEN" },
-    { label: en ? "Headcount filled" : "HC đã tuyển", value: `${Math.min(hired, hc)} / ${hc}`, sub: `${hc - hired > 0 ? (en ? `${hc - hired} remaining` : `còn ${hc - hired}`) : (en ? "Fully hired" : "Đã đủ")} · Pipeline →`, to: "pipeline", icon: <UsersRound aria-hidden="true"/> },
+    { label: en ? "Headcount filled" : "HC đã tuyển", value: `${Math.min(hired, hc)} / ${hc}`, sub: `${hc - hired > 0 ? (en ? `${hc - hired} remaining` : `còn ${hc - hired}`) : (en ? "Fully hired" : "Đã đủ")}${accepted ? (en ? ` · ${accepted} awaiting onboarding` : ` · ${accepted} chờ onboard`) : ""} · Pipeline →`, to: "pipeline", icon: <UsersRound aria-hidden="true"/> },
     { label: "Hiring Manager", value: team === null ? "…" : hmName || assign, sub: en ? "Team & Access →" : "Nhóm & Quyền →", to: "team", icon: <UsersRound aria-hidden="true"/> },
     { label: "HRL-TA", value: team === null ? "…" : taName || assign, sub: recruiters.length > 1 ? (en ? `+${recruiters.length - 1} support · Team & Access →` : `+${recruiters.length - 1} hỗ trợ · Nhóm & Quyền →`) : (en ? "Team & Access →" : "Nhóm & Quyền →"), to: "team", icon: <UserRound aria-hidden="true"/> },
     { label: en ? "Approved date" : "Ngày duyệt", value: readable(job.approved_date, en) || none, sub: en ? "Recorded on approval" : "Tự ghi khi duyệt", icon: <CalendarDays aria-hidden="true"/> },

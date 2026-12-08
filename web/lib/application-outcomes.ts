@@ -52,6 +52,11 @@ const errors: Record<string, [string, string]> = {
   NOTE_REQUIRED: ["Cần ghi chú khi chọn lý do Khác.", "Add a note when the reason is Other."],
   INVALID_REASON: ["Lý do không hợp lệ.", "Choose a valid reason."],
   ACCESS_DENIED: ["Bạn không có quyền xem dữ liệu này.", "You do not have access to this data."],
+  JOB_NOT_OPEN: ["Job không ở trạng thái Đang tuyển nên không thao tác được.", "This Job is not open."],
+  HEADCOUNT_FULL: ["Job đã đủ HC (tính cả người đã nhận offer).", "This Job's headcount is already filled, counting accepted offers."],
+  INTERVIEW_REQUIRED_BEFORE_OFFER: ["Cần phỏng vấn xong ít nhất 1 vòng trước khi offer.", "Finish at least one interview round before an offer."],
+  INTERVIEW_NOT_PASSED: ["Vòng phỏng vấn cuối bị đánh Không đạt nên không offer được.", "The last interview round was not passed."],
+  JOB_NOT_FILLED: ["Job chưa đủ HC nên chưa đóng hàng loạt được.", "The Job is not filled yet."],
 };
 const MISSING_FN = /Could not find the function|does not exist|PGRST202/i;
 export function outcomeError(cause: unknown, en: boolean): string {
@@ -73,6 +78,11 @@ export const closeApplication = (applicationId: string, kind: CloseKind, reason:
   });
 export const reopenApplication = (applicationId: string) =>
   rpc<{ application_id: string; changed: boolean; stage?: string }>("ats_reopen_application", { p_application_id: applicationId, p_request_id: crypto.randomUUID() });
+export const closeRemainingApplications = (jobId: string) =>
+  rpc<{ closed: number; skipped: number }>("ats_close_remaining_applications", { p_job_id: jobId });
+/** Places taken: hired + accepted offers still waiting for onboarding. */
+export const filledCount = (states: ApplicationState[]) =>
+  states.filter((s) => s.stage === "HIRED" || (s.status === "ACTIVE" && s.offer_status === "ACCEPTED")).length;
 export const listApplicationStates = (jobId: string) => rpc<ApplicationState[]>("ats_application_states", { p_job_id: jobId });
 export const listJobActivity = (jobId: string, from: Date, to: Date) =>
   rpc<ActivityEvent[]>("ats_job_activity", { p_job_id: jobId, p_from: from.toISOString(), p_to: to.toISOString() });
@@ -102,7 +112,7 @@ export function statusView(s: ApplicationState, en: boolean, now = new Date()): 
     case "PENDING": return { label: en ? "Offer awaiting approval" : "Chờ duyệt offer", tone: "purple" };
     case "APPROVED": return { label: en ? "Offer approved" : "Offer đã duyệt", sub: en ? "Ready to send" : "Sẵn sàng gửi", tone: "purple" };
     case "SENT": return { label: en ? "Offer sent" : "Đã gửi offer", sub: s.offer_expires_at ? `${en ? "Expires" : "Hết hạn"} ${shortDate(s.offer_expires_at)}` : undefined, tone: "purple" };
-    case "ACCEPTED": return { label: en ? "Offer accepted" : "Đã nhận offer", tone: "green" };
+    case "ACCEPTED": return { label: en ? "Awaiting onboarding" : "Chờ onboard", sub: en ? "Offer accepted" : "Đã nhận offer", tone: "green" };
     case "DECLINED": return { label: en ? "Declined offer" : "Từ chối offer", tone: "red" };
     case "REJECTED": return { label: en ? "Offer not approved" : "Offer không được duyệt", tone: "red" };
     case "EXPIRED": return { label: en ? "Offer expired" : "Offer hết hạn", tone: "red" };

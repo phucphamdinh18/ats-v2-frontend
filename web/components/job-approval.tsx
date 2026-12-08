@@ -68,11 +68,11 @@ export function JobApprovalPanel({ job, canRequest, onChanged }: { job: Job; can
     </div> : last?.status === "APPROVED" ? <div className={styles.row}>
       <CheckCircle2 size={20} className={styles.ok}/>
       <div className={styles.text}><strong>{en ? `Approved by ${last.approver_name} on ${when(last.decided_at, en)}` : `${last.approver_name} đã duyệt ngày ${when(last.decided_at, en)}`}</strong>
-        <span>{job.status === "DRAFT" ? (en ? "An Admin can now open this Job." : "Admin có thể mở Job này.") : (en ? "Approved date is filled in automatically." : "Ngày duyệt đã được tự ghi.")}{last.decision_note ? ` · “${last.decision_note}”` : ""}</span></div>
+        <span>{en ? "The Job opened automatically when approved." : "Job tự chuyển sang Đang tuyển khi được duyệt."}{last.decision_note ? ` · “${last.decision_note}”` : ""}</span></div>
     </div> : <div className={styles.row}>
       {last?.status === "REJECTED" ? <XCircle size={20} className={styles.bad}/> : <Send size={20} className={styles.wait}/>}
       <div className={styles.text}><strong>{last?.status === "REJECTED" ? (en ? `Rejected by ${last.approver_name}` : `${last.approver_name} đã từ chối`) : (en ? "Not sent for approval yet" : "Chưa gửi duyệt")}</strong>
-        <span>{last?.status === "REJECTED" ? `“${last.decision_note}” · ${en ? "Edit the Job and send again." : "Sửa Job rồi gửi lại."}` : (en ? "The headcount needs approval before the Job opens. The approved date is recorded automatically." : "Số HC cần được duyệt trước khi mở Job. Ngày duyệt sẽ tự ghi khi được duyệt.")}</span></div>
+        <span>{last?.status === "REJECTED" ? `“${last.decision_note}” · ${en ? "Edit the Job and send again." : "Sửa Job rồi gửi lại."}` : (en ? "The Job opens automatically once approved. The approved date is recorded automatically." : "Job tự mở tuyển ngay khi được duyệt. Ngày duyệt cũng tự ghi.")}</span></div>
       {canRequest && job.status === "DRAFT" && !open && <button type="button" className={styles.primary} onClick={() => setOpen(true)}><Send size={16}/>{en ? "Send for approval" : "Gửi duyệt"}</button>}
     </div>}
     {open && <div className={styles.form}>

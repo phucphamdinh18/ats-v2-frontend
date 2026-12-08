@@ -106,7 +106,7 @@ it("uses one atomic request with automatic code and preserves identical retry af
   expect(api.save.mock.calls[0][0].fields.job_code).toBeUndefined();
   expect(api.save.mock.calls[0][0].fields.status).toBe("DRAFT");
 });
-it("loads an existing draft version and atomically opens it without requesting a manual code", async () => {
+it("loads an existing draft and saves it as a draft only; Jobs open through approval", async () => {
   render(
     <AdminConsole
       jobs={[job]}
@@ -123,12 +123,13 @@ it("loads an existing draft version and atomically opens it without requesting a
       (screen.getByLabelText("Tên vị trí") as HTMLInputElement).value,
     ).toBe(job.title),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Lưu & mở tuyển" }));
+  expect(screen.queryByRole("button", { name: "Lưu & mở tuyển" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
   await waitFor(() => expect(api.save).toHaveBeenCalledOnce());
   expect(api.save.mock.calls[0][0]).toMatchObject({
     jobId: job.id,
     expectedUpdatedAt: "2026-11-17T00:00:00.123456Z",
-    fields: { status: "OPEN" },
+    fields: { status: "DRAFT" },
   });
 });
 it("does not offer mutation retry when refresh fails after a successful save", async () => {

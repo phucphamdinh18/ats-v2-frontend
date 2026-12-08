@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statusView, stopCounts, summarizeWeek, weekStart, weekLabel, type ActivityEvent, type ApplicationState } from "../lib/application-outcomes";
+import { filledCount, statusView, stopCounts, summarizeWeek, weekStart, weekLabel, type ActivityEvent, type ApplicationState } from "../lib/application-outcomes";
 
 const base: ApplicationState = { application_id: "a", status: "ACTIVE", stage: "INTERVIEW", outcome_reason: null, outcome_note: null, closed_from_stage: null,
   closed_round: null, closed_at: null, interview_round: 2, next_interview_at: null, awaiting_feedback: false, last_interview_at: null, offer_status: null, offer_expires_at: null };
@@ -12,6 +12,11 @@ describe("application outcomes", () => {
     expect(statusView({ ...base, status: "WITHDRAWN", outcome_reason: "ACCEPTED_OTHER_OFFER" }, false).label).toBe("Ứng viên rút");
     expect(statusView({ ...base, offer_status: "SENT", offer_expires_at: "2026-12-15T10:00:00Z" }, false)).toMatchObject({ label: "Đã gửi offer", sub: "Hết hạn 15/12" });
     expect(statusView({ ...base, stage: "NEW", interview_round: 0 }, true).label).toBe("To screen");
+  });
+  it("treats an accepted offer as a filled place awaiting onboarding", () => {
+    expect(statusView({ ...base, offer_status: "ACCEPTED" }, false)).toMatchObject({ label: "Chờ onboard", tone: "green" });
+    expect(filledCount([{ ...base, offer_status: "ACCEPTED" }, { ...base, application_id: "h", stage: "HIRED", status: "HIRED" },
+      { ...base, application_id: "w", status: "WITHDRAWN", offer_status: "ACCEPTED" }, base])).toBe(2);
   });
   it("counts stopped applications by reason group", () => {
     const counts = stopCounts([

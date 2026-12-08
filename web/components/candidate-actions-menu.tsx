@@ -7,16 +7,18 @@ import {
 } from "@/lib/application-outcomes";
 import styles from "./candidate-actions-menu.module.css";
 
-export type CandidateMenuTarget = { application_id: string; candidate_name: string; stage: string; status: string };
-type Move = { stage: string; label: string; hint: string };
+export type CandidateMenuTarget = { application_id: string; candidate_name: string; stage: string; status: string; offer_status?: string | null };
+type Move = { stage: string; label: string; hint: string; blocked?: string };
 
 /** Peter 2026-12-08: the candidate's own "Thao tác" menu, styled like Job actions. */
-export default function CandidateActionsMenu({ application, en, busy, previous, next, onMove, onInvite, onChanged }: {
+export default function CandidateActionsMenu({ application, en, busy, previous, next, onMove, onInvite, onChanged, jobLocked }: {
   application: CandidateMenuTarget; en: boolean; busy?: boolean;
   previous?: Move; next?: Move;
   onMove: (stage: string) => void;
   onInvite?: () => void;
   onChanged: (message: string) => void;
+  /** Reason the Job blocks stage moves, interviews and reopening (Job not Open). */
+  jobLocked?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"menu" | CloseKind>("menu");
@@ -27,6 +29,7 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
   const wrapper = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), id = useId();
   const active = application.status === "ACTIVE";
   const closable = active && ["NEW", "SCREEN", "INTERVIEW"].includes(application.stage);
+  const awaitingOnboarding = active && application.offer_status === "ACCEPTED";
   const closed = application.status === "REJECTED" || application.status === "WITHDRAWN";
 
   useEffect(() => { setOpen(false); setMode("menu"); setError(""); }, [application.application_id, application.stage, application.status]);
@@ -83,17 +86,18 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
     </button>
     {open && <div id={id} className={styles.panel} role={mode === "menu" ? "menu" : "dialog"} aria-label={en ? "Candidate actions" : "Thao tác ứng viên"} onKeyDown={keys}>
       {mode === "menu" ? <>
-        {next && item("next", <ArrowRight size={17} aria-hidden="true"/>, next.label, next.hint, () => { close(); onMove(next.stage); }, { disabled: !active })}
+        {jobLocked && <p className={styles.hint}>{jobLocked}</p>}
+        {next && item("next", <ArrowRight size={17} aria-hidden="true"/>, next.label, jobLocked || next.blocked || next.hint, () => { close(); onMove(next.stage); }, { disabled: !active || !!jobLocked || !!next.blocked })}
         {onInvite && item("invite", <CalendarPlus size={17} aria-hidden="true"/>, en ? "Invite to interview" : "Mời phỏng vấn",
-          en ? "Schedule the next round" : "Lên lịch vòng tiếp theo", () => { close(); onInvite(); }, { disabled: !(active && application.stage === "INTERVIEW") })}
-        {previous && item("prev", <ArrowLeft size={17} aria-hidden="true"/>, previous.label, previous.hint, () => { close(); onMove(previous.stage); }, { disabled: !active })}
+          en ? "Schedule the next round" : "Lên lịch vòng tiếp theo", () => { close(); onInvite(); }, { disabled: !(active && application.stage === "INTERVIEW") || !!jobLocked })}
+        {previous && item("prev", <ArrowLeft size={17} aria-hidden="true"/>, previous.label, previous.hint, () => { close(); onMove(previous.stage); }, { disabled: !active || !!jobLocked })}
         <div className={styles.sep} role="separator"/>
         {item("reject", <X size={17} aria-hidden="true"/>, en ? "Reject candidate" : "Loại ứng viên",
-          en ? "Failed CV, phone screen, interview…" : "Rớt CV, phone screen, phỏng vấn…", () => startClose("REJECT"), { disabled: !closable, danger: true })}
+          en ? "Failed CV, phone screen, interview…" : "Rớt CV, phone screen, phỏng vấn…", () => startClose("REJECT"), { disabled: !closable || awaitingOnboarding, danger: true })}
         {item("withdraw", <LogOut size={17} aria-hidden="true"/>, en ? "Candidate withdrew" : "Ứng viên rút",
           en ? "Took another offer, no response…" : "Nhận offer khác, không phản hồi…", () => startClose("WITHDRAW"), { disabled: !closable })}
         {item("reopen", <RotateCcw size={17} aria-hidden="true"/>, en ? "Reopen application" : "Mở lại hồ sơ",
-          en ? "Only for closed applications" : "Chỉ dùng khi hồ sơ đã dừng", () => void reopen(), { disabled: !closed })}
+          en ? "Only for closed applications" : "Chỉ dùng khi hồ sơ đã dừng", () => void reopen(), { disabled: !closed || !!jobLocked })}
         {error && <p className={styles.error} role="alert">{error}</p>}
       </> : <form onSubmit={(e) => { e.preventDefault(); void confirm(); }}>
         <div className={styles.head}>

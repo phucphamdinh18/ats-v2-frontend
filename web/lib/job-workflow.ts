@@ -9,7 +9,7 @@ export type JobApproval = {
   is_mine_to_decide: boolean;
 };
 export type JobApprover = { user_id: string; display_name: string; email: string };
-export type JobFunnel = { job_id: string; applications: number; ever_screen: number; ever_interview: number; ever_offer: number; hired: number };
+export type JobFunnel = { job_id: string; applications: number; ever_screen: number; ever_interview: number; ever_offer: number; hired: number; accepted?: number; active?: number };
 
 const messages: Record<string, [string, string]> = {
   ACCESS_DENIED: ["Bạn không có quyền với yêu cầu này.", "You do not have access to this request."],

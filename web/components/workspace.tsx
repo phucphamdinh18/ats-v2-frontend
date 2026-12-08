@@ -212,7 +212,7 @@ export default function Workspace() {
         const funnelByJob = new Map(funnelRows.map((row) => [row.job_id, row]));
         const metricsByJob = new Map(overviewJobs.map((row) => {
           const f = funnelByJob.get(row.job_id);
-          return [row.job_id, f ? { ...row, ever_screen_count: Number(f.ever_screen), ever_interview_count: Number(f.ever_interview), ever_offer_count: Number(f.ever_offer) } : row];
+          return [row.job_id, f ? { ...row, ever_screen_count: Number(f.ever_screen), ever_interview_count: Number(f.ever_interview), ever_offer_count: Number(f.ever_offer), accepted_count: Number(f.accepted ?? 0), active_count: f.active == null ? undefined : Number(f.active) } : row];
         }));
         const byKey = new Map((rules.data || []).map((rule) =>
           [`${rule.level}:${rule.function_group}:${rule.hiring_season}`, rule.target_workdays],
