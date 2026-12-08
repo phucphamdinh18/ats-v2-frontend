@@ -162,7 +162,7 @@ export function offerError(error: unknown, en = false) {
     OFFER_NOT_SENT: ["Offer chưa ở trạng thái đã gửi.", "This offer is no longer awaiting a response."],
     OFFER_NOT_ACCEPTED: ["Cần ghi nhận ứng viên đã đồng ý offer trước.", "Record the candidate’s acceptance before confirming onboarding."],
     APPLICATION_ONBOARDING_ALREADY_RECORDED: ["Đã ghi nhận ngày onboard thực tế.", "Actual onboarding is already recorded."],
-    INVALID_ONBOARDING_DATE: ["Nhập ngày onboard thực tế, không chọn ngày trong tương lai.", "Enter the actual onboarding date. Future dates are not allowed."],
+    INVALID_ONBOARDING_DATE: ["Ngày onboard không hợp lệ (tối đa 1 năm tới).", "Invalid onboarding date (at most one year ahead)."],
     APPLICATION_NOT_READY: [
       "Hồ sơ phải đang hoạt động và đã được chuyển sang Offer từ Pipeline.",
       "The application must be active and moved to Offer in Pipeline.",

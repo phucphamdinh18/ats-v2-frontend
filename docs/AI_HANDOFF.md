@@ -176,3 +176,8 @@ node --test tests/*.test.cjs
 ```
 
 Lần chạy gần nhất (06/12): toàn bộ test web đạt, build OK.
+
+### 08/12 – Xác nhận onboard được chọn ngày tương lai
+- Trước đây `confirm_offer_onboarding` chỉ nhận ngày onboard <= hôm nay (GMT+7), nên TA không chốt được ngày onboard đã hẹn (ví dụ 04/01/2027) khi ứng viên vừa nhận offer.
+- Nay cho chọn tối đa 365 ngày tới; ứng viên chuyển Hired ngay khi xác nhận, `actual_onboarding_date` = ngày đã chọn.
+- SQL: docs/migrations/20261208_confirm_onboarding_future_date.sql (TEST). PROD cần chạy giống vậy.

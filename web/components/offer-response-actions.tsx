@@ -65,13 +65,16 @@ export default function OfferResponseActions({
   }
 
   if (!offer.can_confirm_onboarding) return null;
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Bangkok" }).format(new Date());
+  // Onboarding can be confirmed ahead of time (Peter, 2026-12-08): TA locks the
+  // agreed start date as soon as the candidate accepts, up to one year ahead.
+  const latest = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Bangkok" }).format(new Date(Date.now() + 365 * 86400000));
+  const expected = offer.fields?.start_date || "";
   return (
     <form
       className={styles.approvalActions}
       onSubmit={(event) => {
         event.preventDefault();
-        if (disabled || !actualDate || actualDate > today) return;
+        if (disabled || !actualDate || actualDate > latest) return;
         onSave({
           action: "confirm_onboarding",
           offer_id: offer.id,
@@ -80,13 +83,16 @@ export default function OfferResponseActions({
         });
       }}
     >
-      <h3>{t("Xác nhận đã onboard", "Confirm actual onboarding")}</h3>
-      <p className={styles.small}>{t("Chỉ xác nhận sau khi ứng viên đã bắt đầu làm việc.", "Confirm only after the candidate has started work.")}</p>
+      <h3>{t("Xác nhận ngày onboard", "Confirm onboarding date")}</h3>
+      <p className={styles.small}>
+        {t("Chọn ngày ứng viên bắt đầu làm (được chọn ngày tương lai). Ứng viên chuyển Hired ngay.", "Pick the candidate's start date (future dates allowed). The candidate becomes Hired right away.")}
+        {expected ? ` ${t("Ngày dự kiến trên offer", "Expected on offer")}: ${expected}.` : ""}
+      </p>
       <label>
         {t("Ngày onboard thực tế", "Actual onboarding date")}
-        <input type="date" required max={today} value={actualDate} disabled={disabled} onChange={(event) => setActualDate(event.target.value)} />
+        <input type="date" required max={latest} value={actualDate} disabled={disabled} onChange={(event) => setActualDate(event.target.value)} />
       </label>
-      <button type="submit" className={styles.primary} disabled={disabled || !actualDate || actualDate > today}>
+      <button type="submit" className={styles.primary} disabled={disabled || !actualDate || actualDate > latest}>
         {t("Xác nhận onboard và chuyển Hired", "Confirm onboarding and mark Hired")}
       </button>
     </form>
