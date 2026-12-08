@@ -92,7 +92,7 @@ export type StatusTone = "blue" | "orange" | "purple" | "green" | "red" | "grey"
 export type StatusView = { label: string; sub?: string; tone: StatusTone };
 
 const VN_OFFSET_MS = 7 * 3600_000;
-const shortDate = (iso: string) => { const d = new Date(new Date(iso).getTime() + VN_OFFSET_MS); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`; };
+const shortDate = (iso: string) => { const d = new Date(new Date(iso).getTime() + VN_OFFSET_MS); return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };
 const shortDateTime = (iso: string) => { const d = new Date(new Date(iso).getTime() + VN_OFFSET_MS); return `${shortDate(iso)} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
 const daysAgo = (iso: string, now: Date) => Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000));
 
