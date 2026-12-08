@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import {
-  addWeeks, dayLabel, eventText, isoWeek, weekdayIndex, listApplicationStates, listJobActivity, outcomeError, stopKeyLabel, summarizeWeek, weekStart,
+  addWeeks, dayLabel, isoWeek, weekdayIndex, listApplicationStates, listJobActivity, outcomeError, stopKeyLabel, summarizeWeek, weekStart,
   type ActivityEvent, type ApplicationState,
 } from "@/lib/application-outcomes";
 import styles from "./pipeline-weekly.module.css";
@@ -19,7 +19,6 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
   const [events, setEvents] = useState<ActivityEvent[] | null>(null);
   const [states, setStates] = useState<ApplicationState[]>([]);
   const [error, setError] = useState("");
-  const [logFilter, setLogFilter] = useState("all");
   const rangeStart = addWeeks(start, -(WEEKS - 1)), rangeEnd = addWeeks(start, 1);
 
   useEffect(() => {
@@ -77,14 +76,6 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
   const stopRows = cur ? cur.events.filter((e) => e.kind === "REJECTED" || e.kind === "WITHDRAWN" || e.kind === "OFFER_DECLINED").sort((x, y) => x.at.localeCompare(y.at)) : [];
   const ivResult = (o: string | null) => o === "PROCEED" ? (en ? "Passed" : "Đạt") : o === "DECLINE" ? (en ? "Not passed" : "Không đạt") : o === "HOLD" ? (en ? "On hold" : "Giữ lại") : o === "UPCOMING" ? (en ? "In progress" : "Đang diễn ra") : (en ? "Awaiting feedback" : "Chờ feedback");
   const ivTone = (o: string | null) => o === "PROCEED" ? "green" : o === "DECLINE" ? "red" : o === "PENDING" || !o ? "orange" : "blue";
-  const groupOf = (k: string) => ["NEW", "MOVED_SCREEN", "MOVED_INTERVIEW"].includes(k) ? "flow" : k.startsWith("INTERVIEW") ? "interview"
-    : ["OFFER", "OFFER_READY"].includes(k) ? "offer" : k === "HIRED" ? "hired" : "stop";
-  const filters = [
-    { key: "all", label: en ? "All" : "Tất cả" }, { key: "flow", label: en ? "Applications" : "Hồ sơ" },
-    { key: "interview", label: en ? "Interviews" : "Phỏng vấn" }, { key: "offer", label: "Offer" },
-    { key: "hired", label: en ? "Hired" : "Đã tuyển" }, { key: "stop", label: en ? "Rejected / withdrew" : "Loại / rút" },
-  ];
-  const logRows = cur ? cur.events.filter((e) => logFilter === "all" || groupOf(e.kind) === logFilter) : [];
 
   return <section className={styles.root} aria-label={en ? "Weekly activity" : "Hoạt động theo tuần"}>
     <div className={styles.card}>
@@ -154,18 +145,5 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
       </table></div>
     </div>}
 
-    {cur && <details className={`${styles.card} ${styles.logCard}`}>
-      <summary><b>{en ? "Detailed activity log" : "Nhật ký chi tiết"}</b> <small>{cur.events.length}</small></summary>
-      <div className={styles.head}><p className={styles.sub}>{en ? "Every number above comes from this list" : "Mọi con số ở trên đều lấy từ danh sách này"}</p>
-        <div className={styles.chips} role="group" aria-label={en ? "Filter log" : "Lọc nhật ký"}>{filters.map((f) => {
-          const n = f.key === "all" ? cur.events.length : cur.events.filter((e) => groupOf(e.kind) === f.key).length;
-          return <button key={f.key} type="button" aria-pressed={logFilter === f.key} className={logFilter === f.key ? styles.chipOn : undefined} onClick={() => setLogFilter(f.key)}>{f.label} <small>{n}</small></button>;
-        })}</div></div>
-      {logRows.length ? <div className={styles.scroll}><table className={styles.table}>
-        <thead><tr><th>{en ? "Time" : "Thời gian"}</th><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Event" : "Sự kiện"}</th><th>{en ? "Details" : "Chi tiết"}</th></tr></thead>
-        <tbody>{logRows.map((e, i) => { const t = eventText(e, en); return <tr key={`${e.application_id}:${e.kind}:${e.at}:${i}`}>
-          <td className={styles.when}>{dayTime(e.at)}</td><td><b className={styles.who}>{e.candidate_name}</b></td><td><span className={`${styles.pill} ${styles[`t_${t.tone}`] ?? ""}`}>{t.label}</span></td><td>{t.detail}</td></tr>; })}</tbody>
-      </table></div> : <p className={styles.empty}>{en ? "No activity for this filter." : "Không có hoạt động nào."}</p>}
-    </details>}
   </section>;
 }
