@@ -981,7 +981,7 @@ it("records acceptance separately before TA confirms the actual onboarding date"
   expect(onboarded).toBe(false);
   fireEvent.change(date, { target: { value: "2026-01-01" } });
   fireEvent.click(onboard);
-  await screen.findByText("Đã onboard · 2026-01-01 · Hired");
+  await screen.findByText("Đã onboard · 2026-01-01 · Đã tuyển");
   expect(mock.api).toHaveBeenCalledWith(expect.objectContaining({ action: "respond", accept: true }));
   expect(mock.api).toHaveBeenCalledWith(expect.objectContaining({
     action: "confirm_onboarding",

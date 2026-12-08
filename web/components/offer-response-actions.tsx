@@ -20,13 +20,8 @@ export default function OfferResponseActions({
   const [actualDate, setActualDate] = useState("");
   const t = (vi: string, english: string) => (en ? english : vi);
 
-  if (offer.actual_onboarding_date) {
-    return (
-      <p className={styles.stageNote}>
-        {t("Đã onboard", "Onboarded")} · {offer.actual_onboarding_date} · Hired
-      </p>
-    );
-  }
+  // The onboarded status line is shown by the Offer detail itself (no duplicate).
+  if (offer.actual_onboarding_date) return null;
 
   if (offer.can_record_response) {
     return (

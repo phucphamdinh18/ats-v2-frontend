@@ -71,7 +71,7 @@ test("Pipeline aligns the Candidate rail with Job header and keeps descriptive c
   assert.ok(pipeline.includes(".pagination{display:grid;grid-template-columns:1fr auto 1fr"), "Current page is centered independent of button widths");
   assert.ok(pipeline.includes(".table tbody tr{height:56px}"), "Rows target consistent height");
   assert.ok(pipeline.includes("@media(max-width:1200px)"), "Narrow viewports stack the detail rail");
-  assert.ok(detail.includes("--job-pipeline-side-row:2 / 7"), "Rail starts on Job title row and ends with Candidate list");
+  assert.ok(detail.includes("--job-pipeline-side-row:2 / 8"), "Rail starts on Job title row and ends with Candidate list");
   assert.ok(detail.includes(".pipelineLayout>.content{display:contents}"), "Children share the Job grid without moving React state");
   assert.ok(pipeline.includes(".table thead th{height:48px;padding:10px 8px;text-align:center"), "Default headers remain centered");
   assert.ok(pipeline.includes(".table td{height:56px;padding:8px;text-align:center"), "Default cells remain centered vertically and horizontally");

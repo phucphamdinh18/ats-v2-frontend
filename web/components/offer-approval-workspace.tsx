@@ -71,6 +71,16 @@ function deliveryStateLabel(state: string, en: boolean) {
   return label ? label[en ? 1 : 0] : state;
 }
 
+/** Offer screens show the candidate's current profile name (Peter, 2026-12-08). The
+ * name frozen on the approved proposal / letter is shown separately when it differs. */
+function currentName(o: { candidate_name: string; snapshot?: { candidate_name?: string } | null } | null | undefined) {
+  return o ? o.candidate_name || o.snapshot?.candidate_name || "" : "";
+}
+function letterName(o: { candidate_name: string; snapshot?: { candidate_name?: string } | null }) {
+  const frozen = o.snapshot?.candidate_name?.trim();
+  return frozen && frozen !== o.candidate_name?.trim() ? frozen : "";
+}
+
 export default function OfferApprovalWorkspace({
   embedded = false,
   scopedJob,
@@ -582,7 +592,7 @@ export default function OfferApprovalWorkspace({
   const filteredRows = rows.filter(
     (o) =>
       (filter === "ALL" || o.status === filter) &&
-      `${o.snapshot?.candidate_name || o.candidate_name} ${o.snapshot?.job_title || o.job_title} ${o.fields.department}`
+      `${o.candidate_name} ${o.snapshot?.candidate_name || ""} ${o.snapshot?.job_title || o.job_title} ${o.fields.department}`
         .toLocaleLowerCase(locale)
         .includes(search.trim().toLocaleLowerCase(locale)),
   );
@@ -1163,7 +1173,7 @@ export default function OfferApprovalWorkspace({
                 <header className={styles.reviewHeading}>
                   <p className={styles.small}>
                     Offers / {selected.candidate_name} /{" "}
-                    {tr("Đề xuất", "Proposal")} v{selected.version}
+                    {tr("Đề xuất", "Proposal")}{selected.version ? ` v${selected.version}` : ""}
                   </p>
                   <div className={styles.sectionTitle}>
                     <h2 ref={reviewHeadingRef} tabIndex={-1}>
@@ -1190,8 +1200,8 @@ export default function OfferApprovalWorkspace({
                     <div>
                       <dt>{tr("Ứng viên", "Candidate")}</dt>
                       <dd>
-                        {selected.snapshot?.candidate_name ||
-                          selected.candidate_name}
+                        {currentName(selected)}
+                        {letterName(selected) && <small className={styles.small}> ({tr("Tên trên thư offer", "Name on offer letter")}: {letterName(selected)})</small>}
                       </dd>
                     </div>
                     <div>
@@ -1434,6 +1444,11 @@ export default function OfferApprovalWorkspace({
                   </dl>
                 )}
                 {sendLetter}
+                {selected.actual_onboarding_date && (
+                  <p className={styles.onboardedStatus} role="status">
+                    {tr("Đã onboard", "Onboarded")} · {selected.actual_onboarding_date} · {tr("Đã tuyển", "Hired")}
+                  </p>
+                )}
                 {responseActions}
               </aside>
             </div>
@@ -1532,7 +1547,7 @@ export default function OfferApprovalWorkspace({
                               disabled={frozen}
                               onClick={() => void choose(o.id)}
                             >
-                              {o.snapshot?.candidate_name || o.candidate_name}
+                              {currentName(o)}
                             </button>
                             <small className={styles.jobName}>
                               {o.snapshot?.job_title || o.job_title}
@@ -1550,7 +1565,7 @@ export default function OfferApprovalWorkspace({
                               {status(o.status)}
                             </span>
                           </td>
-                          <td>{embedded ? `v${o.version}` : o.version}</td>
+                          <td>{o.version ? (embedded ? `v${o.version}` : o.version) : "—"}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1635,8 +1650,7 @@ export default function OfferApprovalWorkspace({
               <aside className={`${styles.panel} ${styles.detailPanel}`}>
                 <h2>
                   {(!embedded &&
-                    (selected?.snapshot?.candidate_name ||
-                      selected?.candidate_name)) ||
+                    (currentName(selected))) ||
                     tr("Chi tiết đề xuất", "Proposal details")}
                 </h2>
                 {!selected && embedded && !rows.length ? (
@@ -1706,13 +1720,13 @@ export default function OfferApprovalWorkspace({
                         <div className={styles.sectionTitle}>
                           <div>
                             <h3>
-                              {selected.snapshot?.candidate_name ||
-                                selected.candidate_name}
+                              {currentName(selected)}
                             </h3>
+                            {letterName(selected) && <p className={styles.small}>{tr("Tên trên thư offer", "Name on offer letter")}: {letterName(selected)}</p>}
                             <p className={styles.small}>
                               {selected.snapshot?.job_title ||
                                 selected.job_title}{" "}
-                              · {tr("Đề xuất", "Proposal")} v{selected.version}
+                              · {tr("Đề xuất", "Proposal")}{selected.version ? ` v${selected.version}` : ""}
                             </p>
                           </div>
                           <span
@@ -1798,7 +1812,7 @@ export default function OfferApprovalWorkspace({
                           className={styles.badge}
                           data-status={selected.status}
                         >
-                          {status(selected.status)} · v{selected.version}
+                          {status(selected.status)}{selected.version ? ` · v${selected.version}` : ""}
                         </p>
                         <div className={styles.packageSummary}>
                           <small>
