@@ -24,7 +24,15 @@ function text(en: boolean) {
     requested: "Requested HC", recruited: "Recruited HC", remaining: "Remaining HC", cancelled: "Cancelled HC", fill: "Fill rate",
     onHold: (n: number) => `${n} on hold`, fillHint: "Recruited ÷ (requested − cancelled)",
     duration: "Avg. time to close", durationValue: (d: number) => `${d} days`, durationHint: (n: number) => `Approved → closed date, ${n} Jobs`, durationNone: "Needs approved and closed dates",
-    funnel: "Candidate funnel", funnelHint: "Candidates currently at each pipeline step",
+    storyTitle: (remaining: number, jobs: number) => remaining > 0 ? `${remaining} HC remain across ${jobs} Jobs with open demand` : "No HC remain in active demand for this selection",
+    storySub: "Executive readout · current authorized Job snapshot; use the evidence below to validate the conclusion.",
+    storyEvidence: "Evidence",
+    storyNext: "Next step",
+    storyEvidenceText: (remaining: number, onHold: number, fill: string) => `${remaining} HC remain; ${onHold} are on hold. Fill rate: ${fill}.`,
+    storyNextChecks: (jobs: number) => `${jobs} Job${jobs === 1 ? "" : "s"} have data checks to resolve. Start with the flagged records below.`,
+    storyNextGap: (unit: string, remaining: number) => `Review remaining demand in ${unit} (${remaining} HC).`,
+    storyNextClear: "No issues were found by the available checks. Continue monitoring remaining demand.",
+    funnel: "Candidates by current stage", funnelHint: "Current ATS snapshot; counts are not stage-to-stage conversion rates",
     applications: "Applications", newCount: "New", screening: "Screening", interview: "Interview", offer: "Offer", hired: "Hired",
     byUnit: "Hiring progress by department", byUnitHint: "Like the “MS-Hiring progress” sheet",
     byLocation: "Status by location", byLocationHint: "Like the “Hanoi recruitment status” sheet",
@@ -56,7 +64,15 @@ function text(en: boolean) {
     requested: "HC yêu cầu", recruited: "HC đã tuyển", remaining: "HC còn lại", cancelled: "HC đã hủy", fill: "Tỷ lệ hoàn thành",
     onHold: (n: number) => `${n} tạm dừng`, fillHint: "Đã tuyển ÷ (yêu cầu − đã hủy)",
     duration: "Thời gian tuyển TB", durationValue: (d: number) => `${d} ngày`, durationHint: (n: number) => `Từ ngày duyệt đến ngày đóng, ${n} Job`, durationNone: "Cần ngày duyệt và ngày đóng",
-    funnel: "Phễu ứng viên", funnelHint: "Số ứng viên hiện ở từng bước pipeline",
+    storyTitle: (remaining: number, jobs: number) => remaining > 0 ? `Còn ${remaining} HC trên ${jobs} Job đang có nhu cầu tuyển` : "Không còn HC trong nhu cầu tuyển đang mở của phạm vi lọc",
+    storySub: "Tóm tắt điều hành · ảnh chụp trạng thái Job hiện tại trong phạm vi được phân quyền; đối chiếu bằng chứng bên dưới.",
+    storyEvidence: "Bằng chứng",
+    storyNext: "Việc tiếp theo",
+    storyEvidenceText: (remaining: number, onHold: number, fill: string) => `Còn ${remaining} HC; trong đó ${onHold} HC đang tạm dừng. Tỷ lệ hoàn thành: ${fill}.`,
+    storyNextChecks: (jobs: number) => `${jobs} Job có điểm cần kiểm tra dữ liệu. Bắt đầu từ các bản ghi được đánh dấu bên dưới.`,
+    storyNextGap: (unit: string, remaining: number) => `Ưu tiên rà soát nhu cầu còn lại tại ${unit} (${remaining} HC).`,
+    storyNextClear: "Các kiểm tra dữ liệu hiện có không phát hiện vấn đề. Tiếp tục theo dõi HC còn lại.",
+    funnel: "Ứng viên theo stage hiện tại", funnelHint: "Ảnh chụp ATS hiện tại; đây không phải tỷ lệ chuyển đổi giữa các stage",
     applications: "Hồ sơ", newCount: "Mới", screening: "Sàng lọc", interview: "Phỏng vấn", offer: "Offer", hired: "Đã tuyển",
     byUnit: "Tiến độ tuyển dụng theo đơn vị", byUnitHint: "Tương tự sheet “MS-Hiring progress”",
     byLocation: "Tình trạng theo địa điểm", byLocationHint: "Tương tự sheet “Hanoi recruitment status”",
@@ -129,6 +145,14 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
   const months = useMemo(() => requestsByMonth(scoped), [scoped]);
   const monthMax = Math.max(1, ...months);
   const rate = fillRate(total);
+  const remainingJobs = sheet.filter((row) => row.remaining > 0).length;
+  const priorityUnit = byUnit.filter((row) => row.remaining > 0).sort((a, b) => b.remaining - a.remaining)[0];
+  const nextStep = issues.length
+    ? t.storyNextChecks(issues.length)
+    : priorityUnit
+      ? t.storyNextGap(label(priorityUnit.key), priorityUnit.remaining)
+      : t.storyNextClear;
+  const rateLabel = rate == null ? dash : `${rate}%`;
   const label = (key: string) => key === UNSET ? t.unset : key;
   const modelLabel = (key: string) => key === UNSET ? t.unset : talentSupplyLabel(key) || key;
   const set = (key: keyof DashboardFilters) => (event: ChangeEvent<HTMLSelectElement>) =>
@@ -182,6 +206,18 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
         </select></label>
       </div>
     </header>
+
+    <section className={styles.story} aria-label={en ? "Executive summary" : "Tóm tắt điều hành"}>
+      <div className={styles.storyLead}>
+        <span className={styles.storyEyebrow}>{en ? "KEY MESSAGE" : "KẾT LUẬN CHÍNH"}</span>
+        <h2>{t.storyTitle(total.remaining, remainingJobs)}</h2>
+        <p>{t.storySub}</p>
+      </div>
+      <div className={styles.storySide}>
+        <div><span>{t.storyEvidence}</span><p>{t.storyEvidenceText(total.remaining, total.onHold, rateLabel)}</p></div>
+        <div><span>{t.storyNext}</span><p>{nextStep}</p></div>
+      </div>
+    </section>
 
     <div className={styles.kpis}>
       <div className={styles.kpi}><span>{t.requested}</span><strong>{total.requested}</strong></div>
