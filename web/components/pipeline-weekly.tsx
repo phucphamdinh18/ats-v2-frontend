@@ -5,9 +5,9 @@ import {
   type ActivityEvent, type ApplicationState,
 } from "@/lib/application-outcomes";
 import styles from "./pipeline-weekly.module.css";
+import WeekPicker from "./week-picker";
 
 const WEEKS = 2; // selected week + the week before (for ▲▼ deltas)
-const PICKER_WEEKS = 52;
 const VN = 7 * 3600_000;
 const p2 = (n: number) => String(n).padStart(2, "0");
 const dayTime = (iso: string) => { const d = new Date(new Date(iso).getTime() + VN); return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
@@ -52,8 +52,6 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
     { key: "wd", label: en ? "Withdrew" : "Ứng viên rút", v: cur.withdrew, p: prev.withdrew, tone: "grey", bad: true },
   ] : [];
   const weekName = (w: Date) => { const { week, year } = isoWeek(w); return `${en ? "Week" : "Tuần"} ${week} · ${dayLabel(w)} – ${dayLabel(new Date(w.getTime() + 6 * 86_400_000))} ${year}`; };
-  const pickerWeeks = Array.from({ length: PICKER_WEEKS }, (_, i) => addWeeks(thisWeek, -i));
-  if (!pickerWeeks.some((w) => w.getTime() === start.getTime())) pickerWeeks.push(start);
   const todayIdx = isThisWeek ? weekdayIndex(new Date().toISOString()) : -1;
   const hasWeekend = !!cur?.events.some((e) => weekdayIndex(e.at) >= 5);
   const dayNames = en ? ["Mon", "Tue", "Wed", "Thu", "Fri"] : ["T2", "T3", "T4", "T5", "T6"];
@@ -99,10 +97,7 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
           <p className={styles.sub}>{en ? "Vietnam time · counted by the date each event happened · each candidate once per metric" : "Giờ Việt Nam · đếm theo ngày xảy ra · mỗi ứng viên tính 1 lần cho mỗi chỉ số"}</p>
         </div>
         <div className={styles.nav}>
-          <label className={styles.srOnly} htmlFor={`${jobId}-week`}>{en ? "Week" : "Tuần"}</label>
-          <select id={`${jobId}-week`} className={styles.weekSelect} value={start.getTime()} onChange={(e) => setStart(new Date(Number(e.target.value)))}>
-            {pickerWeeks.map((w) => <option key={w.getTime()} value={w.getTime()}>{weekName(w)}</option>)}
-          </select>
+          <WeekPicker value={start} max={thisWeek} label={weekName(start)} en={en} onChange={setStart}/>
           <button type="button" className={styles.today} disabled={isThisWeek} onClick={() => setStart(thisWeek)}>{en ? "This week" : "Tuần này"}</button>
         </div>
       </div>
