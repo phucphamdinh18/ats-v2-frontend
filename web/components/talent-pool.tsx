@@ -96,10 +96,9 @@ export default function TalentPool({ jobs, onAccessLost, onOpenJob }: { jobs: Jo
         const candidate = candidates[nextIndex++];
         try {
           const result = await candidateProfile(candidate.id);
-          const uniqueJobs = new Set(result.applications.map((application) => application.job_id).filter(Boolean));
-          const latestCv = [...result.documents]
-            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-            .find((document) => driveLink(document.drive_url)) || null;
+          const uniqueJobs = new Set((result.applications || []).map((application) => application.job_id).filter(Boolean));
+          const latestCv = [...(result.documents || [])]
+            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] || null;
           if (current) setRowDetails((previous) => ({
             ...previous,
             [candidate.id]: { state: "loaded", jobCount: uniqueJobs.size, latestCv, latestCvUrl: latestCv ? driveLink(latestCv.drive_url) : null },
@@ -205,7 +204,8 @@ export default function TalentPool({ jobs, onAccessLost, onOpenJob }: { jobs: Jo
                 : details?.state === "error" ? <span className={styles.placeholder}>{tr("Chưa tải được", "Unavailable")}</span>
                 : details?.latestCv && details.latestCvUrl ? <a className={styles.cvLink} href={details.latestCvUrl} target="_blank" rel="noreferrer noopener" title={details.latestCv.original_name} aria-label={`${tr("Mở CV", "Open CV")}: ${details.latestCv.original_name}`}>
                   <span>{details.latestCv.original_name || tr("Mở CV", "Open CV")}</span><span aria-hidden="true">↗</span>
-                </a> : <span className={styles.placeholder}>{tr("Chưa có CV", "No CV")}</span>}</td>
+                </a> : details?.latestCv ? <span className={styles.placeholder}>{tr("Link không khả dụng", "Link unavailable")}</span>
+                : <span className={styles.placeholder}>{tr("Chưa có CV", "No CV")}</span>}</td>
             </tr>;
           })}</tbody></table></div> : !error ? <div className={styles.empty}><h3>{tr("Talent Pool chưa có hồ sơ", "No candidates yet")}</h3><p>{tr("Bạn có thể thêm ứng viên từ một Job đang mở tuyển.", "Add a candidate from an open Job to get started.")}</p></div> : null}
         <div className={styles.pagination}><span className={styles.pageCount}>{candidates.length} {tr("ứng viên", "candidates")}</span><div className={styles.pagerControls}><button className={styles.secondary} aria-label={tr("Trang trước", "Previous")} title={tr("Trang trước", "Previous")} disabled={loading || offset === 0} onClick={() => void load(Math.max(0, offset - PAGE_SIZE), query)}>‹</button><span className={styles.currentPage} aria-label={`${tr("Trang", "Page")} ${offset / PAGE_SIZE + 1}`}>{offset / PAGE_SIZE + 1}</span><button className={styles.secondary} aria-label={tr("Trang sau", "Next")} title={tr("Trang sau", "Next")} disabled={loading || candidates.length < PAGE_SIZE} onClick={() => void load(offset + PAGE_SIZE, query)}>›</button></div></div>
