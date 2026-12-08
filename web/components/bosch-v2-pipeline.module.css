@@ -369,13 +369,13 @@ p>.feedbackLink{margin-left:8px}
 .stopChips button:disabled{cursor:default;opacity:.85}
 
 /* 2026-12-08 (Peter): one badge system for Stage and Status, matching Offers/Job badges but readable. */
-.stageBadge,.statusPill{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:3px 10px;border:1px solid #d5dbe3;border-radius:999px;font-size:13px;line-height:1.35;font-weight:700;white-space:nowrap;background:#eef1f5;color:#374151}
-.badgeNew,.tone_grey{background:#eef1f5;color:#374151;border-color:#d5dbe3}
-.badgeScreen,.tone_blue{background:#e3eefc;color:#0b4f8a;border-color:#b9d2f3}
-.badgeInterview,.tone_orange{background:#fff1db;color:#8b5900;border-color:#f2d39b}
-.badgeOffer,.tone_purple{background:#efe8fd;color:#5b3aa8;border-color:#d5c6f6}
-.badgeHired,.tone_green{background:#e3f4ea;color:#1f6b3b;border-color:#b7dfc6}
-.badgeRejected,.tone_red{background:#fde7ea;color:#b21d32;border-color:#f3bcc4}
+.stageBadge,.statusPill{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:25px;padding:3px 10px;border:1px solid #d7e0e9;border-radius:999px;font-size:14px;line-height:1.3;font-weight:650;white-space:nowrap;background:#f3f6f9;color:#34465a}
+.badgeNew,.tone_grey{background:#f3f6f9;color:#485a6e;border-color:#dae2e9}
+.badgeScreen,.tone_blue{background:#edf5fc;color:#15578c;border-color:#c9dcef}
+.badgeInterview,.tone_orange{background:#fff7e9;color:#87500d;border-color:#f0d8af}
+.badgeOffer,.tone_purple{background:#f5f0fb;color:#57417f;border-color:#d9cbed}
+.badgeHired,.tone_green{background:#edf7f0;color:#24673b;border-color:#c4dfce}
+.badgeRejected,.tone_red{background:#fcf0f1;color:#a72c3b;border-color:#ecc9cd}
 .table td .roundStatus{margin-top:4px;color:#4f5c6c;font-size:12.5px}
 /* Stopped = 6th cell of the stage summary instead of a row of chips. */
 .stageSummary,.stageSummary[data-offers]{grid-template-columns:repeat(var(--stage-cols,5),minmax(0,1fr))}
