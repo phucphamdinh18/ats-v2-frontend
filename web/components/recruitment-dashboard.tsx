@@ -32,7 +32,7 @@ function text(en: boolean) {
     storyNext: "Next step",
     storyEvidenceText: (remaining: number, onHold: number, fill: string) => `${remaining} HC remain; ${onHold} are on hold. Fill rate: ${fill}.`,
     storyNextChecks: (jobs: number) => `${jobs} Job${jobs === 1 ? "" : "s"} have data checks to resolve. Start with the flagged records below.`,
-    storyNextGap: (unit: string, remaining: number) => `Review remaining demand in ${unit} (${remaining} HC).`,
+    storyNextGap: (units: string[], remaining: number) => `Review remaining demand in ${joinWithConjunction(units, "and")} (${remaining} HC${units.length === 1 ? "" : " each"}).`,
     storyNextClear: "No issues were found by the available checks. Continue monitoring remaining demand.",
     funnel: "Candidates by current stage", funnelHint: "Current ATS snapshot; counts are not stage-to-stage conversion rates",
     applications: "Applications", newCount: "New", screening: "Screening", interview: "Interview", offer: "Offer", hired: "Hired",
@@ -74,7 +74,7 @@ function text(en: boolean) {
     storyNext: "Việc tiếp theo",
     storyEvidenceText: (remaining: number, onHold: number, fill: string) => `Còn ${remaining} HC; trong đó ${onHold} HC đang tạm dừng. Tỷ lệ hoàn thành: ${fill}.`,
     storyNextChecks: (jobs: number) => `${jobs} Job có điểm cần kiểm tra dữ liệu. Bắt đầu từ các bản ghi được đánh dấu bên dưới.`,
-    storyNextGap: (unit: string, remaining: number) => `Ưu tiên rà soát nhu cầu còn lại tại ${unit} (${remaining} HC).`,
+    storyNextGap: (units: string[], remaining: number) => `Ưu tiên rà soát nhu cầu còn lại tại ${joinWithConjunction(units, "và")} (${remaining} HC${units.length === 1 ? "" : " mỗi đơn vị"}).`,
     storyNextClear: "Các kiểm tra dữ liệu hiện có không phát hiện vấn đề. Tiếp tục theo dõi HC còn lại.",
     funnel: "Ứng viên theo stage hiện tại", funnelHint: "Ảnh chụp ATS hiện tại; đây không phải tỷ lệ chuyển đổi giữa các stage",
     applications: "Hồ sơ", newCount: "Mới", screening: "Sàng lọc", interview: "Phỏng vấn", offer: "Offer", hired: "Đã tuyển",
@@ -104,6 +104,12 @@ function text(en: boolean) {
 }
 
 function num(value: number | null) { return value == null ? dash : value.toLocaleString(); }
+
+function joinWithConjunction(values: string[], conjunction: string) {
+  if (values.length < 2) return values[0] ?? "";
+  if (values.length === 2) return `${values[0]} ${conjunction} ${values[1]}`;
+  return `${values.slice(0, -1).join(", ")} ${conjunction} ${values[values.length - 1]}`;
+}
 
 export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[]; onRefresh?: () => Promise<unknown> | void }) {
   const { locale } = useLanguage();
@@ -154,11 +160,15 @@ export default function RecruitmentDashboard({ jobs, onRefresh }: { jobs: Job[];
   const set = (key: keyof DashboardFilters) => (event: ChangeEvent<HTMLSelectElement>) =>
     setFilters((current) => ({ ...current, [key]: event.target.value }));
   const remainingJobs = sheet.filter((row) => row.remaining > 0).length;
-  const priorityUnit = byUnit.filter((row) => row.remaining > 0).sort((a, b) => b.remaining - a.remaining)[0];
+  const unitsWithRemaining = byUnit.filter((row) => row.remaining > 0);
+  const maxUnitRemaining = Math.max(0, ...unitsWithRemaining.map((row) => row.remaining));
+  const priorityUnits = unitsWithRemaining
+    .filter((row) => row.remaining === maxUnitRemaining)
+    .map((row) => label(row.key));
   const nextStep = issues.length
     ? t.storyNextChecks(issues.length)
-    : priorityUnit
-      ? t.storyNextGap(label(priorityUnit.key), priorityUnit.remaining)
+    : priorityUnits.length
+      ? t.storyNextGap(priorityUnits, maxUnitRemaining)
       : t.storyNextClear;
   const rateLabel = rate == null ? dash : `${rate}%`;
 
