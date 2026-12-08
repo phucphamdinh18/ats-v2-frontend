@@ -164,6 +164,8 @@ export function weekLabel(start: Date): string {
 export type RoundStats = { held: number; passed: number; failed: number; pending: number; hold: number };
 export type WeekStats = {
   start: Date; newApplicants: number; screened: number; interviewed: number; offers: number; hired: number; stopped: number;
+  /** Rejected by us vs. candidate withdrew (incl. declined offer). */
+  rejected: number; withdrew: number; rejectReasons: Map<string, number>; withdrawReasons: Map<string, number>;
   rounds: Map<number, RoundStats>; stops: Map<string, number>; events: ActivityEvent[];
 };
 const uniq = (events: ActivityEvent[]) => new Set(events.map((e) => e.application_id)).size;
@@ -187,7 +189,13 @@ export function summarizeWeek(events: ActivityEvent[], start: Date): WeekStats {
     const key = e.kind === "OFFER_DECLINED" ? "OFFER_DECLINED" : e.kind === "WITHDRAWN" ? `WITHDRAWN:${e.outcome ?? ""}` : `REJECTED:${e.outcome ?? ""}:${e.outcome === "FAILED_INTERVIEW" ? e.round ?? "" : ""}`;
     stops.set(key, (stops.get(key) ?? 0) + 1);
   }
+  const rejectReasons = new Map<string, number>(), withdrawReasons = new Map<string, number>();
+  for (const e of stopEvents) {
+    if (e.kind === "REJECTED") { const k = `REJECTED:${e.outcome ?? ""}:${e.outcome === "FAILED_INTERVIEW" ? e.round ?? "" : ""}`; rejectReasons.set(k, (rejectReasons.get(k) ?? 0) + 1); }
+    else { const k = e.kind === "OFFER_DECLINED" ? "OFFER_DECLINED" : `WITHDRAWN:${e.outcome ?? ""}`; withdrawReasons.set(k, (withdrawReasons.get(k) ?? 0) + 1); }
+  }
   return {
+    rejected: uniq(of("REJECTED")), withdrew: uniq(of("WITHDRAWN", "OFFER_DECLINED")), rejectReasons, withdrawReasons,
     start, newApplicants: uniq(of("NEW")), screened: uniq(of("MOVED_SCREEN")), interviewed: uniq(of("INTERVIEW_HELD")),
     offers: uniq(of("OFFER").filter((e) => e.outcome !== "WITHDRAWN")), hired: uniq(of("HIRED")), stopped: uniq(stopEvents),
     rounds, stops, events: inWeek,
@@ -202,6 +210,15 @@ export function stopKeyLabel(key: string, en: boolean): string {
   if (reason === "FAILED_PHONE_SCREEN") return en ? "Failed phone screen" : "Rớt phone screen";
   return `${en ? "Rejected" : "Bị loại"}${reason ? ` · ${reasonLabel(reason, en)}` : ""}`;
 }
+export function offerStep(outcome: string | null, en: boolean): string {
+  const m: Record<string, [string, string]> = {
+    DRAFT: ["Tạo đề xuất", "Proposal drafted"], PENDING: ["Gửi duyệt", "Sent for approval"], APPROVED: ["Đã duyệt", "Approved"],
+    REJECTED: ["Không duyệt", "Not approved"], SENT: ["Đã gửi thư offer", "Offer letter sent"], ACCEPTED: ["Ứng viên nhận offer", "Candidate accepted"],
+    DECLINED: ["Ứng viên từ chối", "Candidate declined"], WITHDRAWN: ["Rút đề xuất", "Proposal withdrawn"], EXPIRED: ["Hết hạn", "Expired"],
+  };
+  const x = outcome ? m[outcome] : undefined;
+  return x ? x[en ? 1 : 0] : (outcome ?? "");
+}
 export function eventText(e: ActivityEvent, en: boolean): { label: string; detail: string; tone: StatusTone } {
   const r = e.round ? (en ? `Round ${e.round}` : `Vòng ${e.round}`) : "";
   switch (e.kind) {
@@ -214,9 +231,9 @@ export function eventText(e: ActivityEvent, en: boolean): { label: string; detai
       return { label: en ? "Interview" : "Phỏng vấn", detail: [r, o].filter(Boolean).join(" · "), tone: e.outcome === "PROCEED" ? "green" : e.outcome === "DECLINE" ? "red" : e.outcome === "PENDING" ? "orange" : "blue" };
     }
     case "OFFER_READY": return { label: "Offer", detail: en ? "Moved to Offer" : "Chuyển sang Offer", tone: "purple" };
-    case "OFFER": return { label: "Offer", detail: en ? `Proposal ${e.outcome?.toLowerCase() ?? ""}` : `Đề xuất offer · ${e.outcome ?? ""}`, tone: "purple" };
+    case "OFFER": return { label: "Offer", detail: offerStep(e.outcome, en), tone: e.outcome === "ACCEPTED" ? "green" : e.outcome === "WITHDRAWN" || e.outcome === "EXPIRED" ? "grey" : "purple" };
     case "OFFER_DECLINED": return { label: en ? "Declined offer" : "Từ chối offer", detail: e.detail ?? "", tone: "red" };
-    case "HIRED": return { label: en ? "Hired" : "Đã tuyển", detail: "", tone: "green" };
+    case "HIRED": return { label: en ? "Hired" : "Đã tuyển", detail: e.detail ? `${en ? "Onboarding" : "Ngày onboard"}: ${e.detail}` : (en ? "Onboarding confirmed" : "Đã xác nhận onboard"), tone: "green" };
     case "REJECTED": return { label: en ? "Rejected" : "Bị loại", detail: [stopKeyLabel(`REJECTED:${e.outcome ?? ""}:${e.round ?? ""}`, en)].join(""), tone: "red" };
     case "WITHDRAWN": return { label: en ? "Withdrew" : "Ứng viên rút", detail: reasonLabel(e.outcome, en), tone: "grey" };
   }

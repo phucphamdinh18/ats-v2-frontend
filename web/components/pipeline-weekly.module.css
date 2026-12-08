@@ -44,3 +44,32 @@
 .error{padding:8px 10px;border-radius:5px;background:#fdecec;color:#a61b1b}
 @media(max-width:1100px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 2026-12-08 v2 (Peter): 6 outcome tiles, rejected vs withdrew, 8-week numeric grid, filterable log. */
+.title{margin:0 0 4px;font-size:18px;font-weight:800;color:#16213a}
+.card .lead{font-size:15px}
+.nav .today:disabled{opacity:.45}
+.tile{border-top:3px solid transparent}
+.k_blue{background:#eef4fd;border-top-color:#0a63c9}.k_purple{background:#f4effd;border-top-color:#6941c6}
+.k_green{background:#e9f7ef;border-top-color:#14804a}.k_red{background:#fdeeee;border-top-color:#c62828}.k_grey{background:#f1f3f6;border-top-color:#6b7686}
+.grid3{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:1100px){.grid3{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.card h3{display:flex;align-items:center;gap:6px}
+.count{margin-left:auto;font-size:18px;font-weight:800;color:#16213a}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px;flex:none}
+.n_red{color:#c62828}.dot.n_red{background:#c62828}.n_grey{color:#4f5c6c}.dot.n_grey{background:#8a94a3}
+.dot.n_blue{background:#0a63c9}.dot.n_purple{background:#6941c6}.dot.n_green{background:#14804a}
+.trendTable th,.trendTable td{text-align:center}
+.trendTable th:first-child,.trendTable td:first-child{text-align:left;white-space:nowrap}
+.curCol{background:#fff4f5!important}
+.weekBtn{border:0;background:none;padding:2px 6px;border-radius:4px;font:inherit;font-weight:750;color:#0b4f8a;cursor:pointer}
+.weekBtn:hover{background:#e8f0fb}
+.num{font-variant-numeric:tabular-nums}
+.heat{display:inline-block;min-width:26px;padding:2px 6px;border-radius:5px;font-weight:800;color:#fff}
+.h_blue{background:#0a63c9}.h_purple{background:#6941c6}.h_green{background:#14804a}.h_red{background:#c62828}.h_grey{background:#6b7686}
+.zero{color:#c3cad4}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid #cad3de;border-radius:999px;background:#fff;padding:4px 11px;font:inherit;font-size:13px;color:#33415a;cursor:pointer}
+.chips button small{color:#7a8597;margin-left:2px}
+.chips .chipOn{background:#16213a;border-color:#16213a;color:#fff}.chips .chipOn small{color:#cdd5e0}
+.when{white-space:nowrap;color:#5d687c;font-variant-numeric:tabular-nums}
+.who{font-weight:650;color:#16213a}
