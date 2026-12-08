@@ -729,3 +729,5 @@
   margin-top: 3px;
 }
 .pipelineViews{margin-bottom:12px}
+/* Hide the Hiring pipeline | Weekly report switcher while Application Details is open. */
+.content:has(> [data-application-details]) > .pipelineViews{display:none}
