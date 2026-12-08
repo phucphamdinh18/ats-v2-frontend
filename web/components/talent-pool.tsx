@@ -4,7 +4,8 @@ import { readViewState, writeViewState } from "@/lib/view-state";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Job } from "@/lib/policy";
 import { ApiError, getClient } from "@/lib/supabase";
-import { candidateProfile, listCandidates, type Candidate, type CandidateProfile } from "@/lib/candidates";
+import { driveLink } from "@/lib/policy";
+import { candidateProfile, listCandidates, type Candidate, type CandidateDocument, type CandidateProfile } from "@/lib/candidates";
 import { createApplication } from "@/lib/applications";
 import BoschCandidateDetail from "./bosch-candidate-detail";
 import styles from "./bosch-v2-candidates.module.css";
@@ -12,7 +13,7 @@ import { useLanguage } from "./language";
 
 const PAGE_SIZE = 25;
 type SourceOption = { sub_source: string; source: string; source_ownership: string };
-type CandidateAttribution = { candidate_id: string; source: string | null; sub_source: string | null; created_at: string };
+type CandidateRowDetails = { state: "loading" | "loaded" | "error"; jobCount?: number; latestCv?: CandidateDocument | null; latestCvUrl?: string | null };
 
 export default function TalentPool({ jobs, onAccessLost, onOpenJob }: { jobs: Job[]; onAccessLost: () => void; onOpenJob?: (job: Job) => void }) {
   const { locale } = useLanguage();
@@ -21,8 +22,7 @@ export default function TalentPool({ jobs, onAccessLost, onOpenJob }: { jobs: Jo
   const [query, setQuery] = useState(() => readViewState("ats-v2:candidate-database-query", ""));
   const [offset, setOffset] = useState(0);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
-  const [attributionByCandidate, setAttributionByCandidate] = useState<Record<string, CandidateAttribution>>({});
-  const [attributionError, setAttributionError] = useState(false);
+  const [rowDetails, setRowDetails] = useState<Record<string, CandidateRowDetails>>({});
   const [selectedId, setSelectedId] = useState<string | null>(() => readViewState("ats-v2:candidate-database-selection", null));
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,28 +87,32 @@ export default function TalentPool({ jobs, onAccessLost, onOpenJob }: { jobs: Jo
 
   useEffect(() => {
     let current = true;
-    setAttributionByCandidate({});
-    setAttributionError(false);
-    const ids = candidates.map((candidate) => candidate.id);
-    if (!ids.length) return () => { current = false; };
-    void getClient().from("applications")
-      .select("candidate_id,source,sub_source,created_at")
-      .in("candidate_id", ids)
-      .order("created_at", { ascending: false })
-      .then(({ data, error: queryError }) => {
-        if (!current) return;
-        if (queryError) {
-          setAttributionError(true);
-          return;
+    setRowDetails(Object.fromEntries(candidates.map((candidate) => [candidate.id, { state: "loading" as const }])));
+    if (!candidates.length) return () => { current = false; };
+
+    let nextIndex = 0;
+    const loadWorker = async () => {
+      while (nextIndex < candidates.length) {
+        const candidate = candidates[nextIndex++];
+        try {
+          const result = await candidateProfile(candidate.id);
+          const uniqueJobs = new Set(result.applications.map((application) => application.job_id).filter(Boolean));
+          const latestCv = [...result.documents]
+            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+            .find((document) => driveLink(document.drive_url)) || null;
+          if (current) setRowDetails((previous) => ({
+            ...previous,
+            [candidate.id]: { state: "loaded", jobCount: uniqueJobs.size, latestCv, latestCvUrl: latestCv ? driveLink(latestCv.drive_url) : null },
+          }));
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.status === 401) onAccessLost();
+          if (current) setRowDetails((previous) => ({ ...previous, [candidate.id]: { state: "error" } }));
         }
-        const latest: Record<string, CandidateAttribution> = {};
-        for (const row of (data || []) as CandidateAttribution[]) {
-          if (!latest[row.candidate_id]) latest[row.candidate_id] = row;
-        }
-        setAttributionByCandidate(latest);
-      });
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(4, candidates.length) }, () => loadWorker()));
     return () => { current = false; };
-  }, [candidates]);
+  }, [candidates, onAccessLost]);
 
   useEffect(() => {
     if (!selectedId) { setProfile(null); return; }
@@ -180,28 +184,30 @@ export default function TalentPool({ jobs, onAccessLost, onOpenJob }: { jobs: Jo
           </div>
           {error && <div className={`${styles.notice} ${styles.error}`} role="alert">{error}<button className={styles.retry} onClick={() => void load()}>{tr("Thử lại", "Retry")}</button></div>}
         {loading ? <p className={styles.empty}>{tr("Đang tải ứng viên…", "Loading candidates…")}</p> : candidates.length ? <div className={styles.scroll}><table className={styles.table}>
-          <colgroup><col className={styles.checkCol}/><col className={styles.nameCol}/><col className={styles.jobCol}/><col className={styles.expCol}/><col className={styles.sourceCol}/></colgroup>
+          <colgroup><col className={styles.checkCol}/><col className={styles.nameCol}/><col className={styles.emailCol}/><col className={styles.phoneCol}/><col className={styles.jobsCol}/><col className={styles.cvCol}/></colgroup>
           <thead><tr>
             <th aria-label={tr("Chọn hồ sơ", "Select candidate")}></th>
-            <th>{tr("Ứng viên", "Candidate")}</th>
-            <th>{tr("Vị trí / Công ty", "Current Job / Company")}</th>
-            <th>{tr("Kinh nghiệm", "Experience")}</th>
-            <th title={tr("Nguồn và nguồn chi tiết của lần ứng tuyển gần nhất được phép xem", "Source and sub-source of latest accessible application")}>{tr("Nguồn", "Source")}</th>
+            <th>{tr("Tên ứng viên", "Candidate name")}</th>
+            <th>{tr("Email", "Email")}</th>
+            <th>{tr("Số điện thoại", "Phone number")}</th>
+            <th>{tr("Số Job đã ứng tuyển", "Jobs applied")}</th>
+            <th>{tr("Link CV", "CV link")}</th>
           </tr></thead>
-          <tbody>{candidates.map((candidate) => { const attribution = attributionByCandidate[candidate.id]; return <tr key={candidate.id} className={selectedId === candidate.id ? styles.selected : ""}>
-            <td><input type="checkbox" aria-label={`${tr("Chọn", "Select")} ${candidate.full_name}`} checked={selectedId === candidate.id} onChange={()=>setSelectedId(candidate.id)}/></td>
-            <td><button type="button" className={styles.candidateLink} title={candidate.full_name} aria-pressed={selectedId === candidate.id} onClick={() => setSelectedId(candidate.id)}>{candidate.full_name}</button></td>
-            <td><div className={styles.jobCompany}>
-              {(candidate.current_title || candidate.primary_role) ? <strong className={styles.jobTitle} title={candidate.current_title || candidate.primary_role || ""}>{candidate.current_title || candidate.primary_role}</strong> : candidate.current_company ? null : <span className={styles.placeholder}>—</span>}
-              {candidate.current_company && ((candidate.current_title || candidate.primary_role) ? <small title={candidate.current_company}>{candidate.current_company}</small> : <strong className={styles.jobTitle} title={candidate.current_company}>{candidate.current_company}</strong>)}
-            </div></td>
-            <td className={candidate.total_experience_years == null ? styles.placeholder : undefined}>{candidate.total_experience_years == null ? "—" : `${candidate.total_experience_years} ${en ? "yrs" : "năm"}`}</td>
-            <td><div className={styles.sourceCell}>
-              {attribution?.source ? <span className={styles.sourceMain} title={attribution.source}>{attribution.source}</span> : attribution?.sub_source ? null : <span className={styles.placeholder}>—</span>}
-              {attribution?.sub_source && <span className={styles.sourceSub} title={attribution.sub_source}>{attribution.sub_source}</span>}
-            </div></td>
-          </tr>; })}</tbody></table></div> : !error ? <div className={styles.empty}><h3>{tr("Talent Pool chưa có hồ sơ", "No candidates yet")}</h3><p>{tr("Bạn có thể thêm ứng viên từ một Job đang mở tuyển.", "Add a candidate from an open Job to get started.")}</p></div> : null}
-        {attributionError && <p className={styles.notice} role="status">{tr("Chưa tải được nguồn ứng tuyển. Hãy thử tải lại trang.", "Could not load application sources. Please refresh the page.")}</p>}
+          <tbody>{candidates.map((candidate) => {
+            const details = rowDetails[candidate.id];
+            return <tr key={candidate.id} className={selectedId === candidate.id ? styles.selected : ""}>
+              <td><input type="checkbox" aria-label={`${tr("Chọn", "Select")} ${candidate.full_name}`} checked={selectedId === candidate.id} onChange={()=>setSelectedId(candidate.id)}/></td>
+              <td><button type="button" className={styles.candidateLink} title={candidate.full_name} aria-pressed={selectedId === candidate.id} onClick={() => setSelectedId(candidate.id)}>{candidate.full_name}</button></td>
+              <td>{candidate.email ? <a className={styles.contactLink} href={`mailto:${candidate.email}`} title={candidate.email}>{candidate.email}</a> : <span className={styles.placeholder}>—</span>}</td>
+              <td>{candidate.phone ? <a className={styles.contactLink} href={`tel:${candidate.phone}`} title={candidate.phone}>{candidate.phone}</a> : <span className={styles.placeholder}>—</span>}</td>
+              <td className={styles.jobsCount}>{details?.state === "loading" ? "…" : details?.state === "loaded" ? details.jobCount : <span className={styles.placeholder}>—</span>}</td>
+              <td>{details?.state === "loading" ? <span className={styles.muted}>{tr("Đang tải…", "Loading…")}</span>
+                : details?.state === "error" ? <span className={styles.placeholder}>{tr("Chưa tải được", "Unavailable")}</span>
+                : details?.latestCv && details.latestCvUrl ? <a className={styles.cvLink} href={details.latestCvUrl} target="_blank" rel="noreferrer noopener" title={details.latestCv.original_name} aria-label={`${tr("Mở CV", "Open CV")}: ${details.latestCv.original_name}`}>
+                  <span>{details.latestCv.original_name || tr("Mở CV", "Open CV")}</span><span aria-hidden="true">↗</span>
+                </a> : <span className={styles.placeholder}>{tr("Chưa có CV", "No CV")}</span>}</td>
+            </tr>;
+          })}</tbody></table></div> : !error ? <div className={styles.empty}><h3>{tr("Talent Pool chưa có hồ sơ", "No candidates yet")}</h3><p>{tr("Bạn có thể thêm ứng viên từ một Job đang mở tuyển.", "Add a candidate from an open Job to get started.")}</p></div> : null}
         <div className={styles.pagination}><span className={styles.pageCount}>{candidates.length} {tr("ứng viên", "candidates")}</span><div className={styles.pagerControls}><button className={styles.secondary} aria-label={tr("Trang trước", "Previous")} title={tr("Trang trước", "Previous")} disabled={loading || offset === 0} onClick={() => void load(Math.max(0, offset - PAGE_SIZE), query)}>‹</button><span className={styles.currentPage} aria-label={`${tr("Trang", "Page")} ${offset / PAGE_SIZE + 1}`}>{offset / PAGE_SIZE + 1}</span><button className={styles.secondary} aria-label={tr("Trang sau", "Next")} title={tr("Trang sau", "Next")} disabled={loading || candidates.length < PAGE_SIZE} onClick={() => void load(offset + PAGE_SIZE, query)}>›</button></div></div>
         </div>
       </div>
