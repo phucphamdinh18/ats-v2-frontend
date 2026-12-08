@@ -54,10 +54,10 @@ it("shows the reference Job ID layout and navigates with actual Job data",()=>{
  expect(screen.getByRole("heading", { name: "Chi tiết Job" })).toBeTruthy();
  expect(screen.queryByRole("heading", { name: "Recruitment Analysis" })).toBeNull();
  fireEvent.click(within(sections).getByRole("button", { name: "Pipeline" }));
- fireEvent.click(screen.getByRole("tab", { name: "Theo tuần" }));
+ fireEvent.click(screen.getByRole("tab", { name: "Báo cáo tuần" }));
  expect(screen.getByRole("region", { name: "Hoạt động theo tuần" })).toBeTruthy();
  expect(screen.queryByRole("tablist", { name: "Các chế độ phỏng vấn" })).toBeNull();
- fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
+ fireEvent.click(screen.getByRole("tab", { name: "Hiring pipeline" }));
  fireEvent.click(within(sections).getByRole("button", { name: "Phỏng vấn" }));
  expect(screen.getByRole("tabpanel", { name: "Feedback" })).toBeTruthy();
  fireEvent.click(screen.getByRole("tab",{name:"Lịch nội bộ"}));
@@ -95,7 +95,7 @@ it("opens Pipeline › Theo tuần when restoring an old Analysis session", () =
  sessionStorage.setItem(tabKey, JSON.stringify("analysis"));
  render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications><span>Pipeline fixture</span></BoschJobDetail>);
  expect(screen.getByRole("button", { name: "Pipeline" }).getAttribute("aria-current")).toBe("page");
- expect(screen.getByRole("tab", { name: "Theo tuần" }).getAttribute("aria-selected")).toBe("true");
+ expect(screen.getByRole("tab", { name: "Báo cáo tuần" }).getAttribute("aria-selected")).toBe("true");
  expect(screen.getByRole("region", { name: "Hoạt động theo tuần" })).toBeTruthy();
  expect(screen.queryByRole("button", { name: "Phân tích tuyển dụng" })).toBeNull();
 });

@@ -93,7 +93,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
     setInitialBookingApplicationId(application.application_id);
     setTab("interviews");
   }
-  return <section ref={rootRef} className={`${styles.root} ${tab === "pipeline" ? styles.pipelineLayout : ""}`} aria-label={`${en ? "Job detail" : "Chi tiết Job"}: ${job.title}`}>
+  return <section ref={rootRef} className={`${styles.root} ${tab === "pipeline" && !showWeekly ? styles.pipelineLayout : ""}`} aria-label={`${en ? "Job detail" : "Chi tiết Job"}: ${job.title}`}>
     <div className={styles.crumb}><button type="button" aria-label={en ? "Back to Jobs Overview" : "Quay lại Bảng Master"} onClick={onBack}>{en ? "Jobs" : "Vị trí tuyển dụng"}</button></div>
     <div className={styles.titleRow}>
       <h1>{job.title}</h1>
@@ -116,8 +116,8 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
     </nav>
     {tab === "pipeline" && <div className={styles.content}>
       {canViewAnalysis && <div className={`${styles.interviewViews} ${styles.pipelineViews}`} role="tablist" aria-label={en ? "Pipeline views" : "Chế độ xem Pipeline"}>
-        <button type="button" role="tab" aria-selected={!showWeekly} className={!showWeekly ? styles.interviewViewActive : ""} onClick={() => setPipelineView("overview")}>{en ? "Overview" : "Tổng quan"}</button>
-        <button type="button" role="tab" aria-selected={showWeekly} className={showWeekly ? styles.interviewViewActive : ""} onClick={() => setPipelineView("weekly")}>{en ? "Weekly" : "Theo tuần"}</button>
+        <button type="button" role="tab" aria-selected={!showWeekly} className={!showWeekly ? styles.interviewViewActive : ""} onClick={() => setPipelineView("overview")}>Hiring pipeline</button>
+        <button type="button" role="tab" aria-selected={showWeekly} className={showWeekly ? styles.interviewViewActive : ""} onClick={() => setPipelineView("weekly")}>{en ? "Weekly report" : "Báo cáo tuần"}</button>
       </div>}
       {showWeekly ? <PipelineWeekly jobId={job.id} en={en}/> : pipelineChildren}
     </div>}

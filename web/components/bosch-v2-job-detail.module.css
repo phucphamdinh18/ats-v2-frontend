@@ -158,13 +158,15 @@
 
 /* Pipeline composition: the existing child keeps its state and handlers while its
    presentation shares the Job header grid. No measured offsets or negative margins. */
-.pipelineLayout{display:grid;grid-template-columns:minmax(0,1fr) var(--ats-detail-track);column-gap:20px;align-items:start;--job-pipeline-display:contents;--job-pipeline-summary-row:5;--job-pipeline-list-row:6;--job-pipeline-side-row:2 / 7;--job-pipeline-list-margin:16px}
+.pipelineLayout{display:grid;grid-template-columns:minmax(0,1fr) var(--ats-detail-track);column-gap:20px;align-items:start;--job-pipeline-display:contents;--job-pipeline-summary-row:6;--job-pipeline-list-row:7;--job-pipeline-side-row:2 / 8;--job-pipeline-list-margin:16px}
 .pipelineLayout>.crumb{grid-column:1;grid-row:1}
 .pipelineLayout>.titleRow{grid-column:1;grid-row:2;align-items:flex-start}
 .pipelineLayout>.titleRow h1{font-size:25px;line-height:1.25;font-weight:700}
 .pipelineLayout>.metadata{grid-column:1;grid-row:3}
 .pipelineLayout>.tabs{grid-column:1;grid-row:4}
 .pipelineLayout>.content{display:contents}
+/* Pipeline view switcher (Hiring pipeline | Weekly report) sits under the Job tabs. */
+.pipelineLayout>.content>.pipelineViews{grid-column:1;grid-row:5;margin:0 0 4px}
 .pipelineLayout:has(> .content > [data-application-details]),
 .pipelineLayout > .content:has(> [data-application-details]){display:block}
 .pipelineLayout:has(> .content > [data-application-details]) > :not(.content){display:none}
