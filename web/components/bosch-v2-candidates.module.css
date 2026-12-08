@@ -32,12 +32,13 @@
 .search input{min-width:0;width:100%;border:0;outline:0;background:transparent;color:#283a54;font-size:var(--ats-font-body);padding:9px 0}
 .muted{font-size:var(--ats-font-body);color:#788698}
 .scroll{flex:1 1 auto;min-height:0;min-width:0;width:100%;max-width:100%;overflow-x:auto;overflow-y:visible;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
-.table{width:100%;min-width:960px;table-layout:fixed;border-collapse:collapse;text-align:left;font-size:var(--ats-font-body)}
-.table col.checkCol{width:44px}
-.table col.nameCol{width:calc((100% - 44px) * .30)}
-.table col.jobCol{width:calc((100% - 44px) * .26)}
-.table col.expCol{width:calc((100% - 44px) * .12)}
-.table col.sourceCol{width:calc((100% - 44px) * .32)}
+.table{width:100%;min-width:1080px;table-layout:fixed;border-collapse:collapse;text-align:left;font-size:var(--ats-font-body)}
+.table col.checkCol{width:42px}
+.table col.nameCol{width:18%}
+.table col.emailCol{width:24%}
+.table col.phoneCol{width:17%}
+.table col.jobsCol{width:15%}
+.table col.cvCol{width:26%}
 .table th{background:#f4f6f8;color:#2e3e56;font-size:var(--ats-font-meta);font-weight:700;padding:0 8px;height:44px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:normal;word-break:keep-all;overflow-wrap:normal;hyphens:none;text-transform:none;letter-spacing:0;line-height:1.25}
 .table td{padding:8px 8px;border-bottom:1px solid #e9ecf0;vertical-align:middle;color:#34465f;font-size:var(--ats-font-body);line-height:1.35;min-width:0;overflow-wrap:normal;word-break:normal}
 .table tbody tr{height:52px}
@@ -48,6 +49,13 @@
 .table input[type=checkbox]{width:16px;height:16px;accent-color:#d7192d;cursor:pointer;vertical-align:middle}
 .candidateLink{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;max-width:100%;overflow:hidden;overflow-wrap:anywhere;white-space:normal;border:0;background:none;color:#0757b8;font-size:var(--ats-font-body);font-weight:600;text-align:left;padding:0;line-height:1.35}
 .candidateLink:hover{text-decoration:underline}
+.contactLink{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#0757b8;text-decoration:none;font-size:var(--ats-font-body)}
+.contactLink:hover{text-decoration:underline}
+.jobsCount{font-variant-numeric:tabular-nums;font-weight:700;color:#172236}
+.cvLink{display:inline-flex;align-items:center;gap:6px;max-width:100%;color:#0757b8;text-decoration:none;font-size:var(--ats-font-body);font-weight:700}
+.cvLink>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvLink>span:last-child{flex:0 0 auto;font-size:16px;line-height:1}
+.cvLink:hover{text-decoration:underline}
 .jobCompany,.sourceCell{min-width:0;display:flex;flex-direction:column;gap:0;justify-content:center}
 .jobTitle,.jobCompany small{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jobTitle{font-size:var(--ats-font-body);font-weight:600;color:#172236;line-height:1.35}
