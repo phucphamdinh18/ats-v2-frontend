@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  addWeeks, eventText, listApplicationStates, listJobActivity, outcomeError, stopKeyLabel, summarizeWeek, weekLabel, weekStart,
+  addWeeks, dayLabel, eventText, isoWeek, weekdayIndex, listApplicationStates, listJobActivity, outcomeError, stopKeyLabel, summarizeWeek, weekStart,
   type ActivityEvent, type ApplicationState,
 } from "@/lib/application-outcomes";
 import styles from "./pipeline-weekly.module.css";
 
-const WEEKS = 8;
+const WEEKS = 2; // selected week + the week before (for ▲▼ deltas)
+const PICKER_WEEKS = 52;
 const VN = 7 * 3600_000;
 const p2 = (n: number) => String(n).padStart(2, "0");
 const dayTime = (iso: string) => { const d = new Date(new Date(iso).getTime() + VN); return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
@@ -54,14 +54,30 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
   const rounds = cur ? [...cur.rounds.entries()].sort((a, b) => a[0] - b[0]) : [];
   const rejectRows = cur ? [...cur.rejectReasons.entries()].sort((a, b) => b[1] - a[1]) : [];
   const withdrawRows = cur ? [...cur.withdrawReasons.entries()].sort((a, b) => b[1] - a[1]) : [];
-  const trendRows: { label: string; get: (w: (typeof weeks)[number]) => number; tone: string }[] = [
-    { label: en ? "New applicants" : "Hồ sơ mới", get: (w) => w.newApplicants, tone: "blue" },
-    { label: en ? "Interviewed" : "Đã phỏng vấn", get: (w) => w.interviewed, tone: "blue" },
-    { label: "Offer", get: (w) => w.offers, tone: "purple" },
-    { label: en ? "Hired" : "Đã tuyển", get: (w) => w.hired, tone: "green" },
-    { label: en ? "Rejected" : "Bị loại", get: (w) => w.rejected, tone: "red" },
-    { label: en ? "Withdrew" : "Ứng viên rút", get: (w) => w.withdrew, tone: "grey" },
-  ];
+  const weekName = (w: Date) => { const { week, year } = isoWeek(w); return `${en ? "Week" : "Tuần"} ${week} · ${dayLabel(w)} – ${dayLabel(new Date(w.getTime() + 6 * 86_400_000))} ${year}`; };
+  const pickerWeeks = Array.from({ length: PICKER_WEEKS }, (_, i) => addWeeks(thisWeek, -i));
+  if (!pickerWeeks.some((w) => w.getTime() === start.getTime())) pickerWeeks.push(start);
+  const todayIdx = isThisWeek ? weekdayIndex(new Date().toISOString()) : -1;
+  const hasWeekend = !!cur?.events.some((e) => weekdayIndex(e.at) >= 5);
+  const dayNames = en ? ["Mon", "Tue", "Wed", "Thu", "Fri"] : ["T2", "T3", "T4", "T5", "T6"];
+  const days = [...dayNames.map((name, i) => ({ i, name, label: dayLabel(new Date(start.getTime() + i * 86_400_000)), today: i === todayIdx })),
+    ...(hasWeekend ? [{ i: 5, name: en ? "Weekend" : "T7–CN", label: `${dayLabel(new Date(start.getTime() + 5 * 86_400_000))}–${dayLabel(new Date(start.getTime() + 6 * 86_400_000)).slice(0, 2)}`, today: todayIdx >= 5 }] : [])];
+  const dayRows = cur ? ([
+    { key: "new", label: en ? "New applicants" : "Hồ sơ mới", tone: "blue", kinds: ["NEW"], total: cur.newApplicants },
+    { key: "iv", label: en ? "Interviewed" : "Đã phỏng vấn", tone: "blue", kinds: ["INTERVIEW_HELD"], total: cur.interviewed },
+    { key: "offer", label: "Offer", tone: "purple", kinds: ["OFFER"], total: cur.offers },
+    { key: "hired", label: en ? "Hired" : "Đã tuyển", tone: "green", kinds: ["HIRED"], total: cur.hired },
+    { key: "rej", label: en ? "Rejected" : "Bị loại", tone: "red", kinds: ["REJECTED"], total: cur.rejected },
+    { key: "wd", label: en ? "Withdrew" : "Ứng viên rút", tone: "grey", kinds: ["WITHDRAWN", "OFFER_DECLINED"], total: cur.withdrew },
+  ] as const).map((r) => {
+    const byDay: string[][] = Array.from({ length: 6 }, () => []);
+    for (const e of cur.events) {
+      if (!(r.kinds as readonly string[]).includes(e.kind) || (e.kind === "OFFER" && e.outcome === "WITHDRAWN")) continue;
+      const i = Math.min(5, weekdayIndex(e.at));
+      if (!byDay[i].includes(e.candidate_name)) byDay[i].push(e.candidate_name);
+    }
+    return { ...r, byDay };
+  }) : [];
   const groupOf = (k: string) => ["NEW", "MOVED_SCREEN", "MOVED_INTERVIEW"].includes(k) ? "flow" : k.startsWith("INTERVIEW") ? "interview"
     : ["OFFER", "OFFER_READY"].includes(k) ? "offer" : k === "HIRED" ? "hired" : "stop";
   const filters = [
@@ -78,16 +94,17 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
     <div className={styles.card}>
       <div className={styles.head}>
         <div>
-          <h3 className={styles.title}>{en ? "Weekly report" : "Báo cáo tuần"} · {weekLabel(start)}/{new Date(start.getTime() + VN + 6 * 86_400_000).getUTCFullYear()}</h3>
+          <h3 className={styles.title}>{en ? "Weekly report" : "Báo cáo tuần"} · {weekName(start)}</h3>
           {cur && <p className={styles.lead}>{en
             ? <>{isThisWeek ? "This week" : "That week"}: <b>{cur.newApplicants}</b> new, <b>{cur.interviewed}</b> interviewed, <b>{cur.offers}</b> offers, <b>{cur.hired}</b> hired · <b>{cur.rejected}</b> rejected, <b>{cur.withdrew}</b> withdrew.</>
             : <>{isThisWeek ? "Tuần này" : "Tuần đó"}: <b>{cur.newApplicants}</b> hồ sơ mới, <b>{cur.interviewed}</b> phỏng vấn, <b>{cur.offers}</b> offer, <b>{cur.hired}</b> tuyển · <b>{cur.rejected}</b> bị loại, <b>{cur.withdrew}</b> rút.</>}</p>}
           <p className={styles.sub}>{en ? "Vietnam time · counted by the date each event happened · each candidate once per metric" : "Giờ Việt Nam · đếm theo ngày xảy ra · mỗi ứng viên tính 1 lần cho mỗi chỉ số"}</p>
         </div>
         <div className={styles.nav}>
-          <button type="button" aria-label={en ? "Previous week" : "Tuần trước"} onClick={() => setStart(addWeeks(start, -1))}><ChevronLeft size={16}/></button>
-          <span>{weekLabel(start)}</span>
-          <button type="button" aria-label={en ? "Next week" : "Tuần sau"} disabled={isThisWeek} onClick={() => setStart(addWeeks(start, 1))}><ChevronRight size={16}/></button>
+          <label className={styles.srOnly} htmlFor={`${jobId}-week`}>{en ? "Week" : "Tuần"}</label>
+          <select id={`${jobId}-week`} className={styles.weekSelect} value={start.getTime()} onChange={(e) => setStart(new Date(Number(e.target.value)))}>
+            {pickerWeeks.map((w) => <option key={w.getTime()} value={w.getTime()}>{weekName(w)}</option>)}
+          </select>
           <button type="button" className={styles.today} disabled={isThisWeek} onClick={() => setStart(thisWeek)}>{en ? "This week" : "Tuần này"}</button>
         </div>
       </div>
@@ -126,22 +143,23 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
     </div>}
 
     {cur && <div className={styles.card}>
-      <h3>{en ? `Last ${WEEKS} weeks` : `${WEEKS} tuần gần nhất`}</h3>
-      <p className={styles.sub}>{en ? "Click a week to open it" : "Bấm vào tuần để xem chi tiết tuần đó"}</p>
-      <div className={styles.scroll}><table className={`${styles.table} ${styles.trendTable}`}>
-        <thead><tr><th>{en ? "Metric" : "Chỉ số"}</th>{weeks.map((w, i) => <th key={w.start.getTime()} className={i === WEEKS - 1 ? styles.curCol : undefined}>
-          <button type="button" className={styles.weekBtn} onClick={() => setStart(w.start)}>{weekLabel(w.start).split(" – ")[0]}</button></th>)}<th>{en ? "Total" : "Tổng"}</th></tr></thead>
-        <tbody>{trendRows.map((r) => { const vals = weeks.map(r.get); const max = Math.max(1, ...vals); return <tr key={r.label}>
-          <td><span className={`${styles.dot} ${styles[`n_${r.tone}`]}`}/>{r.label}</td>
-          {vals.map((v, i) => <td key={i} className={`${styles.num} ${i === WEEKS - 1 ? styles.curCol : ""}`}>
-            {v ? <span className={`${styles.heat} ${styles[`h_${r.tone}`]}`} style={{ opacity: 0.35 + 0.65 * (v / max) }}>{v}</span> : <span className={styles.zero}>·</span>}</td>)}
-          <td className={styles.num}><b>{vals.reduce((a, b) => a + b, 0)}</b></td>
-        </tr>; })}</tbody>
+      <h3>{en ? "Day by day" : "Theo từng ngày"}</h3>
+      <p className={styles.sub}>{en ? "Who moved on which working day of this week" : "Ứng viên nào, ngày nào trong tuần làm việc"}</p>
+      <div className={styles.scroll}><table className={`${styles.table} ${styles.dayTable}`}>
+        <thead><tr><th>{en ? "Metric" : "Chỉ số"}</th>{days.map((d) => <th key={d.i} className={d.today ? styles.curCol : undefined}>
+          <span className={styles.dow}>{d.name}</span><span className={styles.date}>{d.label}</span></th>)}<th>{en ? "Total" : "Tổng"}</th></tr></thead>
+        <tbody>{dayRows.map((r) => <tr key={r.key}>
+          <td className={styles.metric}><span className={`${styles.dot} ${styles[`n_${r.tone}`]}`}/>{r.label}</td>
+          {days.map((d) => { const names = r.byDay[d.i]; return <td key={d.i} className={d.today ? styles.curCol : undefined}>
+            {names.length ? <div className={styles.names}>{names.map((n) => <span key={n} className={`${styles.name} ${styles[`h_${r.tone}`]}`}>{n}</span>)}</div> : <span className={styles.zero}>–</span>}</td>; })}
+          <td className={styles.totalCell}>{r.total}</td>
+        </tr>)}</tbody>
       </table></div>
     </div>}
 
-    {cur && <div className={styles.card}>
-      <div className={styles.head}><div><h3>{en ? "Activity log" : "Nhật ký hoạt động"}</h3><p className={styles.sub}>{en ? "Every number above comes from this list" : "Mọi con số ở trên đều lấy từ danh sách này"}</p></div>
+    {cur && <details className={`${styles.card} ${styles.logCard}`}>
+      <summary><b>{en ? "Detailed activity log" : "Nhật ký chi tiết"}</b> <small>{cur.events.length}</small></summary>
+      <div className={styles.head}><p className={styles.sub}>{en ? "Every number above comes from this list" : "Mọi con số ở trên đều lấy từ danh sách này"}</p>
         <div className={styles.chips} role="group" aria-label={en ? "Filter log" : "Lọc nhật ký"}>{filters.map((f) => {
           const n = f.key === "all" ? cur.events.length : cur.events.filter((e) => groupOf(e.kind) === f.key).length;
           return <button key={f.key} type="button" aria-pressed={logFilter === f.key} className={logFilter === f.key ? styles.chipOn : undefined} onClick={() => setLogFilter(f.key)}>{f.label} <small>{n}</small></button>;
@@ -151,6 +169,6 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
         <tbody>{logRows.map((e, i) => { const t = eventText(e, en); return <tr key={`${e.application_id}:${e.kind}:${e.at}:${i}`}>
           <td className={styles.when}>{dayTime(e.at)}</td><td><b className={styles.who}>{e.candidate_name}</b></td><td><span className={`${styles.pill} ${styles[`t_${t.tone}`] ?? ""}`}>{t.label}</span></td><td>{t.detail}</td></tr>; })}</tbody>
       </table></div> : <p className={styles.empty}>{en ? "No activity for this filter." : "Không có hoạt động nào."}</p>}
-    </div>}
+    </details>}
   </section>;
 }
