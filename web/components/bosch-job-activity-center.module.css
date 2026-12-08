@@ -228,7 +228,6 @@
 .negative { border-color: #f0c3c8; background: #fff0f1; color: #a32232; }
 .pending { border-color: #c7dff2; background: #eaf4fd; color: #145b95; }
 .neutral { border-color: #dce3e9; background: #f0f3f6; color: #394d62; }
-.version { display: block; margin-top: 3px; color: #697b8e; font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
 .latestEvent { display: block; color: #243a50; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
 
 .subtleLoading { margin: 0; padding: 7px 12px; background: #f8fafc; color: #5b6c7f; font-size: 12px; }
