@@ -51,9 +51,6 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
     { key: "rej", label: en ? "Rejected" : "Bị loại", v: cur.rejected, p: prev.rejected, tone: "red", bad: true },
     { key: "wd", label: en ? "Withdrew" : "Ứng viên rút", v: cur.withdrew, p: prev.withdrew, tone: "grey", bad: true },
   ] : [];
-  const rounds = cur ? [...cur.rounds.entries()].sort((a, b) => a[0] - b[0]) : [];
-  const rejectRows = cur ? [...cur.rejectReasons.entries()].sort((a, b) => b[1] - a[1]) : [];
-  const withdrawRows = cur ? [...cur.withdrawReasons.entries()].sort((a, b) => b[1] - a[1]) : [];
   const weekName = (w: Date) => { const { week, year } = isoWeek(w); return `${en ? "Week" : "Tuần"} ${week} · ${dayLabel(w)} – ${dayLabel(new Date(w.getTime() + 6 * 86_400_000))} ${year}`; };
   const pickerWeeks = Array.from({ length: PICKER_WEEKS }, (_, i) => addWeeks(thisWeek, -i));
   if (!pickerWeeks.some((w) => w.getTime() === start.getTime())) pickerWeeks.push(start);
@@ -78,6 +75,10 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
     }
     return { ...r, byDay };
   }) : [];
+  const ivRows = cur ? cur.events.filter((e) => e.kind === "INTERVIEW_HELD").sort((x, y) => x.at.localeCompare(y.at)) : [];
+  const stopRows = cur ? cur.events.filter((e) => e.kind === "REJECTED" || e.kind === "WITHDRAWN" || e.kind === "OFFER_DECLINED").sort((x, y) => x.at.localeCompare(y.at)) : [];
+  const ivResult = (o: string | null) => o === "PROCEED" ? (en ? "Passed" : "Đạt") : o === "DECLINE" ? (en ? "Not passed" : "Không đạt") : o === "HOLD" ? (en ? "On hold" : "Giữ lại") : o === "UPCOMING" ? (en ? "In progress" : "Đang diễn ra") : (en ? "Awaiting feedback" : "Chờ feedback");
+  const ivTone = (o: string | null) => o === "PROCEED" ? "green" : o === "DECLINE" ? "red" : o === "PENDING" || !o ? "orange" : "blue";
   const groupOf = (k: string) => ["NEW", "MOVED_SCREEN", "MOVED_INTERVIEW"].includes(k) ? "flow" : k.startsWith("INTERVIEW") ? "interview"
     : ["OFFER", "OFFER_READY"].includes(k) ? "offer" : k === "HIRED" ? "hired" : "stop";
   const filters = [
@@ -86,9 +87,6 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
     { key: "hired", label: en ? "Hired" : "Đã tuyển" }, { key: "stop", label: en ? "Rejected / withdrew" : "Loại / rút" },
   ];
   const logRows = cur ? cur.events.filter((e) => logFilter === "all" || groupOf(e.kind) === logFilter) : [];
-  const reasonList = (rows: [string, number][], tone: string, empty: string) => rows.length
-    ? <ul className={styles.why}>{rows.map(([k, c]) => <li key={k}><span>{stopKeyLabel(k, en).replace(/^(Bị loại|Rejected|Ứng viên rút|Withdrew) · /, "")}</span><b className={styles[`n_${tone}`]}>{c}</b></li>)}</ul>
-    : <p className={styles.empty}>{empty}</p>;
 
   return <section className={styles.root} aria-label={en ? "Weekly activity" : "Hoạt động theo tuần"}>
     <div className={styles.card}>
@@ -120,25 +118,29 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
       })}</div>}
     </div>
 
-    {cur && <div className={styles.grid3}>
+    {cur && <div className={styles.grid2}>
       <div className={styles.card}>
-        <h3>{en ? "Interviews by round" : "Phỏng vấn theo vòng"}</h3>
-        <p className={styles.sub}>{en ? "Interviews held this week" : "Buổi phỏng vấn đã diễn ra trong tuần"}</p>
-        {rounds.length ? <table className={styles.table}>
-          <thead><tr><th>{en ? "Round" : "Vòng"}</th><th>{en ? "Held" : "Đã PV"}</th><th>{en ? "Passed" : "Đạt"}</th><th>{en ? "Failed" : "Không đạt"}</th><th>{en ? "Awaiting" : "Chờ FB"}</th><th>Hold</th></tr></thead>
-          <tbody>{rounds.map(([n, r]) => <tr key={n}><td>{en ? `Round ${n}` : `Vòng ${n}`}</td><td>{r.held}</td><td className={styles.pos}>{r.passed}</td><td className={styles.neg}>{r.failed}</td><td className={styles.wait}>{r.pending}</td><td>{r.hold}</td></tr>)}</tbody>
-        </table> : <p className={styles.empty}>{en ? "No interviews this week." : "Không có buổi phỏng vấn nào."}</p>}
-        <p className={styles.foot}>{en ? "In interview now:" : "Đang chờ phỏng vấn:"} {nowInRound.length ? nowInRound.map(([n, c]) => `${en ? "Round" : "Vòng"} ${n}: ${c}`).join(" · ") : "—"}</p>
+        <h3>{en ? "Interviews this week" : "Phỏng vấn trong tuần"} <small className={styles.count}>{ivRows.length}</small></h3>
+        <p className={styles.sub}>{en ? "Each interview held, with its result" : "Từng buổi phỏng vấn đã diễn ra và kết quả"}</p>
+        {ivRows.length ? <table className={styles.table}>
+          <thead><tr><th>{en ? "Time" : "Thời gian"}</th><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Round" : "Vòng"}</th><th>{en ? "Result" : "Kết quả"}</th></tr></thead>
+          <tbody>{ivRows.map((e, i) => <tr key={`${e.application_id}:${e.at}:${i}`}>
+            <td className={styles.when}>{dayTime(e.at)}</td><td><b className={styles.who}>{e.candidate_name}</b></td>
+            <td>{en ? `Round ${e.round ?? 1}` : `Vòng ${e.round ?? 1}`}</td>
+            <td><span className={`${styles.pill} ${styles[`t_${ivTone(e.outcome)}`] ?? ""}`}>{ivResult(e.outcome)}</span></td></tr>)}</tbody>
+        </table> : <p className={styles.empty}>{en ? "No interviews this week." : "Tuần này không có buổi phỏng vấn nào."}</p>}
+        {nowInRound.length > 0 && <p className={styles.foot}>{en ? "Still in interview:" : "Đang trong vòng phỏng vấn:"} {nowInRound.map(([n, c]) => `${en ? "Round" : "Vòng"} ${n}: ${c} ${en ? "candidate(s)" : "người"}`).join(" · ")}</p>}
       </div>
       <div className={styles.card}>
-        <h3><span className={`${styles.dot} ${styles.n_red}`}/>{en ? "Rejected" : "Bị loại"} <small className={styles.count}>{cur.rejected}</small></h3>
-        <p className={styles.sub}>{en ? "Our decision, by reason" : "Do mình loại, theo lý do"}</p>
-        {reasonList(rejectRows, "red", en ? "No one rejected this week." : "Không có ai bị loại.")}
-      </div>
-      <div className={styles.card}>
-        <h3><span className={`${styles.dot} ${styles.n_grey}`}/>{en ? "Withdrew" : "Ứng viên rút"} <small className={styles.count}>{cur.withdrew}</small></h3>
-        <p className={styles.sub}>{en ? "Candidate's decision, incl. declined offers" : "Do ứng viên, gồm cả từ chối offer"}</p>
-        {reasonList(withdrawRows, "grey", en ? "No one withdrew this week." : "Không có ai rút.")}
+        <h3>{en ? "Rejected & withdrew" : "Bị loại & ứng viên rút"} <small className={styles.count}>{stopRows.length}</small></h3>
+        <p className={styles.sub}>{en ? "Who stopped this week and why" : "Ai dừng lại trong tuần và vì sao"}</p>
+        {stopRows.length ? <table className={styles.table}>
+          <thead><tr><th>{en ? "Date" : "Ngày"}</th><th>{en ? "Candidate" : "Ứng viên"}</th><th>{en ? "Type" : "Loại"}</th><th>{en ? "Reason" : "Lý do"}</th></tr></thead>
+          <tbody>{stopRows.map((e, i) => { const rej = e.kind === "REJECTED"; return <tr key={`${e.application_id}:${e.at}:${i}`}>
+            <td className={styles.when}>{dayTime(e.at)}</td><td><b className={styles.who}>{e.candidate_name}</b></td>
+            <td><span className={`${styles.pill} ${rej ? styles.t_red : styles.t_grey}`}>{rej ? (en ? "Rejected" : "Bị loại") : e.kind === "OFFER_DECLINED" ? (en ? "Declined offer" : "Từ chối offer") : (en ? "Withdrew" : "Ứng viên rút")}</span></td>
+            <td>{e.kind === "OFFER_DECLINED" ? (e.detail ?? "") : stopKeyLabel(rej ? `REJECTED:${e.outcome ?? ""}:${e.round ?? ""}` : `WITHDRAWN:${e.outcome ?? ""}`, en).replace(/^(Bị loại|Rejected|Ứng viên rút|Withdrew)( · )?/, "") || "—"}</td></tr>; })}</tbody>
+        </table> : <p className={styles.empty}>{en ? "No one rejected or withdrew this week." : "Tuần này không có ai bị loại hay rút."}</p>}
       </div>
     </div>}
 
