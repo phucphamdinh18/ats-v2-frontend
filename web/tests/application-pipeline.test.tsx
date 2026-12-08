@@ -57,8 +57,9 @@ async function selectCandidate(name = "Ada") {
 }
 
 function chooseStage(label: string) {
-  fireEvent.click(screen.getByLabelText("Chuyển vòng"));
-  fireEvent.click(screen.getByRole("button", { name: label }));
+  fireEvent.click(screen.getByRole("button", { name: /Thao tác/ }));
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${escaped}`) }));
 }
 
 beforeEach(() => {
@@ -211,7 +212,7 @@ describe("Bosch list-only hiring pipeline", () => {
     renderPipeline(false, "assigned-interviewer");
     await selectCandidate();
     expect(screen.getByRole("status").textContent).toContain("có thể chuyển ứng viên giữa các vòng");
-    expect(screen.queryByLabelText("Chuyển vòng")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Thao tác$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sửa ứng viên" })).toBeNull();
     expect(within(screen.getByRole("group", { name: "Số hồ sơ theo giai đoạn" })).queryByRole("button", { name: /Offer/i })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Hồ sơ" }));

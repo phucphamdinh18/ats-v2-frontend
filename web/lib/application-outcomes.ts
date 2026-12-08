@@ -1,0 +1,213 @@
+import { getClient } from "./supabase";
+
+/** TEST migration application_outcomes_and_weekly_20261208. */
+export type RejectReason = "FAILED_CV" | "FAILED_PHONE_SCREEN" | "FAILED_INTERVIEW" | "SALARY_MISMATCH" | "POSITION_FILLED" | "OTHER_REJECT";
+export type WithdrawReason = "ACCEPTED_OTHER_OFFER" | "COMPENSATION" | "NO_RESPONSE" | "PERSONAL" | "OTHER_WITHDRAW";
+export type OutcomeReason = RejectReason | WithdrawReason;
+export type CloseKind = "REJECT" | "WITHDRAW";
+
+export type ApplicationState = {
+  application_id: string; status: string; stage: string;
+  outcome_reason: OutcomeReason | null; outcome_note: string | null; closed_from_stage: string | null;
+  closed_round: number | null; closed_at: string | null; interview_round: number;
+  next_interview_at: string | null; awaiting_feedback: boolean; last_interview_at: string | null;
+  offer_status: string | null; offer_expires_at: string | null;
+};
+export type ActivityKind = "NEW" | "MOVED_SCREEN" | "MOVED_INTERVIEW" | "OFFER_READY" | "HIRED" | "INTERVIEW_SCHEDULED"
+  | "INTERVIEW_HELD" | "OFFER" | "OFFER_DECLINED" | "REJECTED" | "WITHDRAWN";
+export type ActivityEvent = {
+  at: string; application_id: string; candidate_name: string; kind: ActivityKind;
+  round: number | null; outcome: string | null; detail: string | null;
+};
+
+export const REJECT_REASONS: RejectReason[] = ["FAILED_CV", "FAILED_PHONE_SCREEN", "FAILED_INTERVIEW", "SALARY_MISMATCH", "POSITION_FILLED", "OTHER_REJECT"];
+export const WITHDRAW_REASONS: WithdrawReason[] = ["ACCEPTED_OTHER_OFFER", "COMPENSATION", "NO_RESPONSE", "PERSONAL", "OTHER_WITHDRAW"];
+const reasonLabels: Record<OutcomeReason, [string, string]> = {
+  FAILED_CV: ["Không đạt CV / không phù hợp", "Not a fit on CV"],
+  FAILED_PHONE_SCREEN: ["Không đạt phone screen", "Failed phone screen"],
+  FAILED_INTERVIEW: ["Không đạt phỏng vấn", "Failed interview"],
+  SALARY_MISMATCH: ["Lương / kỳ vọng không khớp", "Salary expectations don't match"],
+  POSITION_FILLED: ["Vị trí đã tuyển đủ", "Position already filled"],
+  OTHER_REJECT: ["Khác", "Other"],
+  ACCEPTED_OTHER_OFFER: ["Nhận offer khác", "Accepted another offer"],
+  COMPENSATION: ["Lương / phúc lợi", "Pay or benefits"],
+  NO_RESPONSE: ["Không phản hồi / không đến PV", "No response or no-show"],
+  PERSONAL: ["Lý do cá nhân", "Personal reasons"],
+  OTHER_WITHDRAW: ["Khác", "Other"],
+};
+export const reasonLabel = (reason: string | null | undefined, en: boolean) =>
+  reason && reason in reasonLabels ? reasonLabels[reason as OutcomeReason][en ? 1 : 0] : "";
+
+/** Reason suggested from the stage the candidate is at. */
+export function suggestedRejectReason(stage: string): RejectReason {
+  return stage === "INTERVIEW" ? "FAILED_INTERVIEW" : stage === "SCREEN" ? "FAILED_PHONE_SCREEN" : "FAILED_CV";
+}
+
+const errors: Record<string, [string, string]> = {
+  APPLICATION_HAS_SCHEDULED_INTERVIEW: ["Ứng viên còn lịch phỏng vấn chưa diễn ra. Hãy hủy lịch trước.", "This candidate still has a scheduled interview. Cancel it first."],
+  APPLICATION_HAS_OPEN_OFFER: ["Ứng viên đang có offer. Hãy rút offer trước.", "This candidate has an open offer. Withdraw it first."],
+  APPLICATION_NOT_CLOSABLE: ["Chỉ kết thúc được hồ sơ đang xử lý ở Mới, Sơ loại hoặc Phỏng vấn.", "Only active candidates in New, Screening or Interview can be closed."],
+  APPLICATION_NOT_CLOSED: ["Hồ sơ này đang xử lý, không cần mở lại.", "This application is already active."],
+  APPLICATION_ACCESS_REQUIRED: ["Chỉ Admin hoặc TA được phân công mới làm được thao tác này.", "Only an Admin or the assigned TA can do this."],
+  NOTE_REQUIRED: ["Cần ghi chú khi chọn lý do Khác.", "Add a note when the reason is Other."],
+  INVALID_REASON: ["Lý do không hợp lệ.", "Choose a valid reason."],
+  ACCESS_DENIED: ["Bạn không có quyền xem dữ liệu này.", "You do not have access to this data."],
+};
+const MISSING_FN = /Could not find the function|does not exist|PGRST202/i;
+export function outcomeError(cause: unknown, en: boolean): string {
+  const raw = cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? cause);
+  if (MISSING_FN.test(raw)) return en ? "This feature needs the TEST database update first." : "Cần chạy bản cập nhật database TEST trước khi dùng tính năng này.";
+  const key = Object.keys(errors).find((k) => raw.includes(k));
+  return key ? errors[key][en ? 1 : 0] : raw;
+}
+export const isMissingFunction = (cause: unknown) => MISSING_FN.test(cause instanceof Error ? cause.message : String(cause));
+
+async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await getClient().rpc(name, args);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+export const closeApplication = (applicationId: string, kind: CloseKind, reason: OutcomeReason, note: string) =>
+  rpc<{ application_id: string; changed: boolean }>("ats_close_application", {
+    p_application_id: applicationId, p_kind: kind, p_reason: reason, p_note: note.trim() || null, p_request_id: crypto.randomUUID(),
+  });
+export const reopenApplication = (applicationId: string) =>
+  rpc<{ application_id: string; changed: boolean; stage?: string }>("ats_reopen_application", { p_application_id: applicationId, p_request_id: crypto.randomUUID() });
+export const listApplicationStates = (jobId: string) => rpc<ApplicationState[]>("ats_application_states", { p_job_id: jobId });
+export const listJobActivity = (jobId: string, from: Date, to: Date) =>
+  rpc<ActivityEvent[]>("ats_job_activity", { p_job_id: jobId, p_from: from.toISOString(), p_to: to.toISOString() });
+
+/* ---------- Status shown in the Pipeline table ---------- */
+export type StatusTone = "blue" | "orange" | "purple" | "green" | "red" | "grey";
+export type StatusView = { label: string; sub?: string; tone: StatusTone };
+
+const VN_OFFSET_MS = 7 * 3600_000;
+const shortDate = (iso: string) => { const d = new Date(new Date(iso).getTime() + VN_OFFSET_MS); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`; };
+const shortDateTime = (iso: string) => { const d = new Date(new Date(iso).getTime() + VN_OFFSET_MS); return `${shortDate(iso)} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+const daysAgo = (iso: string, now: Date) => Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000));
+
+export function statusView(s: ApplicationState, en: boolean, now = new Date()): StatusView {
+  const round = (n: number | null | undefined) => (n ? (en ? `Round ${n}` : `Vòng ${n}`) : "");
+  if (s.status === "WITHDRAWN") return { label: en ? "Withdrew" : "Ứng viên rút", sub: [reasonLabel(s.outcome_reason, en), s.closed_at && shortDate(s.closed_at)].filter(Boolean).join(" · "), tone: "grey" };
+  if (s.status === "REJECTED") {
+    const label = s.outcome_reason === "FAILED_CV" ? (en ? "Failed CV" : "Rớt CV")
+      : s.outcome_reason === "FAILED_PHONE_SCREEN" ? (en ? "Failed phone screen" : "Rớt phone screen")
+      : s.outcome_reason === "FAILED_INTERVIEW" ? (en ? "Failed interview" : "Rớt phỏng vấn")
+      : (en ? "Rejected" : "Đã loại");
+    const why = s.outcome_reason && s.outcome_reason !== "FAILED_CV" && s.outcome_reason !== "FAILED_PHONE_SCREEN" && s.outcome_reason !== "FAILED_INTERVIEW" ? reasonLabel(s.outcome_reason, en) : "";
+    return { label, sub: [round(s.closed_round), why, s.closed_at && shortDate(s.closed_at)].filter(Boolean).join(" · "), tone: "red" };
+  }
+  if (s.status === "HIRED" || s.stage === "HIRED") return { label: en ? "Hired" : "Đã tuyển", tone: "green" };
+  switch (s.offer_status) {
+    case "PENDING": return { label: en ? "Offer awaiting approval" : "Chờ duyệt offer", tone: "purple" };
+    case "APPROVED": return { label: en ? "Offer approved" : "Offer đã duyệt", sub: en ? "Ready to send" : "Sẵn sàng gửi", tone: "purple" };
+    case "SENT": return { label: en ? "Offer sent" : "Đã gửi offer", sub: s.offer_expires_at ? `${en ? "Expires" : "Hết hạn"} ${shortDate(s.offer_expires_at)}` : undefined, tone: "purple" };
+    case "ACCEPTED": return { label: en ? "Offer accepted" : "Đã nhận offer", tone: "green" };
+    case "DECLINED": return { label: en ? "Declined offer" : "Từ chối offer", tone: "red" };
+    case "REJECTED": return { label: en ? "Offer not approved" : "Offer không được duyệt", tone: "red" };
+    case "EXPIRED": return { label: en ? "Offer expired" : "Offer hết hạn", tone: "red" };
+  }
+  if (s.next_interview_at) return { label: en ? "Interview scheduled" : "Đã lên lịch PV", sub: [round(s.interview_round), shortDateTime(s.next_interview_at)].filter(Boolean).join(" · "), tone: "blue" };
+  if (s.awaiting_feedback) return { label: en ? "Awaiting feedback" : "Chờ feedback", sub: [round(s.interview_round), s.last_interview_at && (en ? `${daysAgo(s.last_interview_at, now)}d ago` : `${daysAgo(s.last_interview_at, now)} ngày trước`)].filter(Boolean).join(" · "), tone: "orange" };
+  if (s.stage === "INTERVIEW") return s.interview_round
+    ? { label: en ? "Passed, next round" : "Đã có kết quả", sub: round(s.interview_round), tone: "blue" }
+    : { label: en ? "To schedule" : "Chờ xếp lịch PV", tone: "blue" };
+  if (s.stage === "SCREEN") return { label: en ? "Screening" : "Đang sơ loại", tone: "blue" };
+  if (s.stage === "NEW") return { label: en ? "To screen" : "Chờ sơ loại", tone: "blue" };
+  return { label: s.stage, tone: "grey" };
+}
+
+/** Counts for the "Đã dừng" chips under the stage totals. */
+export type StopGroup = "FAILED_CV" | "FAILED_PHONE_SCREEN" | "FAILED_INTERVIEW" | "OFFER_DECLINED" | "WITHDRAWN" | "OTHER";
+export const STOP_GROUPS: StopGroup[] = ["FAILED_CV", "FAILED_PHONE_SCREEN", "FAILED_INTERVIEW", "OFFER_DECLINED", "WITHDRAWN", "OTHER"];
+export function stopGroup(s: ApplicationState): StopGroup | null {
+  if (s.status === "WITHDRAWN") return "WITHDRAWN";
+  if (s.status === "REJECTED") return s.outcome_reason === "FAILED_CV" || s.outcome_reason === "FAILED_PHONE_SCREEN" || s.outcome_reason === "FAILED_INTERVIEW" ? s.outcome_reason : "OTHER";
+  if (s.offer_status === "DECLINED") return "OFFER_DECLINED";
+  return null;
+}
+export const stopGroupLabel = (g: StopGroup, en: boolean) => ({
+  FAILED_CV: en ? "Failed CV" : "Rớt CV", FAILED_PHONE_SCREEN: en ? "Failed phone screen" : "Rớt phone screen",
+  FAILED_INTERVIEW: en ? "Failed interview" : "Rớt phỏng vấn", OFFER_DECLINED: en ? "Declined offer" : "Từ chối offer",
+  WITHDRAWN: en ? "Withdrew" : "Ứng viên rút", OTHER: en ? "Other reasons" : "Lý do khác",
+})[g];
+export function stopCounts(states: ApplicationState[]) {
+  const out = Object.fromEntries(STOP_GROUPS.map((g) => [g, 0])) as Record<StopGroup, number>;
+  for (const s of states) { const g = stopGroup(s); if (g) out[g] += 1; }
+  return out;
+}
+
+/* ---------- Weekly aggregation (weeks start Monday, Vietnam time) ---------- */
+export function weekStart(date: Date): Date {
+  const local = new Date(date.getTime() + VN_OFFSET_MS);
+  const day = (local.getUTCDay() + 6) % 7;
+  const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - day);
+  return new Date(start - VN_OFFSET_MS);
+}
+export const addWeeks = (d: Date, n: number) => new Date(d.getTime() + n * 7 * 86_400_000);
+export function weekLabel(start: Date): string {
+  const end = new Date(start.getTime() + 6 * 86_400_000);
+  const a = new Date(start.getTime() + VN_OFFSET_MS), b = new Date(end.getTime() + VN_OFFSET_MS);
+  return a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()} – ${b.getUTCDate()}/${b.getUTCMonth() + 1}` : `${a.getUTCDate()}/${a.getUTCMonth() + 1} – ${b.getUTCDate()}/${b.getUTCMonth() + 1}`;
+}
+
+export type RoundStats = { held: number; passed: number; failed: number; pending: number; hold: number };
+export type WeekStats = {
+  start: Date; newApplicants: number; screened: number; interviewed: number; offers: number; hired: number; stopped: number;
+  rounds: Map<number, RoundStats>; stops: Map<string, number>; events: ActivityEvent[];
+};
+const uniq = (events: ActivityEvent[]) => new Set(events.map((e) => e.application_id)).size;
+
+/** One candidate counts once per metric per week. */
+export function summarizeWeek(events: ActivityEvent[], start: Date): WeekStats {
+  const end = addWeeks(start, 1);
+  const inWeek = events.filter((e) => { const t = new Date(e.at).getTime(); return t >= start.getTime() && t < end.getTime(); });
+  const of = (...kinds: ActivityKind[]) => inWeek.filter((e) => kinds.includes(e.kind));
+  const rounds = new Map<number, RoundStats>();
+  for (const e of of("INTERVIEW_HELD")) {
+    const n = e.round ?? 1;
+    const r = rounds.get(n) ?? { held: 0, passed: 0, failed: 0, pending: 0, hold: 0 };
+    r.held += 1;
+    if (e.outcome === "PROCEED") r.passed += 1; else if (e.outcome === "DECLINE") r.failed += 1; else if (e.outcome === "HOLD") r.hold += 1; else r.pending += 1;
+    rounds.set(n, r);
+  }
+  const stops = new Map<string, number>();
+  const stopEvents = of("REJECTED", "WITHDRAWN", "OFFER_DECLINED");
+  for (const e of stopEvents) {
+    const key = e.kind === "OFFER_DECLINED" ? "OFFER_DECLINED" : e.kind === "WITHDRAWN" ? `WITHDRAWN:${e.outcome ?? ""}` : `REJECTED:${e.outcome ?? ""}:${e.outcome === "FAILED_INTERVIEW" ? e.round ?? "" : ""}`;
+    stops.set(key, (stops.get(key) ?? 0) + 1);
+  }
+  return {
+    start, newApplicants: uniq(of("NEW")), screened: uniq(of("MOVED_SCREEN")), interviewed: uniq(of("INTERVIEW_HELD")),
+    offers: uniq(of("OFFER").filter((e) => e.outcome !== "WITHDRAWN")), hired: uniq(of("HIRED")), stopped: uniq(stopEvents),
+    rounds, stops, events: inWeek,
+  };
+}
+export function stopKeyLabel(key: string, en: boolean): string {
+  if (key === "OFFER_DECLINED") return en ? "Declined offer" : "Từ chối offer";
+  const [kind, reason, round] = key.split(":");
+  if (kind === "WITHDRAWN") return `${en ? "Withdrew" : "Ứng viên rút"}${reason ? ` · ${reasonLabel(reason, en)}` : ""}`;
+  if (reason === "FAILED_INTERVIEW") return `${en ? "Failed interview" : "Rớt phỏng vấn"}${round ? ` · ${en ? "R" : "V"}${round}` : ""}`;
+  if (reason === "FAILED_CV") return en ? "Failed CV" : "Rớt CV";
+  if (reason === "FAILED_PHONE_SCREEN") return en ? "Failed phone screen" : "Rớt phone screen";
+  return `${en ? "Rejected" : "Bị loại"}${reason ? ` · ${reasonLabel(reason, en)}` : ""}`;
+}
+export function eventText(e: ActivityEvent, en: boolean): { label: string; detail: string; tone: StatusTone } {
+  const r = e.round ? (en ? `Round ${e.round}` : `Vòng ${e.round}`) : "";
+  switch (e.kind) {
+    case "NEW": return { label: en ? "New applicant" : "Hồ sơ mới", detail: e.detail ? `${en ? "Source" : "Nguồn"}: ${e.detail}` : "", tone: "blue" };
+    case "MOVED_SCREEN": return { label: en ? "Screening" : "Sơ loại", detail: en ? "Moved to Screening" : "Chuyển sang Sơ loại", tone: "blue" };
+    case "MOVED_INTERVIEW": return { label: en ? "To interview" : "Vào phỏng vấn", detail: en ? "Moved to Interview" : "Chuyển sang Phỏng vấn", tone: "blue" };
+    case "INTERVIEW_SCHEDULED": return { label: en ? "Scheduled" : "Lên lịch PV", detail: r, tone: "blue" };
+    case "INTERVIEW_HELD": {
+      const o = e.outcome === "PROCEED" ? (en ? "Passed" : "Đạt") : e.outcome === "DECLINE" ? (en ? "Not passed" : "Không đạt") : e.outcome === "HOLD" ? (en ? "On hold" : "Giữ lại") : e.outcome === "UPCOMING" ? (en ? "In progress" : "Đang diễn ra") : (en ? "Awaiting feedback" : "Chờ feedback");
+      return { label: en ? "Interview" : "Phỏng vấn", detail: [r, o].filter(Boolean).join(" · "), tone: e.outcome === "PROCEED" ? "green" : e.outcome === "DECLINE" ? "red" : e.outcome === "PENDING" ? "orange" : "blue" };
+    }
+    case "OFFER_READY": return { label: "Offer", detail: en ? "Moved to Offer" : "Chuyển sang Offer", tone: "purple" };
+    case "OFFER": return { label: "Offer", detail: en ? `Proposal ${e.outcome?.toLowerCase() ?? ""}` : `Đề xuất offer · ${e.outcome ?? ""}`, tone: "purple" };
+    case "OFFER_DECLINED": return { label: en ? "Declined offer" : "Từ chối offer", detail: e.detail ?? "", tone: "red" };
+    case "HIRED": return { label: en ? "Hired" : "Đã tuyển", detail: "", tone: "green" };
+    case "REJECTED": return { label: en ? "Rejected" : "Bị loại", detail: [stopKeyLabel(`REJECTED:${e.outcome ?? ""}:${e.round ?? ""}`, en)].join(""), tone: "red" };
+    case "WITHDRAWN": return { label: en ? "Withdrew" : "Ứng viên rút", detail: reasonLabel(e.outcome, en), tone: "grey" };
+  }
+}

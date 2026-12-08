@@ -125,6 +125,13 @@
 - UI: Job detail tab Chi tiết = `job-details-overview.tsx` (thẻ Trạng thái, HC, HM, HRL-TA, ngày duyệt, ngày OB; HM/HRL-TA đọc trực tiếp từ Nhóm & Quyền và bấm để mở tab đó; chỉ hiện trường có dữ liệu, nhắc "Còn thiếu N trường"). Peter 07/12: bỏ thẻ Offer và khối Nguồn ứng viên khỏi Job (nguồn thuộc về ứng viên được tuyển); `job-approval.tsx` (panel trên Job detail + hộp "Yêu cầu tuyển dụng chờ bạn duyệt" trên Home). Form tạo/sửa Job (Peter 07/12): bỏ HM/HRL-TA (gán ở Nhóm & Quyền), bỏ ngày duyệt/ngày đóng (tự ghi), kênh New Joiner chỉ hiện khi mô hình Internal mobility.
 - Chưa làm: gộp Level số vào Target level và bỏ Hiring season (Edge Function `admin-jobs` vẫn bắt buộc level 0–15). PROD cần chạy cùng migration.
 
+### 08/12 – Pipeline theo tuần + trạng thái ứng viên (Claude)
+- Job detail: nút "Job actions" chỉ còn **Sửa Job**. "Mời phỏng vấn" chuyển vào menu **Thao tác** của ứng viên (snapshot), cùng Chuyển vòng, Loại ứng viên, Ứng viên rút, Mở lại hồ sơ (`candidate-actions-menu.tsx`).
+- Pipeline có tab con **Tổng quan | Theo tuần** (`pipeline-weekly.tsx`); bỏ tab "Phân tích tuyển dụng" (phiên cũ mở lại vào Theo tuần).
+- Bảng ứng viên: cột **Trạng thái** (Chờ sơ loại, Chờ feedback, Rớt PV vòng N, Ứng viên rút…) và chip **Đã dừng** theo lý do. Logic ở `web/lib/application-outcomes.ts`.
+- Cần TEST migration `docs/migrations/20261208_application_outcomes_and_weekly.sql` (Peter tự chạy trong SQL Editor; rollback trong project files). Chưa chạy thì UI tự quay về hiển thị cũ, các thao tác Loại/Rút báo cần cập nhật DB.
+- PROD cần cùng migration.
+
 ## 4. Nên làm tiếp
 
 ### Việc gần

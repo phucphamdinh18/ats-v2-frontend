@@ -353,3 +353,17 @@ p>.feedbackLink{margin-left:8px}
 .applicationPage .noteList li small{order:-1;margin:0;color:#4d5d73}
 .applicationPage .noteContent{gap:6px}
 .applicationPage .noteList li p{margin:0;font-size:var(--ats-font-body);color:#14213a;overflow-wrap:anywhere}
+/* 2026-12-08 candidate status + stopped chips */
+.statusPill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:var(--ats-font-meta);font-weight:750;white-space:nowrap;background:#eef1f5;color:#3d4a60}
+.tone_blue{background:#e8f0fb;color:#0b4f8a}
+.tone_orange{background:#fff3e0;color:#a35400}
+.tone_purple{background:#f1ebfd;color:#5b3aa8}
+.tone_green{background:#e5f5ec;color:#14804a}
+.tone_red{background:#fdecec;color:#c62828}
+.tone_grey{background:#eef1f5;color:#3d4a60}
+.stopChips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:var(--ats-font-body)}
+.stopChips>span{color:#5d687c}
+.stopChips button{border:1px solid #dde2ea;border-radius:999px;padding:4px 11px;background:#fff;color:#1d314a;font-size:var(--ats-font-meta)}
+.stopChips button b{margin-left:3px}
+.stopChips button[aria-pressed=true]{border-color:#c62828;background:#fdecec}
+.stopChips button:disabled{cursor:default;opacity:.85}

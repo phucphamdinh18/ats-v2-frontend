@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Maximize2 } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 import { readViewState, writeViewState } from "@/lib/view-state";
 import type { Job } from "@/lib/policy";
 import {
@@ -21,6 +21,8 @@ import {
 import { ApiError } from "@/lib/supabase";
 import { listOfferBoard, moveApplicationToOffer, type OfferBoardItem } from "@/lib/offers";
 import ManualCandidateForm from "./manual-candidate-form";
+import CandidateActionsMenu from "./candidate-actions-menu";
+import { listApplicationStates, statusView, stopCounts, stopGroupLabel, STOP_GROUPS, type ApplicationState } from "@/lib/application-outcomes";
 import { CandidateFeedbackRound, useCandidateInterviewRounds } from "./candidate-interview-progress";
 import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
 import CandidateEditForm from "./candidate-edit-form";
@@ -50,7 +52,7 @@ function message(error: unknown, en = false) {
   return error instanceof Error ? error.message : en ? "Could not load the data. Please try again." : "Chưa tải được dữ liệu. Bạn thử lại nhé.";
 }
 
-export default function ApplicationPipeline({ job, viewerId, onSessionLost, canViewOffers = false, canManageApplications = false, onSelectionChange }: { job: Job; viewerId?: string; onSessionLost: () => void; canViewOffers?: boolean; canManageApplications?: boolean; onSelectionChange?: (application: Application | null) => void }) {
+export default function ApplicationPipeline({ job, viewerId, onSessionLost, canViewOffers = false, canManageApplications = false, onSelectionChange, onInviteInterview }: { job: Job; viewerId?: string; onSessionLost: () => void; canViewOffers?: boolean; canManageApplications?: boolean; onSelectionChange?: (application: Application | null) => void; onInviteInterview?: (application: Application) => void }) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const copy = en ? {
@@ -68,6 +70,9 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const [offerError, setOfferError] = useState("");
   const [rounds, setRounds] = useState<Map<string, ApplicationInterviewRound> | null>(null);
   const [roundsError, setRoundsError] = useState(false);
+  const [states, setStates] = useState<ApplicationState[] | null>(null);
+  const [outcomeNotice, setOutcomeNotice] = useState("");
+  const stateById = useMemo(() => new Map((states ?? []).map((row) => [row.application_id, row])), [states]);
   const [state, setState] = useState<State>("loading");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -139,6 +144,9 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       setState(result.applications.length || offerCount ? "ready" : "empty");
       const applicationIds = [...result.applications, ...(offerResult instanceof Error ? [] : offerResult.applications.map(({ application }) => application))]
         .map(({ application_id }) => application_id);
+      void listApplicationStates(job.id).then((rows) => {
+        if (ticket === listTicket.current) setStates(rows);
+      }).catch(() => { if (ticket === listTicket.current) setStates(null); });
       void currentInterviewRounds(job.id, applicationIds).then((current) => {
         if (ticket === listTicket.current) setRounds(current);
       }).catch((cause: unknown) => {
@@ -382,8 +390,6 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
 
   const nextStage = selected ? NEXT_STAGE[selected.stage] : undefined;
   const previousStage = selected ? PREVIOUS_STAGE[selected.stage] : undefined;
-  const eligible = Boolean((nextStage || previousStage) && selected?.status === "ACTIVE");
-  const disabledReason = !canManageApplications ? copy.disabledReadonly : !selected ? copy.disabledSelect : !eligible ? copy.disabledStage : "";
 
   const refreshAfterCandidateCreated = useCallback(async () => {
     setQuery("");
@@ -445,35 +451,18 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     : pipelineMetrics?.total_candidates;
   const MatchHeading = applicationDetails ? "h2" : "h3";
 
-  const moveStage = selected && canManageApplications && !editingCandidate && (previousStage || nextStage) && <details
-      key={selected.application_id + selected.stage} className={styles.moveStage}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && event.currentTarget.open) {
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-        }
-      }}>
-      <summary aria-label={en ? "Move stage" : "Chuyển vòng"}>
-        {transitionBusy ? copy.processing : en ? "Move stage" : "Chuyển vòng"} <ChevronDown size={15} aria-hidden="true"/>
-      </summary>
-      <div role="group" aria-label={copy.moveActions}>
-        {([previousStage, nextStage] as const).map((stage, index) => {
-          if (!stage) return null;
-          const label = transitionRequestTarget === stage
-            ? `${copy.retryMove} ${copy.stageLabel(stage)}`
-            : (index === 0 ? copy.previous : copy.next)(copy.stageLabel(stage));
-          return <button key={stage} type="button" disabled={!eligible || transitionBusy} title={disabledReason || label}
-            onClick={(event) => {
-              const menu = event.currentTarget.closest("details");
-              if (menu) {
-                menu.open = false;
-                menu.querySelector("summary")?.focus();
-              }
-              void moveApplication(selected, stage);
-            }}>{label}</button>;
-        })}
-      </div>
-  </details>;
+  const moveStage = selected && canManageApplications && !editingCandidate && <CandidateActionsMenu
+      key={selected.application_id + selected.stage + selected.status}
+      application={selected} en={en} busy={transitionBusy}
+      next={nextStage ? { stage: nextStage, label: transitionRequestTarget === nextStage ? `${copy.retryMove} ${copy.stageLabel(nextStage)}` : copy.next(copy.stageLabel(nextStage)), hint: nextStage === "OFFER" ? (en ? "Start an offer proposal" : "Tạo đề xuất offer") : (en ? "Move one stage forward" : "Chuyển tiếp một vòng") } : undefined}
+      previous={previousStage ? { stage: previousStage, label: copy.previous(copy.stageLabel(previousStage)), hint: en ? "Move one stage back" : "Đưa hồ sơ lùi một vòng" } : undefined}
+      onMove={(stage) => void moveApplication(selected, stage as TransitionStage)}
+      onInvite={onInviteInterview ? () => onInviteInterview(selected) : undefined}
+      onChanged={(text) => {
+        setOutcomeNotice(text);
+        detailTicket.current += 1; selectedId.current = null; setSelected(null); onSelectionChange?.(null);
+        void refreshPipelineMetrics(); void load();
+      }}/>;
 
   return <section className={applicationDetails ? undefined : styles.root} data-application-details={applicationDetails || undefined}
     aria-label={applicationDetails ? undefined : `${copy.pipeline} ${job.title}`}>
@@ -496,7 +485,12 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           </button>;
         })}
       </div>
-      {pipelineMetrics?.rejected_count != null && <button type="button" aria-pressed={stageFilter === "REJECTED"} className={`${styles.rejected} ${stageFilter === "REJECTED" ? styles.rejectedSelected : ""}`} onClick={() => setStageFilter((current) => current === "REJECTED" ? null : "REJECTED")}>{en ? "Rejected" : "Từ chối"}: {pipelineMetrics.rejected_count}</button>}
+      {states ? (() => { const counts = stopCounts(states); return <div className={styles.stopChips} role="group" aria-label={en ? "Stopped applications" : "Hồ sơ đã dừng"}>
+        <span>{en ? "Stopped:" : "Đã dừng:"}</span>
+        {STOP_GROUPS.filter((g) => g !== "OTHER" || counts.OTHER > 0).map((g) => <button type="button" key={g} aria-pressed={stageFilter === "REJECTED" && g !== "OFFER_DECLINED"}
+          disabled={g === "OFFER_DECLINED"} title={g === "OFFER_DECLINED" ? (en ? "See the Offers tab" : "Xem ở tab Offers") : undefined}
+          onClick={() => setStageFilter((current) => current === "REJECTED" ? null : "REJECTED")}>{stopGroupLabel(g, en)} <b>{counts[g]}</b></button>)}
+      </div>; })() : pipelineMetrics?.rejected_count != null && <button type="button" aria-pressed={stageFilter === "REJECTED"} className={`${styles.rejected} ${stageFilter === "REJECTED" ? styles.rejectedSelected : ""}`} onClick={() => setStageFilter((current) => current === "REJECTED" ? null : "REJECTED")}>{en ? "Rejected" : "Từ chối"}: {pipelineMetrics.rejected_count}</button>}
     </div>
     <div className={styles.listSection}>
     <div className={styles.toolbar}>
@@ -507,6 +501,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       {state === "ready" && !filteredStageUnavailable && <span className={styles.muted}>{stageFilter === "OFFER" ? copy.offerCount(visibleCandidateCount) : copy.pageCount(visibleCandidateCount)}</span>}
     </div>
     {!canManageApplications && <div className={styles.notice} role="status">{copy.readOnly}</div>}
+    {outcomeNotice && <div className={styles.notice} role="status">{outcomeNotice}<button type="button" className={styles.retry} onClick={() => setOutcomeNotice("")}>{en ? "Dismiss" : "Đóng"}</button></div>}
     {state === "loading" && <p className={styles.loadingStatus} role="status" aria-live="polite"><span className={styles.loadingSpinner} aria-hidden="true" />{copy.loading}</p>}
     {state === "forbidden" && <div className={`${styles.notice} ${styles.error}`} role="alert">{copy.forbidden}</div>}
     {state === "error" && <div className={`${styles.notice} ${styles.error}`} role="alert">{error}<button className={styles.retry} onClick={() => void load()}>{copy.retry}</button></div>}
@@ -516,7 +511,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     {(state === "loading" || state === "ready" || state === "empty") && <div className={styles.scroll}>
       <table className={styles.table}>
         <colgroup><col className={styles.checkCol}/><col className={styles.candidateCol}/><col className={styles.stageCol}/><col className={styles.roundCol}/><col className={styles.matchCol}/><col className={styles.experienceCol}/><col className={styles.sourceCol}/></colgroup>
-        <thead><tr><th><input type="checkbox" aria-label={copy.selectAll} checked={false} onChange={() => { /* Bulk mutations intentionally unavailable. */ }} disabled /></th><th>{copy.candidate}</th><th>{copy.stage}</th><th title={copy.round}>{copy.round}</th><th>{copy.matching}</th><th>{copy.experience}</th><th>{copy.source}</th></tr></thead>
+        <thead><tr><th><input type="checkbox" aria-label={copy.selectAll} checked={false} onChange={() => { /* Bulk mutations intentionally unavailable. */ }} disabled /></th><th>{copy.candidate}</th><th>{copy.stage}</th><th title={states ? (en ? "Status" : "Trạng thái") : copy.round}>{states ? (en ? "Status" : "Trạng thái") : copy.round}</th><th>{copy.matching}</th><th>{copy.experience}</th><th>{copy.source}</th></tr></thead>
         <tbody>
           {state === "loading" ? Array.from({ length: 5 }, (_, index) => <tr key={`loading:${index}`} className={styles.loadingRow} aria-hidden="true">
             <td><span className={`${styles.loadingBar} ${styles.loadingCheck}`} /></td>
@@ -528,18 +523,21 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
             <td><span className={`${styles.loadingBar} ${styles.loadingSource}`} /></td>
           </tr>) : visibleStages.flatMap(([stage, applications]) => applications.map((application) => {
             const round = rounds?.get(application.application_id);
+            const appState = stateById.get(application.application_id);
+            const view = appState ? statusView(appState, en) : null;
             return (
             <tr key={`${stage}:${application.application_id}`} className={selected?.application_id === application.application_id ? styles.selected : ""}>
               <td><input type="checkbox" aria-label={`Select ${application.candidate_name}`} checked={selected?.application_id === application.application_id} onChange={() => void openDetail(application)}/></td>
               <td><button className={styles.candidateLink} type="button" title={application.candidate_name} onClick={() => void openDetail(application)}>{application.candidate_name}</button></td>
               <td><span className={`${styles.stageBadge} ${stageBadges[stage] ?? ""}`}>{copy.stageLabel(stage)}</span></td>
+              {view ? <td><span className={`${styles.statusPill} ${styles[`tone_${view.tone}`] ?? ""}`}>{view.label}</span>{view.sub && <small className={styles.roundStatus}>{view.sub}</small>}</td> :
               <td className={round ? undefined : styles.emptyValue} title={roundsError ? (en ? "Could not load interview rounds" : "Chưa tải được vòng phỏng vấn") : undefined}>
                 {round ? <>
                   <span>{en ? "Round" : "Vòng"} {round.round_number}</span>
                   <small className={styles.roundStatus}>{round.interview_status === "COMPLETED"
                     ? (en ? "Completed" : "Đã hoàn tất") : (en ? "Scheduled" : "Đã lên lịch")}</small>
                 </> : roundsError ? (en ? "Unavailable" : "Chưa tải được") : rounds ? "—" : "…"}
-              </td>
+              </td>}
               <td className={styles.emptyValue} title={en ? "The Application API doesn’t return a match score" : "API hồ sơ chưa trả về điểm phù hợp"}>—</td>
               <td className={styles.emptyValue} title={en ? "The Application API doesn’t return experience" : "API hồ sơ chưa trả về kinh nghiệm"}>—</td>
               <td><span className={styles.sourceText} title={application.source || "—"}>{application.source || "—"}</span></td>

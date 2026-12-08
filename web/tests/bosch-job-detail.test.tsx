@@ -47,15 +47,17 @@ it("shows the reference Job ID layout and navigates with actual Job data",()=>{
  const sections = screen.getByRole("navigation", { name: "Các tab của Job" });
  const detailsTab = within(sections).getByRole("button", { name: "Chi tiết Job" });
  expect(within(sections).getAllByRole("button").map((item) => item.textContent)).toEqual([
-   "Pipeline", "Chi tiết Job", "Phân tích tuyển dụng", "Phỏng vấn", "Offers", "Nhóm & Quyền", "Hoạt động",
+   "Pipeline", "Chi tiết Job", "Phỏng vấn", "Offers", "Nhóm & Quyền", "Hoạt động",
  ]);
  fireEvent.click(detailsTab);
  expect(detailsTab.getAttribute("aria-current")).toBe("page");
  expect(screen.getByRole("heading", { name: "Chi tiết Job" })).toBeTruthy();
  expect(screen.queryByRole("heading", { name: "Recruitment Analysis" })).toBeNull();
- fireEvent.click(within(sections).getByRole("button", { name: "Phân tích tuyển dụng" }));
- expect(screen.getAllByRole("heading", { name: "Phân tích tuyển dụng" })).toHaveLength(2);
+ fireEvent.click(within(sections).getByRole("button", { name: "Pipeline" }));
+ fireEvent.click(screen.getByRole("tab", { name: "Theo tuần" }));
+ expect(screen.getByRole("region", { name: "Hoạt động theo tuần" })).toBeTruthy();
  expect(screen.queryByRole("tablist", { name: "Các chế độ phỏng vấn" })).toBeNull();
+ fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
  fireEvent.click(within(sections).getByRole("button", { name: "Phỏng vấn" }));
  expect(screen.getByRole("tabpanel", { name: "Feedback" })).toBeTruthy();
  fireEvent.click(screen.getByRole("tab",{name:"Lịch nội bộ"}));
@@ -88,17 +90,14 @@ it("returns to Pipeline when the session used the removed Sourcing tab", () => {
  expect(screen.queryByRole("button", { name: "Nguồn tuyển" })).toBeNull();
 });
 
-it("opens the separate Analysis tab when restoring an old Analysis session", () => {
+it("opens Pipeline › Theo tuần when restoring an old Analysis session", () => {
  const tabKey = "ats-v2:job-detail-tab:job-1";
- const subtabKey = "ats-v2:job-interview-view:job-1";
- sessionStorage.setItem(tabKey, JSON.stringify("interviews"));
- sessionStorage.setItem(subtabKey, JSON.stringify("analysis"));
+ sessionStorage.setItem(tabKey, JSON.stringify("analysis"));
  render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications><span>Pipeline fixture</span></BoschJobDetail>);
- expect(screen.getByRole("button", { name: "Phân tích tuyển dụng" }).getAttribute("aria-current")).toBe("page");
- expect(screen.getAllByRole("heading", { name: "Phân tích tuyển dụng" })).toHaveLength(2);
- expect(sessionStorage.getItem(tabKey)).toBe(JSON.stringify("analysis"));
- fireEvent.click(screen.getByRole("button", { name: "Phỏng vấn" }));
- expect(screen.getByRole("tabpanel", { name: "Lịch nội bộ" })).toBeTruthy();
+ expect(screen.getByRole("button", { name: "Pipeline" }).getAttribute("aria-current")).toBe("page");
+ expect(screen.getByRole("tab", { name: "Theo tuần" }).getAttribute("aria-selected")).toBe("true");
+ expect(screen.getByRole("region", { name: "Hoạt động theo tuần" })).toBeTruthy();
+ expect(screen.queryByRole("button", { name: "Phân tích tuyển dụng" })).toBeNull();
 });
 it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recruiting roster while keeping Analysis data restricted", async (role) => {
  sessionStorage.setItem("ats-v2:job-detail-tab:job-1", JSON.stringify("analysis"));
