@@ -10,7 +10,6 @@ import BoschInterviewTemplates from "./bosch-interview-templates";
 import BoschJobInterviewReport from "./bosch-job-interview-report";
 import PipelineWeekly from "./pipeline-weekly";
 import BoschJobActivity from "./bosch-job-activity";
-import OfferProposalActivity from "./offer-proposal-activity";
 import JobDetailsOverview from "./job-details-overview";
 import { JobApprovalPanel } from "./job-approval";
 import type { Job } from "@/lib/policy";
@@ -70,11 +69,9 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   const tab = requestedTab === "offers" && !canViewOffers ? "pipeline" : requestedTab;
   const showWeekly = pipelineView === "weekly" && canViewAnalysis;
   const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
-  const [activityView, setActivityView] = useState<"applications" | "offers">("applications");
   const [activityOfferId, setActivityOfferId] = useState<string>();
   const openOfferActivity = (offerId: string) => {
     setActivityOfferId(offerId);
-    setActivityView("offers");
     setTab("activity");
   };
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
@@ -149,17 +146,8 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
       <p>{membershipLoadFailed ? (en ? "Could not verify Job role assignments." : "Không xác minh được phân công vai trò trên Job.")
         : (en ? "Team details are available to assigned Job members." : "Danh sách đội ngũ dành cho thành viên được phân công vào Job.")}</p>
     </section>)}
-    {tab === "activity" && <div className={styles.interviewWorkspace}>
-      {canViewOffers && <nav className={styles.interviewViews} aria-label={en ? "Activity views" : "Loại hoạt động"}>
-        <button type="button" aria-pressed={activityView === "applications"} className={activityView === "applications" ? styles.interviewViewActive : ""}
-          onClick={() => setActivityView("applications")}>{en ? "Applications" : "Hồ sơ ứng viên"}</button>
-        <button type="button" aria-pressed={activityView === "offers"} className={activityView === "offers" ? styles.interviewViewActive : ""}
-          onClick={() => setActivityView("offers")}>{en ? "Offer proposals" : "Đề xuất Offer"}</button>
-      </nav>}
-      {canViewOffers && activityView === "offers"
-        ? <OfferProposalActivity key={job.id} jobId={job.id} initialOfferId={activityOfferId} onAccessLost={onAccessLost || NOOP_ACCESS}/>
-        : <BoschJobActivity key={job.id} jobId={job.id} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
-    </div>}
+    {tab === "activity" && <BoschJobActivity key={job.id} jobId={job.id} canViewOffers={canViewOffers}
+      initialOfferId={activityOfferId} onAccessLost={onAccessLost || NOOP_ACCESS}/>}
   </section>;
 }
 
