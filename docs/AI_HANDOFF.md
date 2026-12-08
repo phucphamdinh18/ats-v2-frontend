@@ -52,7 +52,15 @@
 - Migration `job_report_fields_20261206` thêm vào `jobs`: `headcount` (mặc định 1), `section`, `talent_supply_model` (HIRING / INTERN_INTAKE / INTERNAL_MOBILITY / SUB_LEASING / INTERN_CONVERSION), `approved_date`, `closed_date`. Đã cập nhật RPC `admin_save_job_opening`, `admin_update_job_edit`, `admin_get_job_opening_editor`.
 - Form tạo/sửa Job có các trường này (commit `efd39c9`).
 
-### Báo cáo tuyển dụng theo Excel — 06/12
+### Báo cáo tuyển dụng dựa trên dữ liệu ATS — 08/12 (thay bản theo Excel)
+- Peter (08/12): báo cáo **không theo Excel nữa**, dựa trên dữ liệu và logic ATS; phải trả lời "chuyện gì đang diễn ra / bằng chứng / làm gì tiếp", theo SCR + Pyramid, action title, IBCS. Mockup đã duyệt: https://claude.ai/artifact/PejfqLQH4hVqDqcqaq8kSn (v2).
+- Code: `web/lib/recruitment-report.ts` (tính toán thuần, có test `web/tests/recruitment-report.test.tsx`), `web/components/recruitment-report.tsx` + `.module.css`. Tab `reports` render `RecruitmentReport`. Đã xoá `components/recruitment-dashboard.tsx`; `lib/recruitment-dashboard.ts` vẫn giữ vì trang Jobs còn dùng `excelStatus/durationDays/jobHeadcount`.
+- Nguồn: mỗi Job trong phạm vi (OPEN/ON_HOLD, hoặc đóng trong 8 tuần) gọi `ats_application_states` + `ats_job_activity` (tối đa 4 Job song song). 8 tuần gần nhất (tính cả tuần này), so sánh 4 tuần gần nhất với 4 tuần trước. Số theo tuần dùng **đúng `summarizeWeek`** như Pipeline › Theo tuần.
+- Quy tắc: HC đã lấp = Hired + offer ACCEPTED (Chờ onboard), tối đa Số HC. Thời gian tuyển = ngày HIRED − ngày duyệt Job. Phễu = số lượt bước sau ÷ bước trước. Lý do dừng gom theo reason; "lương/offer khác" = SALARY_MISMATCH, COMPENSATION, ACCEPTED_OTHER_OFFER, OFFER_DECLINED.
+- Job rủi ro (chỉ Job OPEN còn HC): chờ feedback > 3 ngày; 14 ngày không có ứng viên mới; offer SENT hết hạn trong 3 ngày; có ứng viên ở Phỏng vấn mà không có lịch trong 7 ngày tới. Tiêu đề, SCR, tiêu đề từng biểu đồ và 3 việc tiếp theo được sinh tự động theo ngưỡng trong `recruitment-report.ts` (ứng viên mới giảm ≥ 20%, tỷ lệ bước giảm ≥ 10 điểm, lương/offer khác ≥ 30% lý do dừng).
+- Màu theo IBCS: đậm = kỳ hiện tại, xám = kỳ so sánh, xanh/đỏ chỉ cho chênh lệch.
+
+### Báo cáo tuyển dụng theo Excel — 06/12 (ĐÃ THAY bằng bản ATS ở trên)
 - Menu **"Báo cáo tuyển dụng / Recruitment report"** (tab `reports`) giờ chỉ còn **một** báo cáo, dựng theo file Excel "2026 Weekly Recruitment Report" của Peter. Báo cáo cũ (`bosch-recruitment-report.tsx`) đã xoá (commit `0667173`).
 - Code: `web/lib/recruitment-dashboard.ts` (tính số liệu), `web/components/recruitment-dashboard.tsx` + `.module.css` (giao diện), test `web/components/recruitment-dashboard.test.tsx`.
 - Cách tính: 1 Job có `headcount` HC (mặc định 1). Đã tuyển = min(số hire, HC), hoặc đủ HC nếu Job FILLED. Job CLOSED/CANCELLED chưa đủ người → phần còn lại tính là huỷ. Job OPEN/ON_HOLD/PAUSED chưa đủ → còn phải tuyển. Ngày yêu cầu = `approved_date`, nếu trống thì `req_date`.

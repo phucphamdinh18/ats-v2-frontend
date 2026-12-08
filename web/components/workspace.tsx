@@ -16,7 +16,7 @@ import BoschModuleLayout from "./bosch-module-layout";
 import { jobOverview } from "@/lib/applications";
 import TalentPool from "./talent-pool";
 import RecruitmentOperations from "./recruitment-operations";
-import RecruitmentDashboard from "./recruitment-dashboard";
+import RecruitmentReport from "./recruitment-report";
 import AdminConsole from "./admin-console";
 import AdminUserAccess from "./admin-user-access";
 import AtsNotificationCenter from "./ats-notification-center";
@@ -752,7 +752,7 @@ export default function Workspace() {
                   onOpenInterviews={() => { setTab("jobs"); setJobView("master"); }}/>
                 </>
               ) : tab === "reports" ? (
-                <RecruitmentDashboard key={access.userId} jobs={access.jobs} onRefresh={() => refresh(true)} />
+                <RecruitmentReport key={access.userId} jobs={access.jobs} onRefresh={() => refresh(true)} />
               ) : tab === "talent" && reviewAllowed ? (
                 <BoschModuleLayout module="candidates"><TalentPool key={access.userId} jobs={access.jobs} onAccessLost={invalidate} onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }} /></BoschModuleLayout>
               ) : tab === "users" && adminAllowed ? (

@@ -1,9 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 vi.mock("../lib/home-data", () => ({ allHomeOffers: vi.fn(async () => offersFixture) }));
-import RecruitmentDashboard from "../components/recruitment-dashboard";
 import type { WorkflowOffer } from "../lib/offer-approval";
-import { LanguageProvider } from "../components/language";
 import { averageDuration, emptyFilters, excelCsv, excelRows, excelStatus, groupBy, jobHeadcount, modelKey, offerStatsByJob, remainingPivot, requestedJobs, summarize, withOfferStats } from "../lib/recruitment-dashboard";
 import type { Job } from "../lib/policy";
 
@@ -48,16 +46,6 @@ it("groups by section and department, talent supply model and section × level",
 
 it("averages approved-to-closed duration", () => {
   expect(averageDuration(jobs)).toEqual({ days: 20, jobs: 2 });
-});
-
-it("renders the dashboard, filters by approved year and shows no SLA", () => {
-  render(<LanguageProvider><RecruitmentDashboard jobs={jobs}/></LanguageProvider>);
-  const region = () => screen.getByRole("region", { name: "Tiến độ tuyển dụng theo đơn vị" });
-  expect(within(region()).getByText("MS/ETA")).toBeTruthy();
-  expect(screen.getByRole("region", { name: "Tình trạng tuyển theo mô hình nguồn" }).textContent).toContain("Intern Intake");
-  fireEvent.change(screen.getByLabelText("Năm duyệt"), { target: { value: "2025" } });
-  expect(within(region()).queryByText("MS/ETA")).toBeNull();
-  expect(screen.queryByText(/SLA/)).toBeNull();
 });
 
 it("counts offers per Job like the Excel offer columns and uses accepted offers as recruited", () => {
