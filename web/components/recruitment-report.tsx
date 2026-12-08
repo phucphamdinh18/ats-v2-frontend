@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Info, RefreshCw } from "lucide-react";
 import type { Job } from "@/lib/policy";
 import { listApplicationStates, listJobActivity, outcomeError, weekLabel, isoWeek } from "@/lib/application-outcomes";
 import {
-  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, NO_NEW_DAYS, UNSET, actions, bottleneck, buildReport, jobsInScope, problems, reportCsv, reportRange,
+  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, UNSET, actions, bottleneck, buildReport, jobsInScope, problems, reportCsv, reportRange,
   stopLabel, unitOf, type Action, type FunnelStep, type JobData, type Problem, type Report, type RiskKind,
 } from "@/lib/recruitment-report";
 import { useLanguage } from "./language";
@@ -51,15 +51,17 @@ function copy(en: boolean) {
       vsBefore: en ? "vs previous 4 weeks" : "so với 4 tuần trước", noHire: en ? "No hires in the last 4 weeks" : "Chưa có hired trong 4 tuần",
     },
     trendTitle: (r: Report) => {
-      const p = r.newApplicants.pct;
+      const p = r.newApplicants.pct, { now: a, before: b } = r.newApplicants;
+      if (b < MIN_TREND && a < MIN_TREND) return en ? `${a} new candidates in the last 4 weeks, ${b} in the 4 weeks before` : `${a} ứng viên mới trong 4 tuần gần nhất, ${b} trong 4 tuần trước`;
       if (p == null) return en ? "Weekly activity, last 8 weeks" : "Hoạt động theo tuần, 8 tuần gần nhất";
       if (Math.abs(p) < 10) return en ? "New candidate flow is stable" : "Lượng ứng viên mới ổn định";
       return en ? `New candidates ${p < 0 ? "down" : "up"} ${Math.abs(p)}% vs the previous 4 weeks` : `Ứng viên mới ${p < 0 ? "giảm" : "tăng"} ${Math.abs(p)}% so với 4 tuần trước`;
     },
     trendSub: en ? "Candidates per week · counted like Pipeline › Weekly" : "Số ứng viên theo tuần · đếm như Pipeline › Theo tuần",
-    lgNew: en ? "New" : "Ứng viên mới", lgIv: en ? "Interviewed" : "Đã phỏng vấn", lgOffer: "Offer", lgHired: "Hired",
-    funnelTitle: (s: FunnelStep | null) => (s ? (s.diff != null && s.diff < 0 ? (en ? `Bottleneck: ${step[s.key]}` : `Nút nghẽn ở bước ${step[s.key]}`) : en ? `Lowest rate: ${step[s.key]}` : `Tỷ lệ thấp nhất ở bước ${step[s.key]}`) : en ? "Stage conversion" : "Tỷ lệ chuyển bước"),
-    funnelSub: en ? "Next-step count ÷ previous-step count, last 4 weeks vs previous 4 · %" : "Số lượt bước sau ÷ bước trước, 4 tuần gần nhất so với 4 tuần trước · %",
+    series: en ? ["New", "Interviewed", "Offer", "Hired"] : ["Ứng viên mới", "Đã phỏng vấn", "Offer", "Hired"],
+    small: en ? "Too few candidates for a reliable rate" : "Quá ít ứng viên để tính tỷ lệ",
+    funnelTitle: (s: FunnelStep | null) => (s ? (s.diff != null && s.diff <= -5 ? (en ? `Bottleneck: ${step[s.key]}` : `Nút nghẽn ở bước ${step[s.key]}`) : en ? `Lowest rate: ${step[s.key]}` : `Tỷ lệ thấp nhất ở bước ${step[s.key]}`) : en ? "Stage conversion" : "Tỷ lệ chuyển bước"),
+    funnelSub: en ? "Next-step count ÷ previous-step count, last 4 weeks vs previous 4 · % · needs at least 3 candidates" : "Số lượt bước sau ÷ bước trước, 4 tuần gần nhất so với 4 tuần trước · % · cần ít nhất 3 ứng viên",
     recent: en ? "Last 4 weeks" : "4 tuần gần nhất", earlier: en ? "Previous 4 weeks" : "4 tuần trước",
     pts: en ? "pts" : "đ",
     stopsTitle: (r: Report) => {
@@ -69,7 +71,7 @@ function copy(en: boolean) {
       if (market / total >= 0.3) return en ? `${market} of ${total} stopped over pay or a competing offer` : `${market} trên ${total} ứng viên dừng vì lương hoặc offer khác`;
       return en ? `Top reason: ${stopLabel(r.stops[0].key, en)} (${r.stops[0].count} of ${total})` : `Lý do dừng nhiều nhất: ${stopLabel(r.stops[0].key, en)} (${r.stops[0].count}/${total})`;
     },
-    stopsSub: en ? "Stop reasons, last 4 weeks · from Reject / Withdraw in ATS · dark = pay or competing offer" : "Lý do dừng 4 tuần gần nhất · từ thao tác Từ chối / Rút hồ sơ · màu đậm = lương hoặc offer khác",
+    stopsSub: en ? "Stop reasons, last 4 weeks · from Reject / Withdraw in ATS · red = pay or competing offer" : "Lý do dừng 4 tuần gần nhất · từ thao tác Từ chối / Rút hồ sơ · màu đỏ = lương hoặc offer khác",
     unitsTitle: (r: Report, label: (k: string) => string) => {
       const top = r.units[0];
       if (!top || !top.remaining) return en ? "All open HC are filled" : "Đã lấp đủ HC của các Job đang tuyển";
@@ -90,7 +92,7 @@ function copy(en: boolean) {
     appHead: en ? ["Job", "Department", "Status", "HC", "Hired", "Waiting onboard", "Remaining", "Active candidates", "Days open"] : ["Job", "Phòng ban", "Trạng thái", "HC", "Hired", "Chờ onboard", "Còn lại", "Đang xử lý", "Ngày đang tuyển"],
     status: (s: string) => (s === "OPEN" ? (en ? "Open" : "Đang tuyển") : s === "ON_HOLD" ? (en ? "On hold" : "Tạm dừng") : s),
     csv: en ? "Export CSV" : "Xuất CSV",
-    legend: en ? "Notation: dark = current period, grey = comparison period, green = better, red = worse. Colour is used for nothing else." : "Ký hiệu thống nhất: màu đậm là kỳ hiện tại, xám là kỳ so sánh, xanh là tốt hơn, đỏ là xấu hơn. Không dùng màu cho mục đích khác.",
+    legend: en ? "Fixed colours: light blue = new, Bosch blue = interviewed or current period, turquoise = offer or waiting onboard, green = hired, grey = comparison or remaining, red = worse or pay-related." : "Màu cố định trên cả trang: xanh nhạt = ứng viên mới, xanh Bosch = phỏng vấn hoặc kỳ hiện tại, xanh ngọc = offer hoặc chờ onboard, xanh lá = hired, xám = kỳ so sánh hoặc còn lại, đỏ = xấu đi hoặc lý do lương.",
   };
   function problemShort(p: Problem): string {
     if (p.kind === "newDrop") return en ? `new candidates fell ${p.pct}%` : `ứng viên mới giảm ${p.pct}%`;
@@ -190,14 +192,14 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
     {report && !report.jobs && !report.weeks.some((w) => w.events.length) && <p className={styles.muted}>{t.empty}</p>}
 
     {report && <>
-      <div className={styles.lead}>
+      <div className={styles.hero}>
         <h1>{t.headline(report, ps, report.risks.length)}</h1>
         <p className={styles.sub}>{t.sub(acts)}</p>
       </div>
       <div className={styles.scr}>
-        <div><b>{t.scr[0]}</b><p>{t.context(report)}</p></div>
-        <div><b>{t.scr[1]}</b>{ps.length ? <ul>{ps.map((p) => <li key={p.kind}>{t.problemLong(p, report)}</li>)}</ul> : <p>{t.noProblem}</p>}</div>
-        <div><b>{t.scr[2]}</b>{acts.length ? <ul>{acts.map((a) => <li key={a.kind}>{t.actionTitle(a)}</li>)}</ul> : <p>{t.sub([])}</p>}</div>
+        <div className={styles.scrS}><b><Info size={15} aria-hidden="true"/>{t.scr[0]}</b><p>{t.context(report)}</p></div>
+        <div className={styles.scrC}><b><AlertTriangle size={15} aria-hidden="true"/>{t.scr[1]}</b>{ps.length ? <ul>{ps.map((p) => <li key={p.kind}>{t.problemLong(p, report)}</li>)}</ul> : <p>{t.noProblem}</p>}</div>
+        <div className={styles.scrR}><b><CheckCircle2 size={15} aria-hidden="true"/>{t.scr[2]}</b>{acts.length ? <ul>{acts.map((a) => <li key={a.kind}>{t.actionTitle(a)}</li>)}</ul> : <p>{t.sub([])}</p>}</div>
       </div>
 
       <div className={styles.kpis}>
@@ -212,13 +214,13 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
       <div className={styles.grid2}>
         <Panel title={t.trendTitle(report)} sub={t.trendSub}>
           <Trend report={report}/>
-          <div className={styles.legend}><span><i className={styles.swPy}/>{t.lgNew}</span><span><i className={styles.swAc}/>{t.lgIv}</span><span>● {t.lgOffer}</span><span className={styles.good}>◆ {t.lgHired}</span></div>
+          <div className={styles.legend}>{t.series.map((name, i) => <span key={name}><i className={styles[`s${i}`]}/>{name}</span>)}</div>
         </Panel>
         <Panel title={t.funnelTitle(bottleneck(report.funnel))} sub={t.funnelSub}>
           {report.funnel.map((s) => <div key={s.key} className={styles.row}>
             <span>{t.step[s.key]}</span>
             <div className={styles.track}><i className={styles.before} style={{ width: `${Math.min(100, s.before ?? 0)}%` }}/><i className={styles.now} style={{ width: `${Math.min(100, s.now ?? 0)}%` }}/></div>
-            <b className={styles.num}>{s.now == null ? dash : `${s.now}%`}</b>
+            <b className={styles.num} title={s.now == null ? t.small : undefined}>{s.now == null ? dash : `${s.now}%`}</b>
             <span className={`${styles.num} ${s.diff == null ? "" : s.diff <= -3 ? styles.bad : s.diff >= 3 ? styles.good : styles.muted}`}>{s.diff == null ? dash : `${signed(s.diff)} ${t.pts}`}</span>
           </div>)}
           <div className={styles.legend}><span><i className={styles.swAc}/>{t.recent}</span><span><i className={styles.swPy}/>{t.earlier}</span></div>
@@ -229,7 +231,7 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
         <Panel title={t.stopsTitle(report)} sub={t.stopsSub}>
           {report.stops.slice(0, 7).map((s) => <div key={s.key} className={`${styles.row} ${styles.row3}`}>
             <span>{stopLabel(s.key, en)}</span>
-            <div className={styles.track}><i className={s.market ? styles.now : styles.before} style={{ width: `${(s.count / report.stops[0].count) * 100}%`, height: "100%", top: 0 }}/></div>
+            <div className={styles.track}><i className={s.market ? styles.stopMarket : styles.stopOther} style={{ width: `${(s.count / report.stops[0].count) * 100}%` }}/></div>
             <b className={styles.num}>{s.count}</b>
           </div>)}
         </Panel>
@@ -258,13 +260,13 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
             <td className={styles.numCell}>{r.remaining}</td>
             <td className={`${styles.numCell} ${(r.openDays ?? 0) > LONG_OPEN_DAYS ? styles.bad : ""}`}>{r.openDays == null ? dash : r.openDays}</td>
             <td className={`${styles.numCell} ${r.feedback ? styles.bad : ""}`}>{t.fb(r.feedback, r.feedbackDays)}</td>
-            <td>{r.kinds.map(t.why).join("; ")}</td>
+            <td><div className={styles.chips}>{r.kinds.map((k) => <span key={k} className={styles.chip2}>{t.why(k)}</span>)}</div></td>
             <td>{r.kinds.map(t.next).join(", ")}</td>
             <td>{t.owner(r.kinds[0], r.job)}</td>
           </tr>)}</tbody>
         </table></div>}
         {acts.length > 0 && <div className={styles.actions}>{acts.map((a, i) => <div key={a.kind}>
-          <b>{i + 1}. {t.actionTitle(a)}</b><p>{t.actionBody(a)}</p><small>{t.actionOwner(a)}</small>
+          <span className={styles.badge}>{i + 1}</span><div><b>{t.actionTitle(a)}</b><p>{t.actionBody(a)}</p><small>{t.actionOwner(a)}</small></div>
         </div>)}</div>}
       </Panel>
 
@@ -291,7 +293,7 @@ function tone(diff: number, higherIsBetter: boolean): "good" | "bad" | undefined
 }
 
 function Kpi({ label, value, sub, tone: kind }: { label: string; value: string; sub: string; tone?: "good" | "bad" }) {
-  return <div className={styles.kpi}><span>{label}</span><strong>{value}</strong><small className={kind ? styles[kind] : undefined}>{sub}</small></div>;
+  return <div className={styles.kpi}><span>{label}</span><strong>{value}</strong><small className={kind ? styles[`pill${kind === "good" ? "Good" : "Bad"}`] : undefined}>{sub}</small></div>;
 }
 
 function Panel({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
@@ -299,23 +301,17 @@ function Panel({ title, sub, children }: { title: string; sub: string; children:
 }
 
 function Trend({ report }: { report: Report }) {
-  const w = 560, h = 220, top = 24, bot = 22;
-  const max = Math.max(1, ...report.weeks.map((x) => Math.max(x.newApplicants, x.interviewed)));
-  const cw = w / report.weeks.length, bw = Math.min(18, cw / 4);
-  const y = (v: number) => h - bot - (v / max) * (h - bot - top);
-  return <svg className={styles.trend} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Weekly activity">
-    {report.weeks.map((x, i) => {
-      const cx = i * cw + cw / 2, wk = isoWeek(x.start).week;
-      return <g key={i}>
-        <rect x={cx - bw - 2} y={y(x.newApplicants)} width={bw} height={h - bot - y(x.newApplicants)} fill="#c4c7ca"/>
-        <rect x={cx + 2} y={y(x.interviewed)} width={bw} height={h - bot - y(x.interviewed)} fill="#333"/>
-        {x.newApplicants > 0 && <text x={cx - 2 - bw / 2} y={y(x.newApplicants) - 4} fontSize="11" textAnchor="middle" fill="#5f6368">{x.newApplicants}</text>}
-        {x.interviewed > 0 && <text x={cx + 2 + bw / 2} y={y(x.interviewed) - 4} fontSize="11" textAnchor="middle" fill="#1a1a1a" fontWeight="700">{x.interviewed}</text>}
-        {x.offers > 0 && <><circle cx={cx - 8} cy={10} r={3.5} fill="#1a1a1a"/><text x={cx - 2} y={14} fontSize="10" fill="#1a1a1a">{x.offers}</text></>}
-        {x.hired > 0 && <><path d={`M${cx + 14} 6l4 4-4 4-4-4z`} fill="#1e7b34"/><text x={cx + 20} y={14} fontSize="10" fill="#1e7b34">{x.hired}</text></>}
-        <text x={cx} y={h - 6} fontSize="11" textAnchor="middle" fill="#5f6368">W{wk}</text>
-      </g>;
-    })}
-    <line x1={0} x2={w} y1={h - bot} y2={h - bot} stroke="#1a1a1a"/>
-  </svg>;
+  const keys = ["newApplicants", "interviewed", "offers", "hired"] as const;
+  const max = Math.max(1, ...report.weeks.flatMap((w) => keys.map((k) => w[k])));
+  return <div className={styles.cols} role="img" aria-label="Weekly activity">
+    {report.weeks.map((w) => <div key={w.start.getTime()} className={styles.col}>
+      <div className={styles.colBars}>
+        {keys.map((k, i) => <div key={k} className={styles.colBar}>
+          {w[k] > 0 && <span>{w[k]}</span>}
+          <i className={styles[`s${i}`]} style={{ height: `${(w[k] / max) * 100}%` }}/>
+        </div>)}
+      </div>
+      <small>W{isoWeek(w.start).week}</small>
+    </div>)}
+  </div>;
 }

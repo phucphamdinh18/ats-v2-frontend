@@ -16,6 +16,9 @@ export const FEEDBACK_DAYS = 3;
 export const NO_NEW_DAYS = 14;
 export const OFFER_EXPIRY_DAYS = 3;
 export const LONG_OPEN_DAYS = 60;
+/** Below these sizes a % change or a ratio is noise, so the report shows counts instead. */
+export const MIN_TREND = 10;
+export const MIN_RATIO = 3;
 const DAY = 86_400_000;
 
 export type JobData = { job: Job; states: ApplicationState[]; events: ActivityEvent[] };
@@ -48,7 +51,7 @@ const delta = (now: number, before: number): Delta => ({ now, before, diff: now 
 const sum = (weeks: WeekStats[], key: "newApplicants" | "screened" | "interviewed" | "offers" | "hired") => weeks.reduce((n, w) => n + w[key], 0);
 
 export type FunnelStep = { key: "screen" | "interview" | "offer" | "hire"; now: number | null; before: number | null; diff: number | null };
-const ratio = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
+const ratio = (a: number, b: number) => (b >= MIN_RATIO ? Math.min(100, Math.round((a / b) * 100)) : null);
 function funnel(recent: WeekStats[], earlier: WeekStats[]): FunnelStep[] {
   const pairs: [FunnelStep["key"], "screened" | "interviewed" | "offers" | "hired", "newApplicants" | "screened" | "interviewed" | "offers"][] = [
     ["screen", "screened", "newApplicants"], ["interview", "interviewed", "screened"], ["offer", "offers", "interviewed"], ["hire", "hired", "offers"],
@@ -154,7 +157,7 @@ export type Problem =
   | { kind: "funnel"; step: FunnelStep["key"]; now: number; before: number } | { kind: "market"; count: number; total: number };
 export function problems(r: Report): Problem[] {
   const out: Problem[] = [];
-  if (r.newApplicants.pct != null && r.newApplicants.pct <= -20) out.push({ kind: "newDrop", pct: -r.newApplicants.pct });
+  if (r.newApplicants.pct != null && r.newApplicants.before >= MIN_TREND && r.newApplicants.pct <= -20) out.push({ kind: "newDrop", pct: -r.newApplicants.pct });
   if (r.lateFeedback > 0) out.push({ kind: "feedback", count: r.lateFeedback });
   const worst = bottleneck(r.funnel);
   if (worst && worst.diff != null && worst.diff <= -10) out.push({ kind: "funnel", step: worst.key, now: worst.now ?? 0, before: worst.before ?? 0 });

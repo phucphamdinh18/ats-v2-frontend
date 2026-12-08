@@ -44,7 +44,7 @@ it("flags risk Jobs and builds problems and actions from ATS rules", () => {
   expect(r.lateFeedback).toBe(1);
   expect(r.risks.map((x) => [x.job.id, x.kinds])).toEqual([["b", ["noNew"]]]);
   const kinds = problems(r).map((p) => p.kind);
-  expect(kinds).toContain("newDrop");
+  expect(kinds).not.toContain("newDrop"); // 4 → 1 is too small a sample for a % alert
   expect(kinds).toContain("feedback");
   expect(r.stops.every((s) => s.market)).toBe(true);
   expect(actions(r).map((a) => a.kind)).toEqual(["noNew"]);
