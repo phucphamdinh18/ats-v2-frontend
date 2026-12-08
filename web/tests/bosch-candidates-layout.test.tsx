@@ -55,14 +55,12 @@ describe("Bosch Candidates isolated list/detail layout", () => {
     expect(panels?.[0].className).toContain("pageLeft");
     expect(panels?.[1].className).toContain("profileCard");
     const headers = screen.getAllByRole("columnheader");
-    expect(headers).toHaveLength(5);
-    for (const name of ["Chọn hồ sơ", "Ứng viên", "Vị trí / Công ty", "Kinh nghiệm", "Nguồn"]) {
+    expect(headers).toHaveLength(6);
+    for (const name of ["Chọn hồ sơ", "Tên ứng viên", "Email", "Số điện thoại", "Số Job đã ứng tuyển", "Link CV"]) {
       expect(screen.getByRole("columnheader", { name })).toBeTruthy();
     }
     expect(screen.getByRole("navigation", { name: "Mục ứng viên" }).querySelectorAll("span")).toHaveLength(1);
     expect(screen.queryByText("Candidate Summary")).toBeNull();
-    expect(await screen.findByText("Referral")).toBeTruthy();
-    expect(screen.getByText("Internal employee")).toBeTruthy();
   });
 
   it("offers working Overview/Resume tabs and authorized View Job navigation", async () => {
@@ -119,11 +117,11 @@ function SwitchEnglish() {
 it("changes Candidate Database labels, actions and profile facts to English without reloading records", async () => {
   render(<LanguageProvider><SwitchEnglish /><TalentPool jobs={[job]} onAccessLost={vi.fn()} /></LanguageProvider>);
   await screen.findByRole("button", { name: "Ada" });
-  expect(screen.getAllByRole("columnheader")).toHaveLength(5);
-  expect(screen.getByRole("columnheader", { name: "Ứng viên" })).toBeTruthy();
+  expect(screen.getAllByRole("columnheader")).toHaveLength(6);
+  expect(screen.getByRole("columnheader", { name: "Tên ứng viên" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Switch to English" }));
-  expect(screen.getAllByRole("columnheader")).toHaveLength(5);
-  for (const name of ["Candidate", "Current Job / Company", "Experience", "Source"]) {
+  expect(screen.getAllByRole("columnheader")).toHaveLength(6);
+  for (const name of ["Candidate name", "Email", "Phone number", "Jobs applied", "CV link"]) {
     expect(screen.getByRole("columnheader", { name })).toBeTruthy();
   }
   expect(screen.queryByRole("button", { name: "Review CVs" })).toBeNull();

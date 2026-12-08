@@ -11,18 +11,17 @@ const pipeline = file("bosch-v2-pipeline.module.css");
 const applicationPipeline = file("application-pipeline.tsx");
 const detail = file("bosch-v2-job-detail.module.css");
 
-test("Candidate Database uses a single heading, five-column list and height-matched profile", () => {
+test("Candidate Database uses a single heading, contact/applications/CV list and height-matched profile", () => {
   const view = file("talent-pool.tsx");
   const wrapper = file("bosch-module-layout.tsx");
-  for (const rule of [".pageGrid{display:grid;", ".pageLeft{display:flex;flex-direction:column", ".listCard{flex:1 1 auto;", ".scroll{flex:1 1 auto;", ".table{width:100%;min-width:960px;", ".profileScroll{position:sticky;top:16px;", "@media(max-width:1200px)"]) {
+  for (const rule of [".pageGrid{display:grid;", ".pageLeft{display:flex;flex-direction:column", ".listCard{flex:1 1 auto;", ".scroll{flex:1 1 auto;", ".table{width:100%;min-width:1080px;", ".profileScroll{position:sticky;top:16px;", "@media(max-width:1200px)"]) {
     assert.ok(candidate.includes(rule), rule);
   }
   assert.ok(wrapper.includes('if (module === "candidates") {') && wrapper.includes("return <>{children}</>"), "Outer duplicate Candidates heading removed");
-  for (const col of ["checkCol", "nameCol", "jobCol", "expCol", "sourceCol"]) {
+  for (const col of ["checkCol", "nameCol", "emailCol", "phoneCol", "jobsCol", "cvCol"]) {
     assert.ok(view.includes(`styles.${col}`), `Missing column ${col}`);
   }
   assert.ok(view.includes('title={candidate.full_name}'), "Candidate name remains available in tooltip");
-  assert.ok(view.includes("attribution?.source") && view.includes("attribution?.sub_source"), "Source/sub-source both remain visible");
   assert.ok(!view.includes('tr("Gần nhất", "Latest")'), "Remove redundant Latest header subtitles");
   assert.ok(!view.includes('className={styles.avatar}'), "Reference has no initials avatar");
   assert.ok(!view.includes("Candidate Summary"), "No metrics card should be added");
