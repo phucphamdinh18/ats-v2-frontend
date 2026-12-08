@@ -170,7 +170,8 @@ it("opens the selected version's authorized Offer history in Job Activity", asyn
  expect(offerWorkflow).toHaveBeenCalledWith({ action: "list", job_id: job.id, limit: 25, offset: 0 });
  fireEvent.click(offer);
  expect(await screen.findByText("APPROVED")).toBeTruthy();
- expect(screen.getByText(/Test approver.*GMT\+7/)).toBeTruthy();
+ expect(screen.getByText("Test approver")).toBeTruthy();
+ expect(screen.getByText(/GMT\+7/)).toBeTruthy();
  expect(offerWorkflow).toHaveBeenLastCalledWith({ action: "detail", offer_id: proposal.id });
 });
 
