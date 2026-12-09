@@ -47,15 +47,15 @@ function copy(en: boolean, period: Period) {
     unit: en ? "Department" : "Phòng ban", all: en ? "All" : "Tất cả", unset: en ? "Not set" : "Chưa có",
     refresh: en ? "Refresh" : "Cập nhật số liệu", loading: en ? "Loading ATS activity…" : "Đang tải hoạt động từ ATS…",
     empty: en ? "No open or recently closed Jobs match this filter." : "Không có Job đang tuyển hoặc mới đóng khớp bộ lọc.",
-    headline: (r: Report, ps: Problem[], risks: number) => {
+    headline: (r: Report, ps: Problem[]) => {
       const hired = en ? `${cur[0].toUpperCase() + cur.slice(1)}: ${r.hires.now} hired` : `${cur[0].toUpperCase() + cur.slice(1)} đã tuyển ${r.hires.now} người`;
       const open = r.progress.hc === 0 ? (en ? "no open Jobs" : "không còn Job đang tuyển")
         : en ? `${r.progress.remaining} HC still open on ${r.jobs} Jobs` : `còn ${r.progress.remaining} HC trên ${r.jobs} Job đang tuyển`;
       const lead = `${hired}, ${open}`;
       const bits = ps.filter((p) => p.kind !== "market").slice(0, 2).map((p) => problemShort(p));
-      const tail = risks ? (en ? `, so ${risks} Job${risks > 1 ? "s" : ""} need action this week` : `, nên ${risks} Job cần xử lý tuần này`) : "";
-      if (!bits.length) return `${lead}${en ? ", no clear bottleneck " + cur : ", chưa thấy điểm nghẽn rõ " + cur}${tail}`;
-      return `${lead}${en ? ", but " : ", nhưng "}${join(bits)}${tail}`;
+      // The per-Job action table left the report (Peter, 2026-12-09), so the headline no longer counts risk Jobs.
+      if (!bits.length) return `${lead}${en ? ", no clear bottleneck " + cur : ", chưa thấy điểm nghẽn rõ " + cur}`;
+      return `${lead}${en ? ", but " : ", nhưng "}${join(bits)}`;
     },
     problemShort, problemLong,
     sub: (a: Action[]) => (a.length ? `${en ? "This week" : "Tuần này cần"}: ${join(a.map((x) => actionTitle(x).toLowerCase()))}.` : en ? "No urgent action from the ATS rules. Keep the weekly rhythm." : "Không có việc khẩn theo quy tắc ATS. Tiếp tục nhịp tuần."),
@@ -232,7 +232,7 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
 
     {report && <>
       <div className={styles.hero}>
-        <h1>{t.headline(report, ps, report.risks.length)}</h1>
+        <h1>{t.headline(report, ps)}</h1>
         <p className={styles.sub}>{t.sub(acts)}</p>
       </div>
       <div className={styles.scr}>
