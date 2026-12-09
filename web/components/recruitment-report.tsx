@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Download, Info, Printer, RefreshCw } from 
 import type { Job } from "@/lib/policy";
 import { listApplicationStates, listJobActivity, outcomeError, weekLabel, isoWeek, type ActivityEvent } from "@/lib/application-outcomes";
 import {
-  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, departmentCompare, jobsInScope, periodRange, problems, reportCsv,
+  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, departmentCompare, jobsInScope, sourceCompare, periodRange, problems, reportCsv,
   stopLabel, unitOf, type Action, type Period, type PeriodRange, type FunnelStep, type JobData, type Problem, type Report, type RiskKind,
 } from "@/lib/recruitment-report";
 import { useLanguage } from "./language";
@@ -185,6 +185,7 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
   const report = useMemo(() => (data ? buildReport(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : null), [data, unit, now, period]);
   /** Head view: every department, this period vs the same days of the previous one (Peter, 2026-12-09). */
   const departments = useMemo(() => (data ? departmentCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : []), [data, unit, now, period]);
+  const sources = useMemo(() => (data ? sourceCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : []), [data, unit, now, period]);
   const ps = useMemo(() => (report ? problems(report) : []), [report]);
   const hasPrev = !!report?.previous.events.length;
   const acts = useMemo(() => (report ? actions(report) : []), [report]);
@@ -269,6 +270,25 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
           </tr>)}</tbody>
         </table></div> : <p className={styles.muted}>{t.empty}</p>}
         <p className={styles.panelSub}>{en ? "In brackets: change vs the same days of the previous period." : "Trong ngoặc: tăng/giảm so với cùng số ngày của kỳ trước."}</p>
+      </Panel>
+
+      <Panel title={en ? "Hiring channels: where candidates and hires come from" : "Kênh tuyển dụng: ứng viên và người được tuyển đến từ nguồn nào"}
+        sub={`${t.periodName(range)} · ${t.compare(range)}`}>
+        {sources.length ? <div className={styles.scroll}><table className={styles.table}>
+          <thead><tr>
+            <th>{en ? "Source" : "Nguồn"}</th>
+            <th className={styles.numCell}>{en ? "New candidates" : "Ứng viên mới"}</th>
+            <th className={styles.numCell}>{en ? "Share of new" : "Tỷ trọng"}</th>
+            <th className={styles.numCell}>Hired</th>
+          </tr></thead>
+          <tbody>{sources.map((s) => <tr key={s.source}>
+            <td><b>{label(s.source)}</b></td>
+            {[s.newApplicants].map((d, i) => <td key={i} className={styles.numCell}><b>{d.now}</b> <span className={hasPrev ? (d.diff > 0 ? styles.good : d.diff < 0 ? styles.bad : styles.muted) : styles.muted}>{hasPrev ? `(${signed(d.diff)})` : ""}</span></td>)}
+            <td className={styles.numCell}>{s.share}%</td>
+            <td className={styles.numCell}><b>{s.hires.now}</b> <span className={hasPrev ? (s.hires.diff > 0 ? styles.good : s.hires.diff < 0 ? styles.bad : styles.muted) : styles.muted}>{hasPrev ? `(${signed(s.hires.diff)})` : ""}</span></td>
+          </tr>)}</tbody>
+        </table></div> : <p className={styles.muted}>{t.empty}</p>}
+        <p className={styles.panelSub}>{en ? "Source = the source recorded on the application. In brackets: change vs the same days of the previous period." : "Nguồn = nguồn ghi trên hồ sơ ứng tuyển. Trong ngoặc: tăng/giảm so với cùng số ngày của kỳ trước."}</p>
       </Panel>
 
       <div className={styles.grid2}>

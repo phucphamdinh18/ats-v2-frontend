@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Job } from "../lib/policy";
 import type { ActivityEvent, ApplicationState } from "../lib/application-outcomes";
-import { actions, buildReport, chunks, departmentCompare, periodRange, problems, reportCsv } from "../lib/recruitment-report";
+import { actions, buildReport, chunks, departmentCompare, periodRange, problems, reportCsv, sourceCompare, UNSET } from "../lib/recruitment-report";
 
 const NOW = new Date("2026-12-09T03:00:00Z"); // Wed, week 50 in GMT+7
 const DAY = 86_400_000;
@@ -130,4 +130,14 @@ it("lists every department in the report, closed Jobs included", async () => {
   render(<LanguageProvider><RecruitmentReport jobs={[job("a"), closed]}/></LanguageProvider>);
   await waitFor(() => expect(screen.getByRole("option", { name: "OPS" })).toBeTruthy());
   expect(screen.getByRole("option", { name: "ENG" })).toBeTruthy();
+});
+
+it("sourceCompare counts new candidates and hires per source, with the previous period", () => {
+  const withSource = data.map((d) => ({ ...d, events: d.events.map((e) => (e.kind === "NEW" ? { ...e, detail: e.application_id === "1" ? "LinkedIn" : null } : e)) }));
+  const rows = sourceCompare(withSource, NOW, "year");
+  const linked = rows.find((r) => r.source === "LinkedIn")!;
+  expect(linked.newApplicants.now).toBe(1);
+  expect(linked.hires.now).toBe(1);
+  expect(rows[0].source).toBe("LinkedIn");
+  expect(rows.find((r) => r.source === UNSET)!.newApplicants.now).toBe(4);
 });

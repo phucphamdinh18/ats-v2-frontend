@@ -247,3 +247,31 @@ export function departmentCompare(data: JobData[], now: Date, period: Period): D
   }).filter((u) => u.jobs || u.hires.now || u.hires.before || u.newApplicants.now || u.newApplicants.before || u.offers.now || u.interviewed.now)
     .sort((a, b) => b.hires.now - a.hires.now || b.remaining - a.remaining || a.unit.localeCompare(b.unit));
 }
+
+/* ---------- Hiring channels (Peter 2026-12-09): where new candidates and hires come from ---------- */
+export type SourceRow = { source: string; newApplicants: Delta; hires: Delta; share: number };
+/** Source of an application = its NEW event's detail (applications.source). Unknown when missing. */
+export function sourceCompare(data: JobData[], now: Date, period: Period): SourceRow[] {
+  const range = periodRange(period, now);
+  const events = data.flatMap((d) => d.events);
+  const sourceOf = new Map<string, string>();
+  for (const e of events) if (e.kind === "NEW") sourceOf.set(e.application_id, e.detail?.trim() || UNSET);
+  const count = (kind: "NEW" | "HIRED", a: Date, b: Date) => {
+    const out = new Map<string, number>();
+    for (const e of events) if (e.kind === kind && inRange(e.at, a, b)) {
+      const s = sourceOf.get(e.application_id) ?? UNSET;
+      out.set(s, (out.get(s) ?? 0) + 1);
+    }
+    return out;
+  };
+  const nNow = count("NEW", range.start, range.end), nBefore = count("NEW", range.prevStart, range.prevEnd);
+  const hNow = count("HIRED", range.start, range.end), hBefore = count("HIRED", range.prevStart, range.prevEnd);
+  const total = [...nNow.values()].reduce((x, y) => x + y, 0);
+  const keys = new Set([...nNow.keys(), ...nBefore.keys(), ...hNow.keys(), ...hBefore.keys()]);
+  return [...keys].map((source) => ({
+    source,
+    newApplicants: delta(nNow.get(source) ?? 0, nBefore.get(source) ?? 0),
+    hires: delta(hNow.get(source) ?? 0, hBefore.get(source) ?? 0),
+    share: total ? Math.round(((nNow.get(source) ?? 0) / total) * 100) : 0,
+  })).sort((a, b) => b.hires.now - a.hires.now || b.newApplicants.now - a.newApplicants.now || a.source.localeCompare(b.source));
+}
