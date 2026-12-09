@@ -5,8 +5,8 @@ import { AlertTriangle, CheckCircle2, Download, Info, Printer, RefreshCw } from 
 import type { Job } from "@/lib/policy";
 import { listApplicationStates, listJobActivity, outcomeError, weekLabel, isoWeek, type ActivityEvent } from "@/lib/application-outcomes";
 import {
-  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, departmentCompare, departmentTotal, jobsInScope, OTHER_SOURCE, sourceCompare, topSources, periodRange, problems, reportCsv,
-  stopLabel, unitOf, type Action, type Period, type PeriodRange, type FunnelStep, type JobData, type Problem, type Report, type RiskKind,
+  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, departmentCompare, departmentTotal, scarcityCompare, jobsInScope, OTHER_SOURCE, sourceCompare, topSources, periodRange, problems, reportCsv,
+  unitOf, type Action, type DepartmentRow, type Period, type PeriodRange, type FunnelStep, type JobData, type Problem, type Report, type RiskKind,
 } from "@/lib/recruitment-report";
 import { useLanguage } from "./language";
 import styles from "./recruitment-report.module.css";
@@ -89,14 +89,17 @@ function copy(en: boolean, period: Period) {
     funnelSub: en ? `Next-step count ÷ previous-step count, ${cur} vs ${prev} · % · needs at least 3 candidates` : `Số lượt bước sau ÷ bước trước, ${cur} so với ${prev} · % · cần ít nhất 3 ứng viên`,
     recent: cur[0].toUpperCase() + cur.slice(1), earlier: prev[0].toUpperCase() + prev.slice(1),
     pts: en ? "pts" : "đ",
-    stopsTitle: (r: Report) => {
-      const total = r.stops.reduce((n, s) => n + s.count, 0);
-      if (!total) return en ? `No candidates stopped ${cur}` : `Chưa có ứng viên dừng ${cur}`;
-      const market = r.stops.filter((s) => s.market).reduce((n, s) => n + s.count, 0);
-      if (market / total >= 0.3) return en ? `${market} of ${total} stopped over pay or a competing offer` : `${market} trên ${total} ứng viên dừng vì lương hoặc offer khác`;
-      return en ? `Top reason: ${stopLabel(r.stops[0].key, en)} (${r.stops[0].count} of ${total})` : `Lý do dừng nhiều nhất: ${stopLabel(r.stops[0].key, en)} (${r.stops[0].count}/${total})`;
+    scarcity: (k: string) => (k === UNSET ? (en ? "Not classified" : "Chưa phân loại") : k),
+    scarcityTitle: (rows: DepartmentRow[]) => {
+      const jobs = rows.reduce((n, r) => n + r.jobs, 0);
+      const unset = rows.find((r) => r.unit === UNSET)?.jobs ?? 0;
+      const niche = rows.find((r) => r.unit === "Niche"), common = rows.find((r) => r.unit === "Common");
+      if (niche?.timeToFill != null && common?.timeToFill != null) return en ? `Niche roles take ${niche.timeToFill} days to fill, Common ${common.timeToFill}` : `Vị trí Niche mất ${niche.timeToFill} ngày để tuyển, Common ${common.timeToFill} ngày`;
+      if (niche?.remaining) return en ? `Niche roles still need ${niche.remaining} HC` : `Vị trí Niche còn thiếu ${niche.remaining} HC`;
+      if (jobs && unset * 2 >= jobs) return en ? `${unset} of ${jobs} Jobs have no talent scarcity yet` : `${unset}/${jobs} Job chưa phân loại độ khan hiếm`;
+      return en ? "Hiring by talent scarcity" : "Tuyển dụng theo độ khan hiếm";
     },
-    stopsSub: en ? `Stop reasons ${cur} · from Reject / Withdraw in ATS · red = pay or competing offer` : `Lý do dừng ${cur} · từ thao tác Từ chối / Rút hồ sơ · màu đỏ = lương hoặc offer khác`,
+    scarcitySub: en ? `Where hiring is hard · ${cur}, Δ vs ${prev}` : `Chỗ nào khó tuyển · ${cur}, Δ so với ${prev}`,
     unitsTitle: (r: Report, label: (k: string) => string) => {
       const top = r.units[0];
       if (!top || !top.remaining) return en ? "All open HC are filled" : "Đã lấp đủ HC của các Job đang tuyển";
@@ -189,6 +192,7 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
   /** Head view: every department, this period vs the same days of the previous one (Peter, 2026-12-09). */
   const departments = useMemo(() => (data ? departmentCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : []), [data, unit, now, period]);
   const departmentsTotal = useMemo(() => (data ? departmentTotal(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : null), [data, unit, now, period]);
+  const scarcity = useMemo(() => (data ? scarcityCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : []), [data, unit, now, period]);
   const sources = useMemo(() => (data ? topSources(sourceCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period)) : []), [data, unit, now, period]);
   const ps = useMemo(() => (report ? problems(report) : []), [report]);
   const hasPrev = !!report?.previous.events.length;
@@ -345,12 +349,30 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
           </table> : <p className={styles.muted}>{t.empty}</p>}
           <p className={styles.note}>{en ? "Source = the source recorded on the application." : "Nguồn = nguồn ghi trên hồ sơ ứng tuyển."}</p>
         </Panel>
-        <Panel title={t.stopsTitle(report)} sub={t.stopsSub}>
-          {report.stops.slice(0, 7).map((s) => <div key={s.key} className={`${styles.row} ${styles.row3}`}>
-            <span>{stopLabel(s.key, en)}</span>
-            <div className={styles.track}><i className={s.market ? styles.stopMarket : styles.stopOther} style={{ width: `${(s.count / report.stops[0].count) * 100}%` }}/></div>
-            <b className={styles.num}>{s.count}</b>
-          </div>)}
+        <Panel title={t.scarcityTitle(scarcity)} sub={t.scarcitySub}>
+          {scarcity.length ? <table className={`${styles.table} ${styles.ibcs}`}>
+            <thead><tr>
+              <th>{en ? "Talent scarcity" : "Độ khan hiếm"}</th>
+              <th className={styles.numCell}>Job</th>
+              <th className={styles.numCell}>HC</th>
+              <th className={styles.numCell}>{en ? "Remaining" : "Còn thiếu"}</th>
+              <th className={styles.numCell}>Hired</th>
+              <th className={styles.numCell}>Δ</th>
+              <th className={styles.numCell}>Time to fill</th>
+              <th className={styles.numCell}>Aging</th>
+            </tr></thead>
+            <tbody>{scarcity.map((x) => <tr key={x.unit}>
+              <td><b className={x.unit === UNSET ? styles.muted : undefined}>{t.scarcity(x.unit)}</b></td>
+              <td className={styles.numCell}>{x.jobs}</td>
+              <td className={styles.numCell}>{x.hc}</td>
+              <td className={`${styles.numCell} ${x.remaining ? styles.bad : ""}`}>{x.remaining}</td>
+              <td className={styles.numCell}><b>{x.hires.now}</b></td>
+              <td className={styles.numCell}>{hasPrev ? <span className={x.hires.diff > 0 ? styles.good : x.hires.diff < 0 ? styles.bad : styles.muted}>{signed(x.hires.diff)}</span> : <span className={styles.muted}>{dash}</span>}</td>
+              <td className={styles.numCell}>{x.timeToFill == null ? dash : en ? `${x.timeToFill} d` : `${x.timeToFill} ngày`}</td>
+              <td className={`${styles.numCell} ${(x.aging ?? 0) > LONG_OPEN_DAYS ? styles.bad : ""}`}>{x.aging == null ? dash : en ? `${x.aging} d` : `${x.aging} ngày`}</td>
+            </tr>)}</tbody>
+          </table> : <p className={styles.muted}>{t.empty}</p>}
+          <p className={styles.note}>{en ? "Talent scarcity as set on the Job (Common / Niche). Same counting as the department table." : "Độ khan hiếm lấy từ Job (Common / Niche). Cách đếm giống bảng Department."}</p>
         </Panel>
       </div>
 

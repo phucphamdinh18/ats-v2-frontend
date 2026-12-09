@@ -272,6 +272,19 @@ export function departmentCompare(data: JobData[], now: Date, period: Period): D
 /** Same numbers for all departments together (the Total row). */
 export const departmentTotal = (data: JobData[], now: Date, period: Period) => departmentRow("__total__", data, now, period);
 
+/* ---------- Talent scarcity (Peter 2026-12-09): where hiring is hard, replaces stop reasons on the report ---------- */
+const SCARCITY_ORDER = ["Niche", "Common"];
+/** Same numbers as the department table, grouped by the Job's talent scarcity (unset Jobs in their own row, last). */
+export function scarcityCompare(data: JobData[], now: Date, period: Period): DepartmentRow[] {
+  const keyOf = (j: Job) => j.talent_scarcity?.trim() || UNSET;
+  const byKey = new Map<string, JobData[]>();
+  for (const d of data) byKey.set(keyOf(d.job), [...(byKey.get(keyOf(d.job)) ?? []), d]);
+  const rank = (k: string) => (k === UNSET ? 99 : SCARCITY_ORDER.indexOf(k) < 0 ? 50 : SCARCITY_ORDER.indexOf(k));
+  return [...byKey].map(([key, rows]) => departmentRow(key, rows, now, period))
+    .filter((u) => u.jobs || u.requested || u.hires.now || u.hires.before)
+    .sort((a, b) => rank(a.unit) - rank(b.unit) || a.unit.localeCompare(b.unit));
+}
+
 /* ---------- Hiring channels (Peter 2026-12-09): where new candidates and hires come from ---------- */
 export type SourceRow = { source: string; newApplicants: Delta; hires: Delta; share: number };
 /** Source of an application = its NEW event's detail (applications.source). Unknown when missing. */

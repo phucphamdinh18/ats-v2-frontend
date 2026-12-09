@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Job } from "../lib/policy";
 import type { ActivityEvent, ApplicationState } from "../lib/application-outcomes";
-import { actions, buildReport, chunks, departmentCompare, periodRange, problems, reportCsv, sourceCompare, topSources, OTHER_SOURCE, UNSET } from "../lib/recruitment-report";
+import { actions, buildReport, chunks, departmentCompare, periodRange, scarcityCompare, problems, reportCsv, sourceCompare, topSources, OTHER_SOURCE, UNSET } from "../lib/recruitment-report";
 
 const NOW = new Date("2026-12-09T03:00:00Z"); // Wed, week 50 in GMT+7
 const DAY = 86_400_000;
@@ -171,4 +171,13 @@ it("explains this period's hires and the open Jobs' filled HC from one source", 
   const r = buildReport([...data, closed], NOW, "year");
   expect(r.hires.now).toBe(2);
   expect(r.hiresClosedJobs).toBe(1);
+});
+
+it("scarcityCompare groups by talent scarcity, Niche first and unclassified last", () => {
+  const niche = { ...data[0], job: { ...data[0].job, id: "n", talent_scarcity: "Niche" } };
+  const plain = { ...data[0], job: { ...data[0].job, id: "c", talent_scarcity: "Common" } };
+  const none = { ...data[0], job: { ...data[0].job, id: "u", talent_scarcity: null } };
+  const rows = scarcityCompare([none, plain, niche], NOW, "year");
+  expect(rows.map((r) => r.unit)).toEqual(["Niche", "Common", UNSET]);
+  expect(rows[0].hc).toBe(niche.job.headcount);
 });
