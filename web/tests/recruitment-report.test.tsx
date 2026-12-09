@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Job } from "../lib/policy";
 import type { ActivityEvent, ApplicationState } from "../lib/application-outcomes";
-import { actions, buildReport, chunks, departmentCompare, periodRange, problems, reportCsv, sourceCompare, UNSET } from "../lib/recruitment-report";
+import { actions, buildReport, chunks, departmentCompare, periodRange, problems, reportCsv, sourceCompare, topSources, OTHER_SOURCE, UNSET } from "../lib/recruitment-report";
 
 const NOW = new Date("2026-12-09T03:00:00Z"); // Wed, week 50 in GMT+7
 const DAY = 86_400_000;
@@ -100,8 +100,10 @@ it("compares every department with the same days of the previous period, without
   const { LanguageProvider } = await import("../components/language");
   const { within } = await import("@testing-library/react");
   render(<LanguageProvider><RecruitmentReport jobs={data.map((d) => d.job)} admin/></LanguageProvider>);
-  const panel = await screen.findByRole("region", { name: "Theo Department: kỳ này so với cùng kỳ trước" });
-  const rows = within(panel).getAllByRole("row").slice(1).map((r) => r.textContent || "");
+  const panel = (await screen.findByText(/^Theo Department: kỳ này so với cùng kỳ trước/)).closest("section")!;
+  const rows = within(panel as HTMLElement).getAllByRole("row").slice(2).map((r) => r.textContent || "");
+  expect(rows[rows.length - 1]).toContain("Tổng");
+  expect(within(panel as HTMLElement).getByRole("columnheader", { name: "Kỳ trước" })).toBeTruthy();
   expect(rows[0]).toContain("ENG");
   expect(rows.join(" ")).toContain("FIN");
   expect(screen.queryByText("Theo người phụ trách")).toBeNull();
@@ -141,4 +143,24 @@ it("sourceCompare counts new candidates and hires per source, with the previous 
   expect(linked.hires.now).toBe(1);
   expect(rows[0].source).toBe("LinkedIn");
   expect(rows.find((r) => r.source === UNSET)!.newApplicants.now).toBe(4);
+});
+
+it("departmentCompare adds plan attainment, offer acceptance and time to fill", () => {
+  const eng = departmentCompare(data, NOW, "year").find((r) => r.unit === "ENG")!;
+  expect(eng.offerAccept).toBe(100);
+  expect(eng.timeToFill).not.toBeNull();
+  const reqJob = { ...data[0], job: { ...data[0].job, approved_date: "2026-03-01" } };
+  const r = departmentCompare([reqJob], NOW, "year")[0];
+  expect(r.requested).toBe(2);
+  expect(r.attainment).toBe(50);
+});
+
+it("topSources keeps five sources and folds the rest and unknown into Other", () => {
+  const d = (now: number) => ({ now, before: 0, diff: now, pct: null });
+  const rows = ["A", "B", "C", "D", "E", "F", UNSET].map((source, i) => ({ source, newApplicants: d(10 - i), hires: d(0), share: 10 }));
+  const top = topSources(rows);
+  expect(top).toHaveLength(6);
+  expect(top[5].source).toBe(OTHER_SOURCE);
+  expect(top[5].newApplicants.now).toBe(5 + 4);
+  expect(top[5].share).toBe(20);
 });

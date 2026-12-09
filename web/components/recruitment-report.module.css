@@ -116,3 +116,13 @@
 .tabs button:hover{color:var(--blue)}
 .tabOn{border-bottom-color:var(--blue)!important;color:var(--blue)!important}
 .table th{background:#eff1f2!important;border-bottom:1px solid #2e3033!important;color:#2e3033}
+/* IBCS tables (Peter, 2026-12-09): this period solid, previous period grey, Δ green/red, compact columns. */
+.ibcs{width:auto;min-width:100%}
+.ibcs th{text-transform:none!important;letter-spacing:0!important;font-size:12px;color:#425166;white-space:nowrap}
+.ibcs td{padding:6px 8px;white-space:nowrap}
+.ibcs .group th{border-bottom:1px solid var(--line);color:var(--navy);font-size:12px}
+.groupCell{text-align:center!important;border-left:1px solid var(--line)}
+.py{color:#8a96a3}
+.totalRow td{border-top:2px solid var(--ink);font-weight:700}
+.cellBar{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;min-width:70px}
+.cellBar i{display:inline-block;height:8px;background:var(--blue);border-radius:2px;max-width:48px;flex:none}

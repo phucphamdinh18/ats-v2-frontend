@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Download, Info, Printer, RefreshCw } from 
 import type { Job } from "@/lib/policy";
 import { listApplicationStates, listJobActivity, outcomeError, weekLabel, isoWeek, type ActivityEvent } from "@/lib/application-outcomes";
 import {
-  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, departmentCompare, jobsInScope, sourceCompare, periodRange, problems, reportCsv,
+  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, departmentCompare, departmentTotal, jobsInScope, OTHER_SOURCE, sourceCompare, topSources, periodRange, problems, reportCsv,
   stopLabel, unitOf, type Action, type Period, type PeriodRange, type FunnelStep, type JobData, type Problem, type Report, type RiskKind,
 } from "@/lib/recruitment-report";
 import { useLanguage } from "./language";
@@ -98,7 +98,6 @@ function copy(en: boolean, period: Period) {
       if (!top || !top.remaining) return en ? "All open HC are filled" : "Đã lấp đủ HC của các Job đang tuyển";
       return en ? `${label(top.unit)} holds ${top.remaining} of ${r.progress.remaining} remaining HC` : `${label(top.unit)} còn ${top.remaining} trên ${r.progress.remaining} HC chưa lấp`;
     },
-    unitsSub: en ? `HC by department · open Jobs plus Jobs opened or closed ${cur}` : `HC theo phòng ban · Job đang tuyển và Job mở hoặc đóng ${cur}`,
     lgHiredU: "Hired", lgWaiting: en ? "Waiting onboard" : "Chờ onboard", lgRemaining: en ? "Remaining" : "Còn lại",
     left: (n: number, hc: number) => (en ? `${n} left / ${hc}` : `còn ${n} / ${hc}`),
     riskTitle: (n: number) => (n ? (en ? `${n} Job${n > 1 ? "s" : ""} need action this week` : `${n} Job cần xử lý tuần này`) : en ? "No Job at risk" : "Không có Job rủi ro"),
@@ -185,7 +184,8 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
   const report = useMemo(() => (data ? buildReport(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : null), [data, unit, now, period]);
   /** Head view: every department, this period vs the same days of the previous one (Peter, 2026-12-09). */
   const departments = useMemo(() => (data ? departmentCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : []), [data, unit, now, period]);
-  const sources = useMemo(() => (data ? sourceCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : []), [data, unit, now, period]);
+  const departmentsTotal = useMemo(() => (data ? departmentTotal(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : null), [data, unit, now, period]);
+  const sources = useMemo(() => (data ? topSources(sourceCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period)) : []), [data, unit, now, period]);
   const ps = useMemo(() => (report ? problems(report) : []), [report]);
   const hasPrev = !!report?.previous.events.length;
   const acts = useMemo(() => (report ? actions(report) : []), [report]);
@@ -247,50 +247,60 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
           tone={report.timeToHire.now != null && report.timeToHire.before != null ? tone(report.timeToHire.now - report.timeToHire.before, false) : undefined}/>
       </div>
 
-      <Panel title={en ? "Departments: this period vs the same days before" : "Theo Department: kỳ này so với cùng kỳ trước"}
-        sub={`${t.periodName(range)} · ${t.compare(range)}`}>
-        {departments.length ? <div className={styles.scroll}><table className={styles.table}>
-          <thead><tr>
-            <th>{en ? "Department" : "Department"}</th>
-            <th className={styles.numCell}>{en ? "Hired" : "Hired"}</th>
-            <th className={styles.numCell}>{en ? "New candidates" : "Ứng viên mới"}</th>
-            <th className={styles.numCell}>{en ? "Interviewed" : "Đã phỏng vấn"}</th>
-            <th className={styles.numCell}>Offer</th>
-            <th className={styles.numCell}>{en ? "Jobs hiring" : "Job đang tuyển"}</th>
-            <th className={styles.numCell}>{en ? "HC still open" : "HC còn thiếu"}</th>
-            <th className={styles.numCell}>{en ? "Avg aging (days)" : "Aging TB (ngày)"}</th>
-          </tr></thead>
-          <tbody>{departments.map((u) => <tr key={u.unit}>
-            <td><b>{label(u.unit)}</b></td>
-            {[u.hires, u.newApplicants, u.interviewed, u.offers].map((d, i) => <td key={i} className={styles.numCell}>
-              <b>{d.now}</b> <span className={hasPrev ? (d.diff > 0 ? styles.good : d.diff < 0 ? styles.bad : styles.muted) : styles.muted}>
-                {hasPrev ? `(${signed(d.diff)})` : ""}</span>
-            </td>)}
-            <td className={styles.numCell}>{u.jobs}</td>
-            <td className={styles.numCell}>{u.remaining}/{u.hc}</td>
-            <td className={`${styles.numCell} ${(u.aging ?? 0) > LONG_OPEN_DAYS ? styles.bad : ""}`}>{u.aging ?? dash}</td>
-          </tr>)}</tbody>
+      <Panel title={t.unitsTitle(report, label)}
+        sub={`${en ? "By department: this period vs the same days before" : "Theo Department: kỳ này so với cùng kỳ trước"} · ${t.periodName(range)} · ${t.compare(range)}`}>
+        {departments.length ? <div className={styles.scroll}><table className={`${styles.table} ${styles.ibcs}`}>
+          <thead>
+            <tr className={styles.group}>
+              <th rowSpan={2}>Department</th>
+              <th colSpan={3} className={styles.groupCell}>Hired</th>
+              <th colSpan={2} className={styles.groupCell}>{en ? "New candidates" : "Ứng viên mới"}</th>
+              <th colSpan={2} className={styles.groupCell}>{en ? "Plan" : "Kế hoạch"}</th>
+              <th colSpan={2} className={styles.groupCell}>Offer</th>
+              <th colSpan={3} className={styles.groupCell}>{en ? "Open demand" : "Nhu cầu còn lại"}</th>
+            </tr>
+            <tr>
+              <th className={styles.numCell}>{en ? "This period" : "Kỳ này"}</th>
+              <th className={styles.numCell}>{en ? "Prev." : "Kỳ trước"}</th>
+              <th className={styles.numCell}>Δ</th>
+              <th className={styles.numCell}>{en ? "This period" : "Kỳ này"}</th>
+              <th className={styles.numCell}>Δ</th>
+              <th className={styles.numCell}>{en ? "HC approved" : "HC duyệt"}</th>
+              <th className={styles.numCell}>{en ? "Achieved" : "Hoàn thành"}</th>
+              <th className={styles.numCell}>{en ? "Sent" : "Đã gửi"}</th>
+              <th className={styles.numCell}>{en ? "Accepted" : "Nhận offer"}</th>
+              <th className={styles.numCell}>{en ? "HC open" : "HC còn thiếu"}</th>
+              <th className={styles.numCell}>{en ? "Time to fill" : "Time to fill"}</th>
+              <th className={styles.numCell}>{en ? "Aging" : "Aging TB"}</th>
+            </tr>
+          </thead>
+          <tbody>{[...departments, ...(departments.length > 1 && departmentsTotal ? [departmentsTotal] : [])].map((u) => {
+            const total = u.unit === "__total__";
+            const maxHired = Math.max(1, ...departments.map((x) => x.hires.now));
+            const pct = (v: number | null) => (v == null ? dash : `${v}%`);
+            const days = (v: number | null) => (v == null ? dash : en ? `${v} d` : `${v} ngày`);
+            const diff = (d: { diff: number }) => !hasPrev ? <span className={styles.muted}>{dash}</span>
+              : <span className={d.diff > 0 ? styles.good : d.diff < 0 ? styles.bad : styles.muted}>{signed(d.diff)}</span>;
+            return <tr key={u.unit} className={total ? styles.totalRow : undefined}>
+              <td><b>{total ? (en ? "Total" : "Tổng") : label(u.unit)}</b></td>
+              <td className={styles.numCell}><span className={styles.cellBar}>{!total && <i style={{ width: `${Math.round((u.hires.now / maxHired) * 48)}px` }}/>}<b>{u.hires.now}</b></span></td>
+              <td className={`${styles.numCell} ${styles.py}`}>{hasPrev ? u.hires.before : dash}</td>
+              <td className={styles.numCell}>{diff(u.hires)}</td>
+              <td className={styles.numCell}>{u.newApplicants.now}</td>
+              <td className={styles.numCell}>{diff(u.newApplicants)}</td>
+              <td className={styles.numCell}>{u.requested || dash}</td>
+              <td className={`${styles.numCell} ${u.attainment != null && u.attainment < 50 ? styles.bad : ""}`}>{pct(u.attainment)}</td>
+              <td className={styles.numCell}>{u.offers.now}</td>
+              <td className={`${styles.numCell} ${u.offerAccept != null && u.offerAccept < 70 ? styles.bad : ""}`} title={u.offersDecided ? `${u.offersDecided}` : undefined}>{pct(u.offerAccept)}</td>
+              <td className={styles.numCell}>{u.remaining}/{u.hc}</td>
+              <td className={styles.numCell}>{days(u.timeToFill)}</td>
+              <td className={`${styles.numCell} ${(u.aging ?? 0) > LONG_OPEN_DAYS ? styles.bad : ""}`}>{days(u.aging)}</td>
+            </tr>;
+          })}</tbody>
         </table></div> : <p className={styles.muted}>{t.empty}</p>}
-        <p className={styles.panelSub}>{en ? "In brackets: change vs the same days of the previous period. Aging = average days live Jobs have been open since approval; red over " + LONG_OPEN_DAYS + " days." : "Trong ngoặc: tăng/giảm so với cùng số ngày của kỳ trước. Aging = số ngày trung bình các Job đang tuyển đã mở từ ngày duyệt; đỏ khi quá " + LONG_OPEN_DAYS + " ngày."}</p>
-      </Panel>
-
-      <Panel title={en ? "Hiring channels: where candidates and hires come from" : "Kênh tuyển dụng: ứng viên và người được tuyển đến từ nguồn nào"}
-        sub={`${t.periodName(range)} · ${t.compare(range)}`}>
-        {sources.length ? <div className={styles.scroll}><table className={styles.table}>
-          <thead><tr>
-            <th>{en ? "Source" : "Nguồn"}</th>
-            <th className={styles.numCell}>{en ? "New candidates" : "Ứng viên mới"}</th>
-            <th className={styles.numCell}>{en ? "Share of new" : "Tỷ trọng"}</th>
-            <th className={styles.numCell}>Hired</th>
-          </tr></thead>
-          <tbody>{sources.map((s) => <tr key={s.source}>
-            <td><b>{label(s.source)}</b></td>
-            {[s.newApplicants].map((d, i) => <td key={i} className={styles.numCell}><b>{d.now}</b> <span className={hasPrev ? (d.diff > 0 ? styles.good : d.diff < 0 ? styles.bad : styles.muted) : styles.muted}>{hasPrev ? `(${signed(d.diff)})` : ""}</span></td>)}
-            <td className={styles.numCell}>{s.share}%</td>
-            <td className={styles.numCell}><b>{s.hires.now}</b> <span className={hasPrev ? (s.hires.diff > 0 ? styles.good : s.hires.diff < 0 ? styles.bad : styles.muted) : styles.muted}>{hasPrev ? `(${signed(s.hires.diff)})` : ""}</span></td>
-          </tr>)}</tbody>
-        </table></div> : <p className={styles.muted}>{t.empty}</p>}
-        <p className={styles.panelSub}>{en ? "Source = the source recorded on the application. In brackets: change vs the same days of the previous period." : "Nguồn = nguồn ghi trên hồ sơ ứng tuyển. Trong ngoặc: tăng/giảm so với cùng số ngày của kỳ trước."}</p>
+        <p className={styles.note}>{en
+          ? `Δ = this period minus the same days of the previous period${hasPrev ? "" : " (no data for the previous period yet)"}. Achieved = hires in the period / HC approved in the period. Accepted = accepted / answered offers sent in the period. Time to fill = approval to hire. Aging = average days live Jobs have been open; red over ${LONG_OPEN_DAYS} days.`
+          : `Δ = kỳ này trừ cùng số ngày của kỳ trước${hasPrev ? "" : " (kỳ trước chưa có dữ liệu)"}. Hoàn thành = hired trong kỳ / HC được duyệt trong kỳ. Nhận offer = offer được nhận / offer đã có trả lời, gửi trong kỳ. Time to fill = từ ngày duyệt Job đến ngày hired. Aging = số ngày trung bình các Job đang tuyển đã mở; đỏ khi quá ${LONG_OPEN_DAYS} ngày.`}</p>
       </Panel>
 
       <div className={styles.grid2}>
@@ -310,27 +320,33 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
       </div>
 
       <div className={styles.grid2}>
+        <Panel title={en ? "Hiring channels" : "Kênh tuyển dụng"} sub={en ? "Top 5 sources by hires, then new candidates; the rest is Other." : "5 nguồn đứng đầu theo hired rồi ứng viên mới; còn lại gộp vào Khác."}>
+          {sources.length ? <table className={`${styles.table} ${styles.ibcs}`}>
+            <thead><tr>
+              <th>{en ? "Source" : "Nguồn"}</th>
+              <th className={styles.numCell}>{en ? "New" : "Ứng viên mới"}</th>
+              <th className={styles.numCell}>Δ</th>
+              <th className={styles.numCell}>{en ? "Share" : "Tỷ trọng"}</th>
+              <th className={styles.numCell}>Hired</th>
+              <th className={styles.numCell}>Δ</th>
+            </tr></thead>
+            <tbody>{sources.map((x) => <tr key={x.source}>
+              <td><b>{x.source === OTHER_SOURCE ? (en ? "Other / not recorded" : "Khác / chưa ghi nguồn") : label(x.source)}</b></td>
+              <td className={styles.numCell}>{x.newApplicants.now}</td>
+              <td className={styles.numCell}>{hasPrev ? <span className={x.newApplicants.diff > 0 ? styles.good : x.newApplicants.diff < 0 ? styles.bad : styles.muted}>{signed(x.newApplicants.diff)}</span> : <span className={styles.muted}>{dash}</span>}</td>
+              <td className={styles.numCell}><span className={styles.cellBar}><i style={{ width: `${Math.round(x.share * 0.48)}px` }}/>{x.share}%</span></td>
+              <td className={styles.numCell}><b>{x.hires.now}</b></td>
+              <td className={styles.numCell}>{hasPrev ? <span className={x.hires.diff > 0 ? styles.good : x.hires.diff < 0 ? styles.bad : styles.muted}>{signed(x.hires.diff)}</span> : <span className={styles.muted}>{dash}</span>}</td>
+            </tr>)}</tbody>
+          </table> : <p className={styles.muted}>{t.empty}</p>}
+          <p className={styles.note}>{en ? "Source = the source recorded on the application." : "Nguồn = nguồn ghi trên hồ sơ ứng tuyển."}</p>
+        </Panel>
         <Panel title={t.stopsTitle(report)} sub={t.stopsSub}>
           {report.stops.slice(0, 7).map((s) => <div key={s.key} className={`${styles.row} ${styles.row3}`}>
             <span>{stopLabel(s.key, en)}</span>
             <div className={styles.track}><i className={s.market ? styles.stopMarket : styles.stopOther} style={{ width: `${(s.count / report.stops[0].count) * 100}%` }}/></div>
             <b className={styles.num}>{s.count}</b>
           </div>)}
-        </Panel>
-        <Panel title={t.unitsTitle(report, label)} sub={t.unitsSub}>
-          {report.units.map((u) => {
-            const max = Math.max(...report.units.map((x) => x.hc));
-            return <div key={u.unit} className={`${styles.row} ${styles.row3}`}>
-              <b>{label(u.unit)}</b>
-              <div className={styles.stack} style={{ width: `${(u.hc / max) * 100}%` }}>
-                <i className={styles.segHired} style={{ width: `${(u.hired / u.hc) * 100}%` }}/>
-                <i className={styles.segWait} style={{ width: `${(u.waiting / u.hc) * 100}%` }}/>
-                <i className={styles.segLeft} style={{ width: `${(u.remaining / u.hc) * 100}%` }}/>
-              </div>
-              <span className={styles.num}>{t.left(u.remaining, u.hc)}</span>
-            </div>;
-          })}
-          <div className={styles.legend}><span><i className={styles.segHired}/>{t.lgHiredU}</span><span><i className={styles.segWait}/>{t.lgWaiting}</span><span><i className={styles.segLeft}/>{t.lgRemaining}</span></div>
         </Panel>
       </div>
 

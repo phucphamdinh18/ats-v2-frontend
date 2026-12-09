@@ -233,24 +233,41 @@ export type DepartmentRow = {
   /** Average days the department's live Jobs have been open (since approval). */
   aging: number | null;
   newApplicants: Delta; interviewed: Delta; offers: Delta; hires: Delta;
+  /** HC of Jobs approved in the period, and hires in the period against it (plan attainment, %). */
+  requested: number; attainment: number | null;
+  /** Offers sent in the period that the candidate answered: accepted / (accepted + declined + expired), %. */
+  offerAccept: number | null; offersDecided: number;
+  /** Average days from Job approval to hire, hires in the period. */
+  timeToFill: number | null;
 };
+const DECIDED_OFFER = new Set(["ACCEPTED", "DECLINED", "EXPIRED"]);
+function departmentRow(unit: string, rows: JobData[], now: Date, period: Period): DepartmentRow {
+  const r = buildReport(rows, now, period);
+  const live = r.rows.filter((x) => ACTIVE_JOB.has(x.job.status) && x.openDays != null).map((x) => x.openDays as number);
+  const sent = rows.flatMap((d) => d.events).filter((e) => e.kind === "OFFER" && inRange(e.at, r.range.start, r.range.end));
+  const decided = sent.filter((e) => DECIDED_OFFER.has(e.outcome ?? ""));
+  const accepted = decided.filter((e) => e.outcome === "ACCEPTED").length;
+  return {
+    unit, jobs: r.jobs, hc: r.progress.hc, remaining: r.progress.remaining,
+    aging: live.length ? Math.round(live.reduce((a, b) => a + b, 0) / live.length) : null,
+    newApplicants: r.newApplicants, hires: r.hires,
+    interviewed: delta(r.current.interviewed, r.previous.interviewed),
+    offers: delta(r.current.offers, r.previous.offers),
+    requested: r.requested, attainment: r.requested ? Math.round((r.hires.now / r.requested) * 100) : null,
+    offerAccept: decided.length ? Math.round((accepted / decided.length) * 100) : null, offersDecided: decided.length,
+    timeToFill: r.timeToHire.now,
+  };
+}
 /** Each department's period vs the same elapsed part of the previous period, same counting as the report. */
 export function departmentCompare(data: JobData[], now: Date, period: Period): DepartmentRow[] {
   const byUnit = new Map<string, JobData[]>();
   for (const d of data) byUnit.set(unitOf(d.job), [...(byUnit.get(unitOf(d.job)) ?? []), d]);
-  return [...byUnit].map(([unit, rows]) => {
-    const r = buildReport(rows, now, period);
-    return {
-      unit, jobs: r.jobs, hc: r.progress.hc, remaining: r.progress.remaining,
-      aging: (() => { const xs = r.rows.filter((x) => ACTIVE_JOB.has(x.job.status) && x.openDays != null).map((x) => x.openDays as number);
-        return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; })(),
-      newApplicants: r.newApplicants, hires: r.hires,
-      interviewed: delta(r.current.interviewed, r.previous.interviewed),
-      offers: delta(r.current.offers, r.previous.offers),
-    };
-  }).filter((u) => u.jobs || u.hires.now || u.hires.before || u.newApplicants.now || u.newApplicants.before || u.offers.now || u.interviewed.now)
+  return [...byUnit].map(([unit, rows]) => departmentRow(unit, rows, now, period))
+    .filter((u) => u.jobs || u.requested || u.hires.now || u.hires.before || u.newApplicants.now || u.newApplicants.before || u.offers.now || u.interviewed.now)
     .sort((a, b) => b.hires.now - a.hires.now || b.remaining - a.remaining || a.unit.localeCompare(b.unit));
 }
+/** Same numbers for all departments together (the Total row). */
+export const departmentTotal = (data: JobData[], now: Date, period: Period) => departmentRow("__total__", data, now, period);
 
 /* ---------- Hiring channels (Peter 2026-12-09): where new candidates and hires come from ---------- */
 export type SourceRow = { source: string; newApplicants: Delta; hires: Delta; share: number };
@@ -278,4 +295,14 @@ export function sourceCompare(data: JobData[], now: Date, period: Period): Sourc
     hires: delta(hNow.get(source) ?? 0, hBefore.get(source) ?? 0),
     share: total ? Math.round(((nNow.get(source) ?? 0) / total) * 100) : 0,
   })).sort((a, b) => b.hires.now - a.hires.now || b.newApplicants.now - a.newApplicants.now || a.source.localeCompare(b.source));
+}
+export const OTHER_SOURCE = "__other__";
+/** Top sources by hires then new candidates; the rest (and unknown) folded into one "Other" row. */
+export function topSources(rows: SourceRow[], limit = 5): SourceRow[] {
+  const known = rows.filter((r) => r.source !== UNSET);
+  const head = known.slice(0, limit);
+  const rest = [...known.slice(limit), ...rows.filter((r) => r.source === UNSET)];
+  if (!rest.length) return head;
+  const sum = (f: (r: SourceRow) => Delta) => delta(rest.reduce((n, r) => n + f(r).now, 0), rest.reduce((n, r) => n + f(r).before, 0));
+  return [...head, { source: OTHER_SOURCE, newApplicants: sum((r) => r.newApplicants), hires: sum((r) => r.hires), share: rest.reduce((n, r) => n + r.share, 0) }];
 }
