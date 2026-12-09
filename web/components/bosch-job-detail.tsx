@@ -30,6 +30,8 @@ type Props = {
   children: ReactNode;
   /** Tab to open on; Pipeline when not given. */
   initialTab?: "team";
+  /** True only when the page was reloaded on this Job: reopen the tab that was in use. */
+  restoreLastTab?: boolean;
   onAccessLost?: () => void;
   roles?: string[];
   membershipLoadFailed?: boolean;
@@ -47,6 +49,8 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
 const NOOP_ACCESS = () => {};
+const savedTabs = [...tabs.map(({ id }) => id), "templates", "analysis"] as const;
+
 function readableDate(value: string | null | undefined, locale: "vi" | "en") {
   if (!value) return "—";
   const parsed = new Date(value);
@@ -54,15 +58,22 @@ function readableDate(value: string | null | undefined, locale: "vi" | "en") {
 }
 
 /** New composition only; no API/stage/role changes. */
-export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, onApprovalChanged, initialTab, children }: Props) {
+export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, onApprovalChanged, initialTab, restoreLastTab = false, children }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const canViewAnalysis = canAdmin || canManageApplications;
   const canReadTeam = canManageApplications || roles.some(role => ["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"].includes(role));
-  // Peter 2026-12-09: opening a Job (again) always lands on Pipeline › Hiring pipeline,
-  // not on the tab used last time.
-  const [pipelineView, setPipelineView] = useState<"overview" | "weekly">("overview");
-  const [requestedTab, setTab] = useState<Tab>(initialTab || "pipeline");
+  // Peter 2026-12-09: opening a Job from the app always lands on Pipeline › Hiring pipeline,
+  // but F5 / refresh keeps the tab you were on (workspace sets restoreLastTab only for that case).
+  const [restored] = useState(() => {
+    if (initialTab || !restoreLastTab) return { tab: (initialTab || "pipeline") as Tab, view: "overview" as const };
+    const saved = readViewState<Tab | "templates" | "analysis">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
+    const tab: Tab = saved === "templates" ? "interviews" : saved === "analysis" ? "pipeline" : saved;
+    const view = saved === "analysis" ? "weekly" : readViewState<"overview" | "weekly">(`ats-v2:job-pipeline-view:${job.id}`, "overview", ["overview", "weekly"]);
+    return { tab, view };
+  });
+  const [pipelineView, setPipelineView] = useState<"overview" | "weekly">(restored.view);
+  const [requestedTab, setTab] = useState<Tab>(restored.tab);
   const tab = requestedTab === "offers" && !canViewOffers ? "pipeline" : requestedTab;
   const showWeekly = pipelineView === "weekly" && canViewAnalysis;
   const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
@@ -73,7 +84,9 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   };
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
   const [initialBookingApplicationId, setInitialBookingApplicationId] = useState<string | undefined>();
+  useEffect(() => { writeViewState(`ats-v2:job-detail-tab:${job.id}`, tab); }, [job.id, tab]);
   useEffect(() => { writeViewState(`ats-v2:job-interview-view:${job.id}`, interviewView); }, [job.id, interviewView]);
+  useEffect(() => { writeViewState(`ats-v2:job-pipeline-view:${job.id}`, pipelineView); }, [job.id, pipelineView]);
   const rootRef = useRef<HTMLElement | null>(null);
   const onPipelineSelection = useCallback((application: Application | null) => setSelectedApplication(application), []);
   const pipelineChildren = isValidElement(children)

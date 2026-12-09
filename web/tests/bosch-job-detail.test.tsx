@@ -90,6 +90,11 @@ it("returns to Pipeline when the session used the removed Sourcing tab", () => {
  expect(screen.queryByRole("button", { name: "Nguồn tuyển" })).toBeNull();
 });
 
+it("after F5 (restoreLastTab) reopens the tab that was in use", () => {
+ sessionStorage.setItem("ats-v2:job-detail-tab:job-1", JSON.stringify("activity"));
+ render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications restoreLastTab><span>Pipeline fixture</span></BoschJobDetail>);
+ expect(screen.getByRole("button", { name: "Hoạt động" }).getAttribute("aria-current")).toBe("page");
+});
 it("always reopens a Job on Pipeline › Hiring pipeline, whatever tab was used last", () => {
  sessionStorage.setItem("ats-v2:job-detail-tab:job-1", JSON.stringify("activity"));
  sessionStorage.setItem("ats-v2:job-pipeline-view:job-1", JSON.stringify("weekly"));

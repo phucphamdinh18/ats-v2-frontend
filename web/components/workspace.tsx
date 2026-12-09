@@ -85,6 +85,8 @@ export default function Workspace() {
   const [jobView, setJobView] = useState<"master" | "pipeline" | "create" | "edit">("master");
   // Tab to open a Job on, when a shortcut needs one (e.g. Home "Open Job to assign" -> Team & Access). Default: Pipeline.
   const [jobDetailTab, setJobDetailTab] = useState<"team" | undefined>();
+  // Job whose detail was open when the page was reloaded (F5): only it reopens on its last tab/candidate.
+  const [reloadJobId, setReloadJobId] = useState<string | null>(null);
   const gate = useRef(new RequestGate());
   const loginStarted = useRef(false);
   const globalSearchRef = useRef<HTMLInputElement>(null);
@@ -236,6 +238,7 @@ export default function Workspace() {
           setSearch(savedView.search || "");
           setStatus(savedView.status || "ALL");
           setJobView(savedView.jobView === "pipeline" ? "pipeline" : "master");
+          setReloadJobId(savedView.jobView === "pipeline" ? savedView.selectedJobId || null : null);
         }
         setSelectedJob((current) =>
           jobs.find((job) => job.id === (restoreSavedView ? savedView.selectedJobId : current?.id)) ||
@@ -406,7 +409,7 @@ export default function Workspace() {
     (membership) => membership.role === "TA_RECRUITER" || membership.role === "OFFER_APPROVER",
   );
   useDismiss(guideOpen, [], () => setGuideOpen(false), { outside: false });
-  useEffect(() => { if (tab !== "jobs" || jobView !== "pipeline") setJobDetailTab(undefined); }, [tab, jobView]);
+  useEffect(() => { if (tab !== "jobs" || jobView !== "pipeline") { setJobDetailTab(undefined); setReloadJobId(null); } }, [tab, jobView]);
   // A new screen starts at the top, not at the scroll position of the previous one.
   useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); }, [tab, jobView, selectedJob?.id]);
   // The guide lives on the Jobs tab: leaving the tab closes it.
@@ -845,6 +848,7 @@ export default function Workspace() {
                     key={selectedJob.id}
                     job={selectedJob}
                     initialTab={jobDetailTab}
+                    restoreLastTab={reloadJobId === selectedJob.id}
                     viewerId={access.userId}
                     onBack={() => setJobView("master")}
                     onEdit={adminAllowed ? job=>{setSelectedJob(job);setJobView("edit");} : undefined}
@@ -856,7 +860,7 @@ export default function Workspace() {
                     onAccessLost={invalidate}
                     onApprovalChanged={() => { void refresh(true); }}
                   >
-                    <ApplicationPipeline key={selectedJob.id} job={selectedJob} viewerId={access.userId} onSessionLost={invalidate} canViewOffers={canViewSelectedJobOffers} canManageApplications={canManageApplicationStages(access.roles, access.memberships, selectedJob.id)} />
+                    <ApplicationPipeline key={selectedJob.id} job={selectedJob} restoreLastView={reloadJobId === selectedJob.id} viewerId={access.userId} onSessionLost={invalidate} canViewOffers={canViewSelectedJobOffers} canManageApplications={canManageApplicationStages(access.roles, access.memberships, selectedJob.id)} />
                   </BoschJobDetail> : <div className="empty"><h3>Chưa có Job được cấp quyền</h3><p>Job sẽ xuất hiện tại đây khi được chia sẻ cho tài khoản của bạn.</p></div>}
                 </>
               )}

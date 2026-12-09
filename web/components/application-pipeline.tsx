@@ -53,11 +53,8 @@ function message(error: unknown, en = false) {
   return error instanceof Error ? error.message : en ? "Could not load the data. Please try again." : "Chưa tải được dữ liệu. Bạn thử lại nhé.";
 }
 
-let pageLoadRestoreUsed = false;
-/** Test helper: behave like a fresh page load. */
-export function resetPipelineReloadRestore() { pageLoadRestoreUsed = false; }
 
-export default function ApplicationPipeline({ job, viewerId, onSessionLost, canViewOffers = false, canManageApplications = false, onSelectionChange, onInviteInterview }: { job: Job; viewerId?: string; onSessionLost: () => void; canViewOffers?: boolean; canManageApplications?: boolean; onSelectionChange?: (application: Application | null) => void; onInviteInterview?: (application: Application) => void }) {
+export default function ApplicationPipeline({ job, viewerId, onSessionLost, canViewOffers = false, canManageApplications = false, onSelectionChange, onInviteInterview, restoreLastView = false }: { job: Job; restoreLastView?: boolean; viewerId?: string; onSessionLost: () => void; canViewOffers?: boolean; canManageApplications?: boolean; onSelectionChange?: (application: Application | null) => void; onInviteInterview?: (application: Application) => void }) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const copy = en ? {
@@ -119,11 +116,10 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const pipelinePosition = useRef<{ left: number; top: number; snapshotTop: number } | null>(null);
   const snapshotBodyId = useId();
   // Only a page reload brings back the last open candidate; opening the Job again from the app starts on the clean pipeline (Peter 2026-12-09).
-  const [restoreFromReload] = useState(() => pageLoadRestoreUsed
+  const [restoreFromReload] = useState(() => !restoreLastView
     ? { applicationId: null as string | null, tab: "overview" as CandidateTab | "interview" }
     : readViewState<{ applicationId: string | null; tab: CandidateTab | "interview" }>(`ats-v2:pipeline-view:${job.id}`, { applicationId: null, tab: "overview" }));
   const restoreCandidateView = useRef(restoreFromReload);
-  useEffect(() => { pageLoadRestoreUsed = true; }, []);
   const candidateViewRestored = useRef(false);
   const [editingCandidate, setEditingCandidate] = useState(false);
   const [savedCandidate, setSavedCandidate] = useState(false);

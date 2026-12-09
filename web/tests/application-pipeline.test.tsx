@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import ApplicationPipeline, { resetPipelineReloadRestore } from "../components/application-pipeline";
+import ApplicationPipeline from "../components/application-pipeline";
 import { ApiError } from "../lib/supabase";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn(), detail: vi.fn(), screen: vi.fn(), interview: vi.fn(), back: vi.fn(), rounds: vi.fn(), worklist: vi.fn(), feedback: vi.fn(), invoke: vi.fn(), overview: vi.fn(), profile: vi.fn(), saveProfile: vi.fn(), notes: vi.fn(), addNote: vi.fn(), editNote: vi.fn(), deleteNote: vi.fn() }));
@@ -48,8 +48,8 @@ const application = (id: string, stage = "NEW") => ({
 const detail = (id: string, stage = "NEW") => ({
   application: application(id, stage), events: [], event_count: 0, limit: 50, offset: 0,
 });
-function renderPipeline(canManageApplications = true, viewerId?: string) {
-  return render(<ApplicationPipeline job={job} viewerId={viewerId} onSessionLost={vi.fn()} canManageApplications={canManageApplications} />);
+function renderPipeline(canManageApplications = true, viewerId?: string, restoreLastView = false) {
+  return render(<ApplicationPipeline job={job} viewerId={viewerId} onSessionLost={vi.fn()} canManageApplications={canManageApplications} restoreLastView={restoreLastView} />);
 }
 async function selectCandidate(name = "Ada") {
   fireEvent.click(await screen.findByRole("button", { name }));
@@ -668,7 +668,6 @@ describe("Bosch list-only hiring pipeline", () => {
   });
 
   it("restores a selection stored on the retired Activity view to Overview", async () => {
-    resetPipelineReloadRestore();
     window.sessionStorage.setItem(`ats-v2:pipeline-view:${job.id}`, JSON.stringify({ applicationId: "Ada", tab: "activity" }));
     api.list.mockResolvedValue({ applications: [application("Ada")], limit: 25, offset: 0 });
     api.detail.mockResolvedValue({
@@ -679,7 +678,7 @@ describe("Bosch list-only hiring pipeline", () => {
       }],
       matching_context: null,
     });
-    renderPipeline();
+    renderPipeline(true, undefined, true);
     const snapshot = within(await screen.findByLabelText("Chi tiết ứng viên"));
     expect(await snapshot.findByRole("heading", { name: "Phân tích độ phù hợp bằng AI" })).toBeTruthy();
     expect(snapshot.getByRole("button", { name: "Tổng quan", current: "page" })).toBeTruthy();

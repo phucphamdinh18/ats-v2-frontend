@@ -62,7 +62,7 @@
 - Màu theo IBCS: đậm = kỳ hiện tại, xám = kỳ so sánh, xanh/đỏ chỉ cho chênh lệch.
 
 ### Điều hướng và đóng menu — 09/12 (Peter yêu cầu)
-- Mở một Job (từ danh sách, Home, tìm nhanh, Talent Pool) **luôn vào Pipeline › Hiring pipeline**, không nhớ tab cũ (Phỏng vấn, Hoạt động, Báo cáo tuần…). Ứng viên đang mở chỉ được khôi phục khi tải lại trang (F5), không khi quay lại Job trong app.
+- Mở một Job (từ danh sách, Home, tìm nhanh, Talent Pool) **luôn vào Pipeline › Hiring pipeline**, không nhớ tab cũ (Phỏng vấn, Hoạt động, Báo cáo tuần…). Riêng khi **F5/tải lại** đang ở trong một Job thì giữ nguyên tab (Offers, Phỏng vấn…) và ứng viên đang mở (`workspace.tsx` đặt `reloadJobId` → `restoreLastTab` / `restoreLastView`).
 - Menu/popup đóng khi click ra ngoài hoặc nhấn Esc: dùng hook `web/lib/use-dismiss.ts` cho mọi popup mới. Đã áp dụng: chuông thông báo (thêm Esc), "＋ Thêm ứng viên" (Esc; click ngoài khi form còn trống), snapshot ứng viên (Esc), form Đổi lịch phỏng vấn (Esc), Hướng dẫn (Esc, tự đóng khi rời tab Job), hộp thoại Home và Thêm thành viên (click nền tối để đóng, trừ khi đã gõ nội dung hoặc đang lưu).
 
 ### Báo cáo tuyển dụng theo Excel — 06/12 (ĐÃ THAY bằng bản ATS ở trên)
