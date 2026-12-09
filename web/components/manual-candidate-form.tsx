@@ -7,6 +7,8 @@ import { ApiError } from "@/lib/supabase";
 import { getClient } from "@/lib/supabase";
 import { createManualCandidateApplication } from "@/lib/candidates";
 import { CvReadError, driveLinkProblem, readCvPdf } from "@/lib/cv-autofill";
+import { candidateErrors, validateCandidate } from "@/lib/candidate-form-rules";
+import BulkCandidateReview from "./bulk-candidate-review";
 import { useLanguage } from "./language";
 import styles from "./bosch-v2-candidate-intake.module.css";
 
@@ -17,8 +19,8 @@ type FieldErrors = Partial<Record<Field, string>>;
 type SourceOption = { sub_source: string; source: string; source_ownership: string };
 type CvState = { kind: "idle" | "reading" | "done" | "error"; text: string };
 const blank: Form = { fullName: "", email: "", phone: "", currentTitle: "", driveUrl: "", documentName: "", subSource: "" };
+const MAX_BATCH = 20;
 const FIELDS: Field[] = ["fullName", "email", "phone", "currentTitle", "subSource", "driveUrl", "documentName"];
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function ManualCandidateForm({ job, onCreated, onSessionLost }: { job: Job; onCreated: () => Promise<void>; onSessionLost: () => void }) {
   const { locale } = useLanguage();
@@ -26,25 +28,26 @@ export default function ManualCandidateForm({ job, onCreated, onSessionLost }: {
   const copy = en ? {
     aria: "Add candidate manually", title: "Add candidate to job", intro: "Pick the CV PDF to fill the form automatically. The PDF is read on this computer only: it is not uploaded or sent to AI. ATS saves only the Google Drive CV link.", onlyOpen: "Candidates can only be added to an open job.", success: "Candidate added to the job at the New stage.", retry: "Retry with the same request_id", name: "Full name", email: "Email", phone: "Phone number", currentTitle: "Current job title", source: "Candidate source", choose: "Choose a source", drive: "Google Drive CV link", fileName: "CV file name", duplicate: "An email address or phone number is required to prevent duplicates.", addPipeline: "Add to pipeline", retryAdd: "Retry adding candidate", saving: "Adding…", addTitle: "Add candidate to the pipeline", confirm: (title: string) => `Add this candidate to the New stage of ${title}? Their CV will be saved as a Drive link and won’t be sent to AI.`, addError: "Could not add the candidate to the job.", sourceError: "Could not load candidate sources. Reload the page or contact an Admin.",
     fixFields: (n: number) => `Check ${n} highlighted field${n > 1 ? "s" : ""} below.`,
-    cvPick: "Auto-fill from CV (PDF)", cvHint: "Choose a PDF file", cvReading: "Reading the CV on this computer…",
+    cvPick: "Auto-fill from CV (PDF, choose one or several)", cvHint: "Choose one or several PDF files (max 20)", cvReading: "Reading the CV on this computer…",
     cvFilled: (names: string) => `Filled from the CV: ${names}. Check the name and title, then paste the Drive link and choose the source.`,
     cvNothing: "Could not find candidate details in this PDF. Please type them in.",
     cvErr: { NOT_PDF: "Only PDF files can be read.", TOO_LARGE: "The PDF is larger than 15 MB.", NO_TEXT: "This PDF is a scanned image with no text, so it can’t be read. Please type the details in.", UNREADABLE: "Could not read this PDF. Please type the details in." },
-    err: { fullName: "Full name: required.", contact: "Enter an email or phone number to prevent duplicates.", email: "Email: invalid format (e.g. name@gmail.com).", phone: "Phone number: digits, +, spaces only; at least 8 digits.", subSource: "Candidate source: not chosen.", EMPTY: "Google Drive CV link: required.", NOT_URL: "Google Drive CV link: not a valid link.", NOT_DRIVE: "Google Drive CV link: must be a drive.google.com file link.", FOLDER: "Google Drive CV link: this is a FOLDER link. Open the CV file itself in Drive, click Share > Copy link (it looks like /file/d/...).", NO_FILE_ID: "Google Drive CV link: no file id found. A correct link looks like https://drive.google.com/file/d/<file id>/view", documentName: "CV file name: required.", documentUrl: "CV file name: type the file name (e.g. Nguyen_Van_A_CV.pdf), not a link." },
   } : {
     aria: "Thêm ứng viên thủ công", title: "Thêm ứng viên vào vị trí", intro: "Chọn file CV dạng PDF để tự điền form. File chỉ được đọc ngay trên máy anh/chị: không tải lên, không gửi sang AI. ATS chỉ lưu link CV trên Google Drive.", onlyOpen: "Chỉ Job đang mở tuyển mới có thể nhận ứng viên.", success: "Đã thêm ứng viên vào vị trí ở vòng Mới ứng tuyển.", retry: "Thử lại với cùng request_id", name: "Họ và tên ứng viên", email: "Email ứng viên", phone: "Số điện thoại ứng viên", currentTitle: "Chức danh hiện tại", source: "Nguồn ứng viên", choose: "Chọn nguồn", drive: "Link CV Google Drive", fileName: "Tên tệp CV", duplicate: "Cần có email hoặc số điện thoại để hạn chế hồ sơ trùng.", addPipeline: "Thêm vào pipeline", retryAdd: "Thử thêm ứng viên lại", saving: "Đang thêm…", addTitle: "Thêm ứng viên vào pipeline", confirm: (title: string) => `Thêm ứng viên vào vòng Mới ứng tuyển của vị trí ${title}? CV chỉ được lưu dưới dạng link Drive, không gửi sang AI.`, addError: "Chưa thêm được ứng viên vào vị trí.", sourceError: "Chưa tải được danh sách nguồn ứng viên. Hãy tải lại trang hoặc báo Admin.",
     fixFields: (n: number) => `Kiểm tra ${n} ô được đánh dấu đỏ bên dưới.`,
-    cvPick: "Tự điền từ CV (PDF)", cvHint: "Chọn file PDF", cvReading: "Đang đọc CV trên máy…",
+    cvPick: "Tự điền từ CV (PDF, chọn 1 hoặc nhiều file)", cvHint: "Chọn 1 hoặc nhiều file PDF (tối đa 20)", cvReading: "Đang đọc CV trên máy…",
     cvFilled: (names: string) => `Đã tự điền từ CV: ${names}. Kiểm tra lại họ tên và chức danh, rồi dán link Drive và chọn Nguồn.`,
     cvNothing: "Không tìm thấy thông tin ứng viên trong PDF này. Vui lòng nhập tay.",
     cvErr: { NOT_PDF: "Chỉ đọc được file PDF.", TOO_LARGE: "File PDF lớn hơn 15 MB.", NO_TEXT: "PDF này là ảnh scan, không có chữ nên không đọc được. Vui lòng nhập tay.", UNREADABLE: "Không đọc được file PDF này. Vui lòng nhập tay." },
-    err: { fullName: "Họ và tên ứng viên: chưa nhập.", contact: "Cần nhập Email hoặc Số điện thoại để tránh hồ sơ trùng.", email: "Email ứng viên: sai định dạng (ví dụ ten@gmail.com).", phone: "Số điện thoại: chỉ gồm số, dấu +, khoảng trắng; ít nhất 8 chữ số.", subSource: "Nguồn ứng viên: chưa chọn.", EMPTY: "Link CV Google Drive: chưa nhập.", NOT_URL: "Link CV Google Drive: không phải đường link hợp lệ.", NOT_DRIVE: "Link CV Google Drive: phải là link file trên drive.google.com.", FOLDER: "Link CV Google Drive: đây là link THƯ MỤC. Hãy mở đúng file CV trong Drive, bấm Chia sẻ > Sao chép đường liên kết (dạng /file/d/...).", NO_FILE_ID: "Link CV Google Drive: không tìm thấy mã file. Link đúng có dạng https://drive.google.com/file/d/<mã file>/view", documentName: "Tên tệp CV: chưa nhập.", documentUrl: "Tên tệp CV: hãy nhập tên file (ví dụ Nguyen_Van_A_CV.pdf), không dán link." },
   };
+  const err = en ? candidateErrors.en : candidateErrors.vi;
   const [form, setForm] = useState<Form>(blank);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [cv, setCv] = useState<CvState>({ kind: "idle", text: "" });
+  const [batch, setBatch] = useState<File[]>([]);
+  const [batchKey, setBatchKey] = useState(0);
   const [sourceOptions, setSourceOptions] = useState<SourceOption[]>([]);
   const [sourceLoadError, setSourceLoadError] = useState("");
   const requestId = useRef<string | null>(null);
@@ -85,25 +88,14 @@ export default function ManualCandidateForm({ job, onCreated, onSessionLost }: {
     setForm((current) => ({ ...current, [field]: value }));
   };
 
-  function validate(values: Form): FieldErrors {
-    const errors: FieldErrors = {};
-    if (!values.fullName.trim()) errors.fullName = copy.err.fullName;
-    const email = values.email.trim(), phone = values.phone.trim();
-    if (email && !EMAIL.test(email)) errors.email = copy.err.email;
-    if (phone && (!/^[0-9+().\s-]{6,40}$/.test(phone) || phone.replace(/\D/g, "").length < 8)) errors.phone = copy.err.phone;
-    if (!email && !phone) { errors.email = copy.err.contact; errors.phone = copy.err.contact; }
-    if (!values.subSource) errors.subSource = copy.err.subSource;
-    const drive = driveLinkProblem(values.driveUrl);
-    if (drive.problem) errors.driveUrl = copy.err[drive.problem];
-    if (!values.documentName.trim()) errors.documentName = copy.err.documentName;
-    else if (/^https?:\/\//i.test(values.documentName.trim())) errors.documentName = copy.err.documentUrl;
-    return errors;
-  }
+  const validate = (values: Form): FieldErrors => validateCandidate(values, err);
 
   async function pickCv(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const picked = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!file) return;
+    if (!picked.length) return;
+    if (picked.length > 1) { cvTicket.current += 1; setCv({ kind: "idle", text: "" }); setStatus("idle"); setBatch(picked.slice(0, MAX_BATCH)); setBatchKey((value) => value + 1); return; }
+    const file = picked[0];
     const current = ++cvTicket.current;
     setCv({ kind: "reading", text: copy.cvReading });
     try {
@@ -192,8 +184,9 @@ export default function ManualCandidateForm({ job, onCreated, onSessionLost }: {
     {!open && <p className={`${styles.notice} ${styles.disabled}`} role="status">{disabledReason}</p>}
     {status === "success" && <p className={`${styles.notice} ${styles.success}`} role="status">{copy.success}</p>}
     {status === "error" && <div className={`${styles.notice} ${styles.error}`} role="alert">{error}{requestId.current && <button className={styles.retry} type="button" onClick={() => formRef.current?.requestSubmit()}>{copy.retry}</button>}</div>}
-    <form ref={formRef} className={styles.form} onSubmit={submit} noValidate>
-      <label className={styles.wide}>{copy.cvPick}<input aria-label={copy.cvPick} type="file" accept="application/pdf,.pdf" onChange={(event) => void pickCv(event)} disabled={busy || cv.kind === "reading"} title={copy.cvHint} />
+    {batch.length > 0 && <BulkCandidateReview key={batchKey} job={job} files={batch} en={en} sourceOptions={sourceOptions} defaultSource={form.subSource} onClose={() => setBatch([])} onCreated={onCreated} onSessionLost={onSessionLost} />}
+    <form ref={formRef} className={styles.form} onSubmit={submit} noValidate hidden={batch.length > 0}>
+      <label className={styles.wide}>{copy.cvPick}<input aria-label={copy.cvPick} type="file" multiple accept="application/pdf,.pdf" onChange={(event) => void pickCv(event)} disabled={busy || cv.kind === "reading"} title={copy.cvHint} />
         {cv.text && <span role="status" style={{ fontWeight: 600, color: cv.kind === "error" ? "#922139" : cv.kind === "done" ? "#206a36" : "#526277" }}>{cv.text}</span>}</label>
       <label>{copy.name} *<input aria-label={copy.name} value={form.fullName} onChange={(event) => update("fullName", event.target.value)} maxLength={160} disabled={busy} {...fieldProps("fullName")} />{fieldError("fullName")}</label>
       <label>{copy.email}<input aria-label={copy.email} type="email" value={form.email} onChange={(event) => update("email", event.target.value)} maxLength={254} disabled={busy} {...fieldProps("email")} />{fieldError("email")}</label>
