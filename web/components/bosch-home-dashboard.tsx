@@ -37,6 +37,7 @@ import {
 } from "@/lib/home-model";
 import { useLanguage } from "./language";
 import HomeWorkDialog from "./home-work-dialog";
+import AdminHome from "./admin-home";
 import styles from "./bosch-home-dashboard.module.css";
 type Props = {
   jobs: Job[];
@@ -49,6 +50,9 @@ type Props = {
   onOpenJobs: () => void;
   onOpenInterviews: () => void;
   onAccessLost: () => void;
+  /** Admin Home: open the recruitment report / ATS accounts. */
+  onOpenReport?: () => void;
+  onOpenUsers?: () => void;
 };
 const SIZE = 6;
 const HOME_REFRESH_MS = 5 * 60 * 1000;
@@ -96,6 +100,8 @@ export default function BoschHomeDashboard({
   onOpenJobs,
   onOpenInterviews,
   onAccessLost,
+  onOpenReport,
+  onOpenUsers,
 }: Props) {
   const { locale } = useLanguage(),
     en = locale === "en",
@@ -485,6 +491,9 @@ export default function BoschHomeDashboard({
           ))}
         </div>
       )}
+      {perspective === "ADMIN" ? (
+        <AdminHome jobs={jobs} en={en} version={sourceVersion} onOpenJob={onOpenJob} onOpenReport={onOpenReport} onOpenUsers={onOpenUsers} />
+      ) : <>
       <section
         className={styles.nextStep}
         aria-label={tr("Việc tiếp theo", "Next step")}
@@ -1018,6 +1027,7 @@ export default function BoschHomeDashboard({
           </section>
         )
       )}
+      </>}
       {chosen && (
         <HomeWorkDialog
           {...chosen}

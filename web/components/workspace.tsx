@@ -753,10 +753,12 @@ export default function Workspace() {
                   onAccessLost={invalidate}
                   onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }}
                   onOpenJobs={() => { setTab("jobs"); setJobView("master"); }}
-                  onOpenInterviews={() => { setTab("jobs"); setJobView("master"); }}/>
+                  onOpenInterviews={() => { setTab("jobs"); setJobView("master"); }}
+                  onOpenReport={() => setTab("reports")}
+                  onOpenUsers={adminAllowed ? () => setTab("users") : undefined}/>
                 </>
               ) : tab === "reports" ? (
-                <RecruitmentReport key={access.userId} jobs={access.jobs} onRefresh={() => refresh(true)} />
+                <RecruitmentReport key={access.userId} jobs={access.jobs} onRefresh={() => refresh(true)} admin={adminAllowed} />
               ) : tab === "talent" && reviewAllowed ? (
                 <BoschModuleLayout module="candidates"><TalentPool key={access.userId} jobs={access.jobs} onAccessLost={invalidate} onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }} /></BoschModuleLayout>
               ) : tab === "users" && adminAllowed ? (

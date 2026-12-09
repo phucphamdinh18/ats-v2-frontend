@@ -162,6 +162,12 @@ Ba cách đếm Offer là có chủ đích: Pipeline = đang ở Offer, tab Offe
 - Cố ý vẫn theo người được chỉ định (không phải giới hạn xem Job): duyệt Job (`ats_decide_job_approval`: đúng người duyệt được chọn), duyệt Offer (`decide_offer_workflow`: đúng approver), chấm feedback phỏng vấn (người trong panel). Muốn Admin duyệt thay thì cần Peter quyết định.
 - Khi thêm RPC mới có kiểm tra quyền theo Job: luôn cho ADMIN qua (dùng `ats_private.is_admin()` hoặc `can_manage_application_job`).
 
+### 09/12 – Home và Báo cáo cho Admin (Peter duyệt mockup)
+- Admin là tài khoản xem đủ số liệu cho Head và HR Manager. Mockup: https://claude.ai/artifact/WSqd6GWsKoKAKEYm5K8G6X.
+- Hàm đọc mới `ats_admin_overview(p_from, p_to)` (chỉ Admin gọi được, không ghi gì): `docs/migrations/20261209_admin_overview.sql`. Peter chạy trên TEST; PROD cần chạy sau.
+- Home, góc nhìn Admin (`components/admin-home.tsx`): 5 ô số toàn tổ chức, "Việc của tôi" (yêu cầu cấp quyền, Job chưa có TA chính, Draft chưa gửi duyệt, email Offer lỗi), "Cần nhắc ai" (hồ sơ mới > 3 ngày, vòng PV chưa có lịch > 3 ngày, feedback > 2 ngày, chờ duyệt > 3 ngày; gom theo người giữ việc), tiến độ HC theo Job, mục đang chờ duyệt. Admin KHÔNG duyệt thay (Peter chọn 09/12).
+- Báo cáo (`recruitment-report.tsx`, prop `admin`): thêm lọc TA / Hiring Manager, nút Xuất PDF (in riêng báo cáo, CSS trong `app/globals.css`), phần `admin-report-extras.tsx`: theo TA, thời gian chờ duyệt, theo Hiring Manager. Role khác không gọi hàm mới, báo cáo của họ giữ nguyên.
+
 ## 4. Nên làm tiếp
 
 ### Việc gần

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, Info, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Info, Printer, RefreshCw } from "lucide-react";
 import type { Job } from "@/lib/policy";
 import { listApplicationStates, listJobActivity, outcomeError, weekLabel, isoWeek, type ActivityEvent } from "@/lib/application-outcomes";
 import {
@@ -10,6 +10,9 @@ import {
 } from "@/lib/recruitment-report";
 import { useLanguage } from "./language";
 import styles from "./recruitment-report.module.css";
+import AdminReportExtras from "./admin-report-extras";
+import { adminOverview, jobsForPerson, type AdminOverview } from "@/lib/admin-overview";
+import { isMissingFunction } from "@/lib/application-outcomes";
 
 const dash = "—";
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "±0");
@@ -148,12 +151,17 @@ async function loadAll(jobs: Job[], from: Date, to: Date, alive: () => boolean):
   return out;
 }
 
-export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; onRefresh?: () => Promise<unknown> | void }) {
+export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { jobs: Job[]; onRefresh?: () => Promise<unknown> | void; admin?: boolean }) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const [period, setPeriod] = useState<Period>("year");
   const t = copy(en, period);
   const [unit, setUnit] = useState("ALL");
+  /** Admin only: filter by TA / Hiring Manager and the per-person section (Peter, 2026-12-09). */
+  const [ta, setTa] = useState("ALL");
+  const [hm, setHm] = useState("ALL");
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [overviewError, setOverviewError] = useState("");
   const [data, setData] = useState<JobData[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -177,10 +185,25 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
     }
   }, [scope, loadRange, now, en]);
   useEffect(() => { void load(); return () => { ticket.current++; }; }, [load]);
+  useEffect(() => {
+    if (!admin) return;
+    let alive = true;
+    setOverviewError("");
+    adminOverview(range.start, new Date(Math.min(range.end.getTime(), now.getTime() + 86_400_000)))
+      .then((d) => { if (alive) setOverview(d); })
+      .catch((cause) => { if (alive) setOverviewError(isMissingFunction(cause)
+        ? (en ? "The Admin section needs the TEST database update (admin_overview_20261209.sql)." : "Phần của Admin cần chạy bản cập nhật database TEST (admin_overview_20261209.sql).")
+        : outcomeError(cause, en)); });
+    return () => { alive = false; };
+  }, [admin, range, now, en]);
+  const keep = useMemo(() => (admin ? jobsForPerson(overview, ta, hm) : null), [admin, overview, ta, hm]);
+  const personOptions = (ids: (p: AdminOverview["job_people"][number]) => string[]) => overview
+    ? [...new Set(overview.job_people.flatMap(ids))].map((id) => ({ id, name: overview.people[id] || id })).sort((a, b) => a.name.localeCompare(b.name))
+    : [];
 
   const units = useMemo(() => [...new Set(jobs.filter((j) => ACTIVE_JOB.has(j.status)).map(unitOf))].sort(), [jobs]);
   const label = (k: string) => (k === UNSET ? t.unset : k);
-  const report = useMemo(() => (data ? buildReport(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : null), [data, unit, now, period]);
+  const report = useMemo(() => (data ? buildReport(data.filter((d) => (unit === "ALL" || unitOf(d.job) === unit) && (!keep || keep.has(d.job.id))), now, period) : null), [data, unit, keep, now, period]);
   const ps = useMemo(() => (report ? problems(report) : []), [report]);
   const hasPrev = !!report?.previous.events.length;
   const acts = useMemo(() => (report ? actions(report) : []), [report]);
@@ -193,7 +216,7 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  return <section className={styles.root} aria-label={t.title}>
+  return <section className={styles.root} aria-label={t.title} data-print-root="">
     <header className={styles.top}>
       <div className={styles.crumb}>{t.crumb}</div>
       <div className={styles.bar}>
@@ -208,7 +231,24 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
             {units.map((u) => <option key={u} value={u}>{label(u)}</option>)}
           </select>
         </label>
-        <button type="button" className={styles.action} disabled={busy} onClick={async () => { setNow(new Date()); await onRefresh?.(); }}>
+        {admin && overview && <>
+          <label className={styles.select}><span>TA</span>
+            <select value={ta} onChange={(e) => setTa(e.target.value)}>
+              <option value="ALL">{t.all}</option>
+              {personOptions((p) => p.ta).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </label>
+          <label className={styles.select}><span>Hiring Manager</span>
+            <select value={hm} onChange={(e) => setHm(e.target.value)}>
+              <option value="ALL">{t.all}</option>
+              {personOptions((p) => p.hm).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </label>
+        </>}
+        {admin && <button type="button" className={styles.action} data-no-print="" onClick={() => window.print()}>
+          <Printer size={14} aria-hidden="true"/>{en ? "Export PDF" : "Xuất PDF"}
+        </button>}
+        <button type="button" className={styles.action} disabled={busy} data-no-print="" onClick={async () => { setNow(new Date()); await onRefresh?.(); }}>
           <RefreshCw size={14} aria-hidden="true"/>{t.refresh}
         </button>
       </div>
@@ -310,6 +350,7 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
           </tr>)}</tbody>
         </table></div>
       </details>
+      {admin && <AdminReportExtras data={overview} error={overviewError} en={en} ta={ta} hm={hm}/>}
       <p className={styles.note}>{t.legend}</p>
     </>}
   </section>;

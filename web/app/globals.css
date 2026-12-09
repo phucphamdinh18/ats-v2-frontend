@@ -3141,3 +3141,12 @@ th { padding: 11px 18px; }
  .shell .bosch-master-search{flex:1;min-width:145px}
 }
 
+
+/* Recruitment report: "Xuất PDF" prints only the report (Admin, 2026-12-09). */
+@media print {
+  body:has([data-print-root]) * { visibility: hidden; }
+  [data-print-root], [data-print-root] * { visibility: visible; }
+  [data-print-root] { position: absolute; left: 0; top: 0; width: 100%; }
+  [data-no-print] { display: none !important; }
+  [data-print-root] details { display: block; }
+}
