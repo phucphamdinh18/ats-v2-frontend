@@ -18,7 +18,7 @@ export class CvReadError extends Error {
 }
 
 /** Extracts text lines from the first pages of a PDF, in reading order. */
-export async function extractPdfLines(file: File): Promise<string[]> {
+export async function extractPdfLines(file: File, maxPages = MAX_PAGES): Promise<string[]> {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   if (!isPdf) throw new CvReadError("NOT_PDF");
   if (file.size > MAX_PDF_BYTES) throw new CvReadError("TOO_LARGE");
@@ -35,7 +35,7 @@ export async function extractPdfLines(file: File): Promise<string[]> {
     const task = pdfjs.getDocument({ data, enableXfa: false });
     const pdf = await task.promise;
     try {
-      for (let pageNo = 1; pageNo <= Math.min(pdf.numPages, MAX_PAGES); pageNo += 1) {
+      for (let pageNo = 1; pageNo <= Math.min(pdf.numPages, maxPages); pageNo += 1) {
         const page = await pdf.getPage(pageNo);
         const content = await page.getTextContent();
         let current = "";

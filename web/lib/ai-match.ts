@@ -1,0 +1,30 @@
+import { ApiError, getClient } from "./supabase";
+
+export type AiMatch = {
+  score: number; verdict: "STRONG" | "GOOD" | "PARTIAL" | "WEAK"; summary: string; strengths: string[]; gaps: string[];
+  provider: string; model: string; cv_hash: string; jd_hash: string; created_at: string; created_by: string;
+};
+export type AiMatchContext = { job_id: string; job_title: string; can_run: boolean; has_jd: boolean; jd_text: string; jd_hash: string; providers_ready: number };
+export type AiMatchView = { context: AiMatchContext; match: AiMatch | null; cached?: boolean };
+
+async function call<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await getClient().functions.invoke("cv-match", { body });
+  if (error) {
+    let message = "Chưa kết nối được dịch vụ đánh giá AI. Hãy thử lại.";
+    let field: string | undefined;
+    try {
+      const payload = await error.context?.json();
+      if (typeof payload?.error === "string") message = payload.error;
+      if (typeof payload?.field === "string") field = payload.field;
+    } catch { /* No body on network errors. */ }
+    throw new ApiError(message, error.context?.status, field);
+  }
+  return data as T;
+}
+
+export const getAiMatch = (applicationId: string) => call<AiMatchView>({ action: "get", application_id: applicationId });
+export const saveJobJd = (applicationId: string, jdText: string) => call<AiMatchView>({ action: "save_jd", application_id: applicationId, jd_text: jdText });
+export const evaluateAiMatch = (applicationId: string, cvText: string, language: "vi" | "en", force = false) =>
+  call<AiMatchView>({ action: "evaluate", application_id: applicationId, cv_text: cvText, language, force });
+export const listJobAiScores = (jobId: string) =>
+  call<{ scores: { application_id: string; score: number; verdict: string }[] }>({ action: "job_scores", job_id: jobId });

@@ -1,0 +1,157 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChangeEvent, ElementType } from "react";
+import { ApiError } from "@/lib/supabase";
+import { evaluateAiMatch, getAiMatch, saveJobJd, type AiMatchView } from "@/lib/ai-match";
+import { CvReadError, extractPdfLines } from "@/lib/cv-autofill";
+import { redactCvText } from "@/lib/cv-redact";
+import detailsStyles from "./application-details.module.css";
+
+type Props = { applicationId: string; candidateName: string; jobTitle: string; en: boolean; heading: ElementType; onSessionLost: () => void; onScored?: (applicationId: string, score: number) => void };
+type Pending = { text: string; fileName: string };
+
+const verdictTone = { STRONG: "#1d7a3a", GOOD: "#2f6db3", PARTIAL: "#a36500", WEAK: "#b3261e" } as const;
+
+export default function AiMatchPanel({ applicationId, candidateName, jobTitle, en, heading: Heading, onSessionLost, onScored }: Props) {
+  const t = (vi: string, eng: string) => (en ? eng : vi);
+  const [view, setView] = useState<AiMatchView | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState<"" | "reading" | "evaluating" | "saving-jd">("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
+  const [editingJd, setEditingJd] = useState(false);
+  const [jdDraft, setJdDraft] = useState("");
+  const ticket = useRef(0);
+
+  const handle = useCallback((cause: unknown) => {
+    if (cause instanceof ApiError && cause.status === 401) onSessionLost();
+    setError(cause instanceof Error ? cause.message : t("Có lỗi xảy ra.", "Something went wrong."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSessionLost, en]);
+
+  useEffect(() => {
+    const current = ++ticket.current;
+    setView(null); setLoadError(""); setError(""); setPending(null); setEditingJd(false);
+    getAiMatch(applicationId).then((result) => { if (current === ticket.current) setView(result); })
+      .catch((cause) => { if (current !== ticket.current) return; if (cause instanceof ApiError && cause.status === 401) onSessionLost(); setLoadError(cause instanceof Error ? cause.message : ""); });
+    return () => { ticket.current += 1; };
+  }, [applicationId, onSessionLost]);
+
+  async function readPdf(file: File, maxPages: number) {
+    try { return (await extractPdfLines(file, maxPages)).join("\n"); }
+    catch (cause) {
+      const code = cause instanceof CvReadError ? cause.code : "UNREADABLE";
+      throw new Error({
+        NOT_PDF: t("Chỉ đọc được file PDF.", "Only PDF files can be read."),
+        TOO_LARGE: t("File PDF lớn hơn 15 MB.", "The PDF is larger than 15 MB."),
+        NO_TEXT: t("PDF là ảnh scan, không có chữ nên không đọc được.", "This PDF is a scanned image with no text."),
+        UNREADABLE: t("Không đọc được file PDF này.", "Could not read this PDF."),
+      }[code]);
+    }
+  }
+
+  async function pickCv(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy("reading"); setError(""); setPending(null);
+    try {
+      const text = redactCvText(await readPdf(file, 6), [candidateName]);
+      if (text.length < 200) throw new Error(t("CV quá ngắn hoặc không đọc được chữ.", "The CV is too short or has no readable text."));
+      setPending({ text, fileName: file.name }); setShowPreview(false);
+    } catch (cause) { handle(cause); } finally { setBusy(""); }
+  }
+
+  async function evaluate(force = false) {
+    if (!pending) return;
+    const current = ticket.current;
+    setBusy("evaluating"); setError("");
+    try {
+      const result = await evaluateAiMatch(applicationId, pending.text, en ? "en" : "vi", force);
+      if (current !== ticket.current) return;
+      setView(result); setPending(null);
+      if (result.match) onScored?.(applicationId, result.match.score);
+    } catch (cause) { if (current === ticket.current) handle(cause); } finally { if (current === ticket.current) setBusy(""); }
+  }
+
+  async function pickJdPdf(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy("reading"); setError("");
+    try { setJdDraft((await readPdf(file, 8)).slice(0, 20000)); } catch (cause) { handle(cause); } finally { setBusy(""); }
+  }
+
+  async function saveJd() {
+    const current = ticket.current;
+    setBusy("saving-jd"); setError("");
+    try {
+      const result = await saveJobJd(applicationId, jdDraft);
+      if (current !== ticket.current) return;
+      setView(result); setEditingJd(false);
+    } catch (cause) { if (current === ticket.current) handle(cause); } finally { if (current === ticket.current) setBusy(""); }
+  }
+
+  const ctx = view?.context;
+  const match = view?.match ?? null;
+  const verdictLabel = (v: string) => ({ STRONG: t("Rất phù hợp", "Strong match"), GOOD: t("Phù hợp", "Good match"), PARTIAL: t("Phù hợp một phần", "Partial match"), WEAK: t("Ít phù hợp", "Weak match") } as Record<string, string>)[v] ?? v;
+  const jdChanged = !!(match && ctx && match.jd_hash !== ctx.jd_hash);
+  const box = { border: "1px solid #d7dee8", borderRadius: 7, padding: 12, margin: "12px 0", background: "#fff" } as const;
+  const button = { border: "1px solid #c8102e", background: "#c8102e", color: "#fff", borderRadius: 5, padding: "7px 12px", fontWeight: 700, cursor: "pointer" } as const;
+  const linkButton = { border: 0, background: "transparent", color: "#064b99", textDecoration: "underline", fontWeight: 700, cursor: "pointer", padding: 0 } as const;
+  const showJdEditor = ctx?.can_run && (editingJd || !ctx.has_jd);
+
+  return <section className={detailsStyles.match} aria-label={t("Phân tích độ phù hợp bằng AI", "AI Match Insights")}>
+    <Heading>{t("Phân tích độ phù hợp bằng AI", "AI Match Insights")}</Heading>
+    <p>{t(`Độ phù hợp với ${jobTitle}`, `Candidate fit for ${jobTitle}`)}</p>
+
+    {!view && !loadError && <p aria-busy="true">{t("Đang tải…", "Loading…")}</p>}
+    {loadError && <p role="alert" style={{ color: "#922139" }}>{loadError}</p>}
+
+    {match && <div style={box} aria-label={t("Kết quả đánh giá AI", "AI assessment result")}>
+      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        <div aria-label={t(`Độ phù hợp ${match.score}%`, `Match ${match.score}%`)} style={{ width: 64, height: 64, borderRadius: "50%", border: `5px solid ${verdictTone[match.verdict]}`, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, color: verdictTone[match.verdict], flex: "0 0 auto" }}>{match.score}%</div>
+        <div><strong style={{ color: verdictTone[match.verdict] }}>{verdictLabel(match.verdict)}</strong><p style={{ margin: "4px 0 0" }}>{match.summary}</p></div>
+      </div>
+      {match.strengths.length > 0 && <><h4 style={{ margin: "12px 0 4px" }}>{t("Điểm mạnh", "Strengths")}</h4><ul style={{ margin: 0, paddingLeft: 18 }}>{match.strengths.map((item) => <li key={item}>{item}</li>)}</ul></>}
+      {match.gaps.length > 0 && <><h4 style={{ margin: "12px 0 4px" }}>{t("Còn thiếu so với JD", "Gaps against the JD")}</h4><ul style={{ margin: 0, paddingLeft: 18 }}>{match.gaps.map((item) => <li key={item}>{item}</li>)}</ul></>}
+      <p style={{ margin: "10px 0 0", fontSize: 12, color: "#5b6b80" }}>{t("Đánh giá bởi", "Assessed by")} {match.provider} · {match.model} · {new Date(match.created_at).toLocaleString(en ? "en-GB" : "vi-VN")} · {match.created_by}. {t("AI chỉ để tham khảo, TA quyết định.", "AI is a guide only; the TA decides.")}</p>
+      {jdChanged && <p style={{ margin: "8px 0 0", color: "#a36500", fontWeight: 600 }}>{t("JD đã thay đổi sau lần đánh giá này. Nên đánh giá lại.", "The JD changed after this assessment. Re-run it.")}</p>}
+    </div>}
+
+    {view && !match && !ctx?.can_run && <div className={detailsStyles.matchEmpty}><span aria-hidden="true">—</span><p>{t("Hồ sơ này chưa có đánh giá AI.", "No AI assessment is available for this application.")}</p></div>}
+
+    {ctx?.can_run && <div style={box}>
+      {ctx.providers_ready === 0 && <p style={{ margin: "0 0 8px", color: "#a36500", fontWeight: 600 }}>{t("Chưa cấu hình API key AI miễn phí trên Supabase. Admin cần thêm GROQ_API_KEY (và tuỳ chọn GEMINI_API_KEY, OPENROUTER_API_KEY).", "No free AI API key is configured on Supabase yet. An Admin needs to add GROQ_API_KEY (optionally GEMINI_API_KEY, OPENROUTER_API_KEY).")}</p>}
+
+      {showJdEditor ? <div>
+        <strong>{ctx.has_jd ? t("Sửa JD của Job", "Edit the Job description") : t("Bước 1: Thêm JD cho Job (chỉ làm 1 lần cho mỗi Job)", "Step 1: add the Job description (once per Job)")}</strong>
+        <p style={{ margin: "4px 0 8px", color: "#526277" }}>{t("Dán nội dung JD hoặc chọn file JD dạng PDF.", "Paste the JD text or choose the JD as a PDF.")}</p>
+        <input type="file" accept="application/pdf,.pdf" aria-label={t("Chọn file JD (PDF)", "Choose JD PDF")} onChange={(event) => void pickJdPdf(event)} disabled={!!busy} />
+        <textarea aria-label={t("Nội dung JD", "JD text")} value={jdDraft} onChange={(event) => setJdDraft(event.target.value)} rows={8} maxLength={20000} style={{ width: "100%", marginTop: 8, borderRadius: 5, border: "1px solid #bfccd9", padding: 8, font: "inherit" }} disabled={!!busy} />
+        <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8 }}>
+          <button type="button" style={button} onClick={() => void saveJd()} disabled={!!busy || jdDraft.trim().length < 80}>{busy === "saving-jd" ? t("Đang lưu…", "Saving…") : t("Lưu JD", "Save JD")}</button>
+          {ctx.has_jd && <button type="button" style={linkButton} onClick={() => setEditingJd(false)} disabled={!!busy}>{t("Huỷ", "Cancel")}</button>}
+          {jdDraft.trim().length > 0 && jdDraft.trim().length < 80 && <span style={{ color: "#922139" }}>{t("JD cần ít nhất 80 ký tự.", "The JD needs at least 80 characters.")}</span>}
+        </div>
+      </div> : <div>
+        <strong>{match ? t("Đánh giá lại", "Re-assess") : t("Đánh giá CV bằng AI", "Assess the CV with AI")}</strong>
+        <p style={{ margin: "4px 0 8px", color: "#526277" }}>{t("Chọn file CV (PDF) của ứng viên. Trước khi gửi, ATS xoá họ tên, email, SĐT, link, địa chỉ, ngày sinh… ngay trên máy. ATS không lưu nội dung CV, chỉ lưu kết quả.", "Choose the candidate's CV (PDF). Before sending, ATS removes name, email, phone, links, address, date of birth… on this computer. ATS does not store the CV text, only the result.")}</p>
+        <input type="file" accept="application/pdf,.pdf" aria-label={t("Chọn CV để đánh giá (PDF)", "Choose CV to assess (PDF)")} onChange={(event) => void pickCv(event)} disabled={!!busy} />
+        {pending && <div style={{ marginTop: 10 }}>
+          <p style={{ margin: 0 }}>{t(`Đã đọc ${pending.fileName} và xoá thông tin cá nhân.`, `Read ${pending.fileName} and removed personal details.`)} <button type="button" style={linkButton} onClick={() => setShowPreview((v) => !v)}>{showPreview ? t("Ẩn nội dung sẽ gửi", "Hide what will be sent") : t("Xem nội dung sẽ gửi", "See what will be sent")}</button></p>
+          {showPreview && <pre aria-label={t("Nội dung sẽ gửi cho AI", "Text that will be sent to AI")} style={{ whiteSpace: "pre-wrap", maxHeight: 220, overflow: "auto", background: "#f6f8fb", border: "1px solid #e1e7ef", borderRadius: 5, padding: 8, fontSize: 12 }}>{pending.text}</pre>}
+          <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8 }}>
+            <button type="button" style={button} onClick={() => void evaluate(!!match)} disabled={!!busy || ctx.providers_ready === 0}>{busy === "evaluating" ? t("AI đang đánh giá…", "AI is assessing…") : t("Gửi đánh giá", "Run assessment")}</button>
+            <button type="button" style={linkButton} onClick={() => setPending(null)} disabled={!!busy}>{t("Huỷ", "Cancel")}</button>
+          </div>
+        </div>}
+        <p style={{ margin: "10px 0 0" }}><button type="button" style={linkButton} onClick={() => { setJdDraft(ctx.jd_text); setEditingJd(true); }} disabled={!!busy}>{t("Xem / sửa JD của Job", "View / edit the Job description")}</button></p>
+      </div>}
+      {busy === "reading" && <p role="status" style={{ margin: "8px 0 0" }}>{t("Đang đọc PDF trên máy…", "Reading the PDF on this computer…")}</p>}
+      {error && <p role="alert" style={{ margin: "8px 0 0", color: "#922139", fontWeight: 600 }}>{error}</p>}
+    </div>}
+  </section>;
+}

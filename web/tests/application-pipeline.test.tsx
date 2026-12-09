@@ -23,6 +23,7 @@ vi.mock("../lib/applications", () => ({
 }));
 vi.mock("../lib/interviews", () => ({ listInterviewWorklist: api.worklist, listInterviewFeedback: api.feedback }));
 vi.mock("../lib/candidates", () => ({ candidateProfile: api.profile, updateCandidateProfile: api.saveProfile }));
+vi.mock("../lib/ai-match", () => ({ listJobAiScores: async () => ({ scores: [] }), getAiMatch: async () => ({ context: { job_id: "", job_title: "", can_run: false, has_jd: false, jd_text: "", jd_hash: "", providers_ready: 0 }, match: null }), saveJobJd: async () => ({}), evaluateAiMatch: async () => ({}) }));
 vi.mock("../lib/supabase", () => ({
   ApiError: class ApiError extends Error { constructor(message: string, public status?: number) { super(message); } },
   getClient: () => ({
@@ -249,7 +250,7 @@ describe("Bosch list-only hiring pipeline", () => {
     const tabs = within(overview.getByRole("navigation", { name: "Thông tin ứng viên" }));
     expect(tabs.getAllByRole("button").map((button) => button.textContent)).toEqual(["Tổng quan", "Hồ sơ", "Feedback", "Ghi chú"]);
     expect(await overview.findByRole("heading", { name: "Phân tích độ phù hợp bằng AI" })).toBeTruthy();
-    expect(overview.getByText("Hồ sơ này chưa có đánh giá AI.")).toBeTruthy();
+    expect(await overview.findByText("Hồ sơ này chưa có đánh giá AI.")).toBeTruthy();
     expect(overview.queryByText("Test Engineer")).toBeNull();
     expect(overview.queryByText("ada@example.test")).toBeNull();
     expect(api.profile).not.toHaveBeenCalled();
@@ -471,7 +472,7 @@ describe("Bosch list-only hiring pipeline", () => {
 
     fireEvent.click(page.getByRole("button", { name: "Tổng quan" }));
     expect(page.getByRole("heading", { name: "Phân tích độ phù hợp bằng AI" })).toBeTruthy();
-    expect(page.getByText("Hồ sơ này chưa có đánh giá AI.")).toBeTruthy();
+    expect(await page.findByText("Hồ sơ này chưa có đánh giá AI.")).toBeTruthy();
     expect(page.queryByTitle("Xem trước CV: Ada.pdf")).toBeNull();
     fireEvent.click(page.getByRole("button", { name: "Feedback" }));
     await page.findByText("Chưa có buổi phỏng vấn được lên lịch hoặc hoàn tất.");

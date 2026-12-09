@@ -22,6 +22,8 @@ import {
 import { ApiError } from "@/lib/supabase";
 import { listOfferBoard, moveApplicationToOffer, type OfferBoardItem } from "@/lib/offers";
 import ManualCandidateForm from "./manual-candidate-form";
+import AiMatchPanel from "./ai-match-panel";
+import { listJobAiScores } from "@/lib/ai-match";
 import CandidateActionsMenu from "./candidate-actions-menu";
 import { closeRemainingApplications, filledCount, listApplicationStates, outcomeError, statusView, stopCounts, stopGroupLabel, STOP_GROUPS, type ApplicationState } from "@/lib/application-outcomes";
 import { CandidateFeedbackRound, useCandidateInterviewRounds } from "./candidate-interview-progress";
@@ -101,6 +103,15 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const [candidateTab, setCandidateTab] = useState<CandidateTab>("overview");
   const [applicationDetailsOpen, setApplicationDetailsOpen] = useState(false);
   const [addCandidateOpen, setAddCandidateOpen] = useState(false);
+  // AI CV↔JD scores for the "Độ phù hợp" column; missing until the AI SQL/Edge function exist.
+  const [aiScores, setAiScores] = useState<Map<string, number>>(() => new Map());
+  useEffect(() => {
+    let current = true;
+    setAiScores(new Map());
+    listJobAiScores(job.id).then(({ scores }) => { if (current) setAiScores(new Map(scores.map((row) => [row.application_id, row.score]))); })
+      .catch(() => { /* Column stays "—"; the snapshot shows the real error. */ });
+    return () => { current = false; };
+  }, [job.id]);
   const addCandidateRef = useRef<HTMLDetailsElement>(null);
   // Peter 2026-12-09: "Add candidate" closes on Esc, and on an outside click while the form is still empty.
   useDismiss(addCandidateOpen, [addCandidateRef], () => {
@@ -601,7 +612,9 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
                     ? (en ? "Completed" : "Đã hoàn tất") : (en ? "Scheduled" : "Đã lên lịch")}</small>
                 </> : roundsError ? (en ? "Unavailable" : "Chưa tải được") : rounds ? "—" : "…"}
               </td>}
-              <td className={styles.emptyValue} title={en ? "The Application API doesn’t return a match score" : "API hồ sơ chưa trả về điểm phù hợp"}>—</td>
+              {aiScores.has(application.application_id)
+                ? <td title={en ? "AI match score (CV vs JD)" : "Điểm phù hợp AI (CV so với JD)"}><strong>{aiScores.get(application.application_id)}%</strong></td>
+                : <td className={styles.emptyValue} title={en ? "Not assessed by AI yet" : "Chưa đánh giá bằng AI"}>—</td>}
               <td className={styles.emptyValue} title={en ? "The Application API doesn’t return experience" : "API hồ sơ chưa trả về kinh nghiệm"}>—</td>
               <td><span className={styles.sourceText} title={application.source || "—"}>{application.source || "—"}</span></td>
             </tr>
@@ -675,14 +688,10 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
             candidateId={detail.application.candidate_id} jobId={job.id}
             fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />
       )}
-      {detail && candidateTab === "overview" && <section className={detailsStyles.match}>
-        <MatchHeading>{en ? "AI Match Insights" : "Phân tích độ phù hợp bằng AI"}</MatchHeading>
-        <p>{en ? `Candidate fit for ${job.title}` : `Độ phù hợp với ${job.title}`}</p>
-        <div className={detailsStyles.matchEmpty}>
-          <span aria-hidden="true">—</span>
-          <p>{en ? "No AI assessment is available for this application." : "Hồ sơ này chưa có đánh giá AI."}</p>
-        </div>
-      </section>}
+      {detail && candidateTab === "overview" && <AiMatchPanel key={detail.application.application_id}
+        applicationId={detail.application.application_id} candidateName={detail.application.candidate_name} jobTitle={job.title}
+        en={en} heading={MatchHeading} onSessionLost={onSessionLost}
+        onScored={(id, score) => setAiScores((current) => new Map(current).set(id, score))} />}
       {detail && candidateTab === "notes" && <PipelineCandidateNotes key={detail.application.application_id} jobId={job.id}
         applicationId={detail.application.application_id} fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />}
       </div>
