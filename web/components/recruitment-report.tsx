@@ -258,6 +258,7 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
             <th className={styles.numCell}>Offer</th>
             <th className={styles.numCell}>{en ? "Jobs hiring" : "Job đang tuyển"}</th>
             <th className={styles.numCell}>{en ? "HC still open" : "HC còn thiếu"}</th>
+            <th className={styles.numCell}>{en ? "Avg aging (days)" : "Aging TB (ngày)"}</th>
           </tr></thead>
           <tbody>{departments.map((u) => <tr key={u.unit}>
             <td><b>{label(u.unit)}</b></td>
@@ -267,9 +268,10 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
             </td>)}
             <td className={styles.numCell}>{u.jobs}</td>
             <td className={styles.numCell}>{u.remaining}/{u.hc}</td>
+            <td className={`${styles.numCell} ${(u.aging ?? 0) > LONG_OPEN_DAYS ? styles.bad : ""}`}>{u.aging ?? dash}</td>
           </tr>)}</tbody>
         </table></div> : <p className={styles.muted}>{t.empty}</p>}
-        <p className={styles.panelSub}>{en ? "In brackets: change vs the same days of the previous period." : "Trong ngoặc: tăng/giảm so với cùng số ngày của kỳ trước."}</p>
+        <p className={styles.panelSub}>{en ? "In brackets: change vs the same days of the previous period. Aging = average days live Jobs have been open since approval; red over " + LONG_OPEN_DAYS + " days." : "Trong ngoặc: tăng/giảm so với cùng số ngày của kỳ trước. Aging = số ngày trung bình các Job đang tuyển đã mở từ ngày duyệt; đỏ khi quá " + LONG_OPEN_DAYS + " ngày."}</p>
       </Panel>
 
       <Panel title={en ? "Hiring channels: where candidates and hires come from" : "Kênh tuyển dụng: ứng viên và người được tuyển đến từ nguồn nào"}

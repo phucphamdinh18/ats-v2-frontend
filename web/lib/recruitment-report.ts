@@ -230,6 +230,8 @@ export function reportCsv(r: Report, en: boolean): string {
 /* ---------- Department comparison (Head view, Peter 2026-12-09) ---------- */
 export type DepartmentRow = {
   unit: string; jobs: number; hc: number; remaining: number;
+  /** Average days the department's live Jobs have been open (since approval). */
+  aging: number | null;
   newApplicants: Delta; interviewed: Delta; offers: Delta; hires: Delta;
 };
 /** Each department's period vs the same elapsed part of the previous period, same counting as the report. */
@@ -240,6 +242,8 @@ export function departmentCompare(data: JobData[], now: Date, period: Period): D
     const r = buildReport(rows, now, period);
     return {
       unit, jobs: r.jobs, hc: r.progress.hc, remaining: r.progress.remaining,
+      aging: (() => { const xs = r.rows.filter((x) => ACTIVE_JOB.has(x.job.status) && x.openDays != null).map((x) => x.openDays as number);
+        return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; })(),
       newApplicants: r.newApplicants, hires: r.hires,
       interviewed: delta(r.current.interviewed, r.previous.interviewed),
       offers: delta(r.current.offers, r.previous.offers),

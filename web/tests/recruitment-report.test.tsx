@@ -115,6 +115,7 @@ it("departmentCompare counts each department's period against the previous one",
   expect(eng.hires.now).toBe(1);
   expect(eng.newApplicants.now).toBeGreaterThan(0);
   expect(rows.find((r) => r.unit === "FIN")!.remaining).toBe(1);
+  expect(eng.aging).toBe(Math.floor((NOW.getTime() - new Date("2026-10-01").getTime()) / DAY));
 });
 
 it("lists every department in the report, closed Jobs included", async () => {
