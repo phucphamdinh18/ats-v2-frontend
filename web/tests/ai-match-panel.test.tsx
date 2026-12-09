@@ -44,6 +44,18 @@ describe("AI match panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gửi đánh giá" }));
     await waitFor(() => expect(api.evaluate).toHaveBeenCalledTimes(1));
   });
+  it("shows the detailed breakdown a Hiring Manager reads", async () => {
+    const details = { version: 2, categories: [{ key: "skills", label: "Kỹ năng chuyên môn", weight: 35, score: 80, note: "SEO, content" }, { key: "experience", label: "Kinh nghiệm & cấp độ", weight: 30, score: 60, note: "1 năm" }],
+      requirements: [{ requirement: "2 năm content marketing", priority: "MUST", status: "MISSING", evidence: "CV chỉ có 1 năm" }, { requirement: "SEO", priority: "NICE", status: "MET", evidence: "Dự án SEO blog" }],
+      relevant_years: 1, recommendation: "CONSIDER", recommendation_reason: "Thiếu năm kinh nghiệm.", interview_questions: ["Kể về chiến dịch SEO gần nhất?"], verify: ["Thời gian làm việc 2023"], must_missing: 1, capped: true };
+    api.get.mockResolvedValue({ context: { ...ctx, can_run: false }, match: { score: 69, verdict: "PARTIAL", summary: "Khá phù hợp.", strengths: [], gaps: [], provider: "groq", model: "m", cv_hash: "c", jd_hash: "h", created_at: "2026-12-09T10:00:00Z", created_by: "Peter", details } });
+    render(<AiMatchPanel applicationId="a1" candidateName="X" jobTitle="Content Marketing" en={false} heading="h3" onSessionLost={vi.fn()} />);
+    expect(await screen.findByText("Cân nhắc: gọi sàng lọc để làm rõ")).toBeTruthy();
+    expect(screen.getByText("2 năm content marketing")).toBeTruthy();
+    expect(screen.getByText(/bắt buộc đáp ứng 0\/1/)).toBeTruthy();
+    expect(screen.getByText(/giới hạn ở 69%/)).toBeTruthy();
+    expect(screen.getByText("Kể về chiến dịch SEO gần nhất?")).toBeTruthy();
+  });
   it("asks for the JD first when the Job has none", async () => {
     api.get.mockResolvedValue({ context: { ...ctx, has_jd: false, jd_text: "" }, match: null });
     render(<AiMatchPanel applicationId="a1" candidateName="X" jobTitle="Embedded Engineer" en={false} heading="h3" onSessionLost={vi.fn()} />);

@@ -1,8 +1,20 @@
 import { ApiError, getClient } from "./supabase";
 
+export type AiMatchDetails = {
+  version: number;
+  categories: { key: string; label: string; weight: number; score: number; note: string }[];
+  requirements: { requirement: string; priority: "MUST" | "NICE"; status: "MET" | "PARTIAL" | "MISSING" | "UNCLEAR"; evidence: string }[];
+  relevant_years: number | null;
+  recommendation: "INTERVIEW" | "CONSIDER" | "NOT_RECOMMENDED";
+  recommendation_reason: string;
+  interview_questions: string[];
+  verify: string[];
+  must_missing: number;
+  capped: boolean;
+};
 export type AiMatch = {
   score: number; verdict: "STRONG" | "GOOD" | "PARTIAL" | "WEAK"; summary: string; strengths: string[]; gaps: string[];
-  provider: string; model: string; cv_hash: string; jd_hash: string; created_at: string; created_by: string;
+  provider: string; model: string; cv_hash: string; jd_hash: string; created_at: string; created_by: string; details?: AiMatchDetails | null;
 };
 export type AiMatchContext = { job_id: string; job_title: string; can_run: boolean; has_jd: boolean; jd_text: string; jd_hash: string; providers_ready: number; has_sr_link?: boolean; has_drive_cv?: boolean; drive_reader?: string | null };
 export type AiMatchView = { context: AiMatchContext; match: AiMatch | null; cached?: boolean };
