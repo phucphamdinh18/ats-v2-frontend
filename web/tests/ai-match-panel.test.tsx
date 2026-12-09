@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AiMatchPanel from "../components/ai-match-panel";
 
-const api = vi.hoisted(() => ({ get: vi.fn(), evaluate: vi.fn(), saveJd: vi.fn(), lines: vi.fn() }));
-vi.mock("../lib/ai-match", () => ({ getAiMatch: api.get, evaluateAiMatch: api.evaluate, saveJobJd: api.saveJd }));
+const api = vi.hoisted(() => ({ get: vi.fn(), importJd: vi.fn(), evaluate: vi.fn(), saveJd: vi.fn(), lines: vi.fn() }));
+vi.mock("../lib/ai-match", () => ({ getAiMatch: api.get, importSrJd: api.importJd, evaluateAiMatch: api.evaluate, saveJobJd: api.saveJd }));
 vi.mock("../lib/cv-autofill", async (original) => ({ ...(await original<typeof import("../lib/cv-autofill")>()), extractPdfLines: api.lines }));
 vi.mock("../lib/supabase", () => ({ ApiError: class ApiError extends Error { constructor(message: string, public status?: number, public field?: string) { super(message); } } }));
 const ctx = { job_id: "j", job_title: "Embedded Engineer", can_run: true, has_jd: true, jd_text: "JD", jd_hash: "h", providers_ready: 1 };
@@ -24,6 +24,14 @@ describe("AI match panel", () => {
     expect(await screen.findByText("82%")).toBeTruthy();
     expect(screen.getByText("No ISO 26262")).toBeTruthy();
     expect(onScored).toHaveBeenCalledWith("a1", 82);
+  });
+  it("reads the JD from the SR link automatically", async () => {
+    api.get.mockResolvedValue({ context: { ...ctx, has_jd: false, jd_text: "", has_sr_link: true }, match: null });
+    api.importJd.mockResolvedValue({ context: { ...ctx, has_sr_link: true }, match: null });
+    render(<AiMatchPanel applicationId="a1" candidateName="X" jobTitle="Embedded Engineer" en={false} heading="h3" onSessionLost={vi.fn()} />);
+    await waitFor(() => expect(api.importJd).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Đã lấy JD từ SR link của Job.")).toBeTruthy();
+    expect(screen.getByLabelText("Chọn CV để đánh giá (PDF)")).toBeTruthy();
   });
   it("asks for the JD first when the Job has none", async () => {
     api.get.mockResolvedValue({ context: { ...ctx, has_jd: false, jd_text: "" }, match: null });

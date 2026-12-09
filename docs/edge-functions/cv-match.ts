@@ -3,6 +3,8 @@
 // Providers are tried in order and skipped when their key is missing or their free quota is used up:
 //   GROQ_API_KEY → GEMINI_API_KEY → OPENROUTER_API_KEY   (optional *_MODEL overrides)
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { unzipSync, strFromU8 } from 'npm:fflate@0.8.4';
+import { extractText, getDocumentProxy } from 'npm:unpdf@3.0.0';
 
 const origin = 'https://phucphamdinh18.github.io';
 function allowedOrigins() {
@@ -111,6 +113,56 @@ async function callProvider(provider: string, system: string, user: string): Pro
   return { provider, model: '', status: 'error' };
 }
 
+
+// ---- JD from the Job's SR / JD Google Drive link (JD is not personal data) ----
+function driveFileId(link: string) {
+  try {
+    const u = new URL(link);
+    if (u.protocol !== 'https:' || !/^(docs|drive)\.google\.com$/.test(u.hostname)) return null;
+    const id = u.pathname.match(/\/d\/([A-Za-z0-9_-]{10,200})(?:\/|$)/)?.[1] || u.searchParams.get('id');
+    return id && /^[A-Za-z0-9_-]{10,200}$/.test(id) ? { id, native: u.hostname === 'docs.google.com' && !u.searchParams.has('rtpof') } : null;
+  } catch { return null; }
+}
+const decodeXml = (v: string) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&');
+function docxText(bytes: Uint8Array) {
+  const files = unzipSync(bytes, { filter: f => f.name === 'word/document.xml' });
+  const xml = files['word/document.xml'];
+  if (!xml) return '';
+  return decodeXml(strFromU8(xml).replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, ''));
+}
+async function fetchJdText(link: string): Promise<{ text?: string; problem?: 'BAD_LINK' | 'NOT_SHARED' | 'UNSUPPORTED' | 'EMPTY' }> {
+  const file = driveFileId(link);
+  if (!file) return { problem: 'BAD_LINK' };
+  const tries = [
+    ...(file.native ? [`https://docs.google.com/document/d/${file.id}/export?format=txt`] : []),
+    `https://drive.google.com/uc?export=download&id=${file.id}`,
+  ];
+  let sawHtml = false;
+  for (const target of tries) {
+    let res: Response;
+    try { res = await fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(20000) }); } catch { continue; }
+    if (!res.ok) { if (res.status === 401 || res.status === 403 || res.status === 404) sawHtml = true; continue; }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length > 15 * 1024 * 1024) return { problem: 'UNSUPPORTED' };
+    const head = strFromU8(bytes.slice(0, 5));
+    let text = '';
+    if (head.startsWith('%PDF')) {
+      const pdf = await getDocumentProxy(bytes);
+      const out = await extractText(pdf, { mergePages: true });
+      text = Array.isArray(out.text) ? out.text.join('\n') : String(out.text);
+    } else if (head.startsWith('PK')) {
+      text = docxText(bytes);
+    } else {
+      const body = new TextDecoder().decode(bytes);
+      if (/^\s*<(?:!doctype|html)/i.test(body)) { sawHtml = true; continue; }
+      text = body.replace(/^\uFEFF/, '');
+    }
+    text = text.replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    return text.length >= 80 ? { text: text.slice(0, 20000) } : { problem: 'EMPTY' };
+  }
+  return { problem: sawHtml ? 'NOT_SHARED' : 'UNSUPPORTED' };
+}
+
 function jdBlock(ctx: Record<string, unknown>) {
   const facts = [['Job title', ctx.job_title], ['Level', ctx.target_level ?? ctx.level], ['Years of experience', ctx.years_of_experience], ['Domain', ctx.domain], ['Key skill', ctx.skill_name], ['Skill group', ctx.skill_classification], ['Location', ctx.location]]
     .filter(([, v]) => v !== null && v !== undefined && String(v).trim()).map(([k, v]) => `${k}: ${String(v).trim()}`).join('\n');
@@ -156,7 +208,29 @@ Deno.serve(async req => {
   const jdHash = await sha256(jdBlock(context));
   const view = () => ({ context: { job_id: context.job_id, job_title: context.job_title, can_run: context.can_run, has_jd: !!String(context.jd_text ?? '').trim(), jd_text: context.jd_text ?? '', jd_hash: jdHash, providers_ready: providers.length }, match: context.match ?? null });
 
-  if (input.action === 'get') return respond(view());
+  if (input.action === 'get') {
+    const { data: job } = await db.from('jobs').select('sr_drive_url, jd_drive_url').eq('id', context.job_id).maybeSingle();
+    return respond({ ...view(), context: { ...view().context, has_sr_link: !!(job?.jd_drive_url || job?.sr_drive_url) } });
+  }
+
+  if (input.action === 'import_sr_jd') {
+    if (!context.can_run) return respond({ error: 'Chỉ Admin hoặc TA phụ trách Job mới lấy được JD.' }, 403);
+    const { data: job, error: jobError } = await db.from('jobs').select('sr_drive_url, jd_drive_url').eq('id', context.job_id).maybeSingle();
+    if (jobError || !job) return respond({ error: 'Không tìm thấy Job.' }, 404);
+    const link = String(job.jd_drive_url || job.sr_drive_url || '');
+    if (!link) return respond({ error: 'Job chưa có SR link hoặc JD link. Hãy dán JD.', field: 'jd' }, 409);
+    const got = await fetchJdText(link);
+    if (!got.text) {
+      const why = { BAD_LINK: 'SR link không phải link Google Drive/Docs hợp lệ.', NOT_SHARED: 'ATS chưa mở được SR link: file đang ở chế độ riêng tư. Trong Google Drive, bấm Chia sẻ > Quyền truy cập chung > "Bất kỳ ai có đường liên kết" (Người xem), rồi thử lại. Hoặc dán JD vào ô bên dưới.', UNSUPPORTED: 'Chưa đọc được loại file này (chỉ hỗ trợ Google Docs, Word .docx, PDF). Hãy dán JD vào ô bên dưới.', EMPTY: 'File SR không có đủ nội dung chữ để làm JD. Hãy dán JD vào ô bên dưới.' } as const;
+      return respond({ error: why[got.problem ?? 'UNSUPPORTED'], field: 'jd' }, 422);
+    }
+    const { error } = await db.rpc('save_job_jd_text', { p_actor: user.id, p_job_id: context.job_id, p_jd_text: got.text });
+    if (error) return fail(error);
+    const { data: again, error: againError } = await db.rpc('ai_match_context', { p_actor: user.id, p_application_id: input.application_id });
+    if (againError) return fail(againError);
+    Object.assign(context, again);
+    return respond({ ...view(), context: { ...view().context, jd_hash: await sha256(jdBlock(context)), has_sr_link: true }, imported: true });
+  }
 
   if (input.action === 'save_jd') {
     if (typeof input.jd_text !== 'string') return respond({ error: 'JD không hợp lệ.' }, 400);

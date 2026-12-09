@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ElementType } from "react";
 import { ApiError } from "@/lib/supabase";
-import { evaluateAiMatch, getAiMatch, saveJobJd, type AiMatchView } from "@/lib/ai-match";
+import { evaluateAiMatch, getAiMatch, importSrJd, saveJobJd, type AiMatchView } from "@/lib/ai-match";
 import { CvReadError, extractPdfLines } from "@/lib/cv-autofill";
 import { redactCvText } from "@/lib/cv-redact";
 import detailsStyles from "./application-details.module.css";
@@ -17,12 +17,14 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
   const t = (vi: string, eng: string) => (en ? eng : vi);
   const [view, setView] = useState<AiMatchView | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [busy, setBusy] = useState<"" | "reading" | "evaluating" | "saving-jd">("");
+  const [busy, setBusy] = useState<"" | "reading" | "evaluating" | "saving-jd" | "importing">("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [editingJd, setEditingJd] = useState(false);
   const [jdDraft, setJdDraft] = useState("");
+  const [imported, setImported] = useState(false);
+  const autoImport = useRef("");
   const ticket = useRef(0);
 
   const handle = useCallback((cause: unknown) => {
@@ -38,6 +40,25 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
       .catch((cause) => { if (current !== ticket.current) return; if (cause instanceof ApiError && cause.status === 401) onSessionLost(); setLoadError(cause instanceof Error ? cause.message : ""); });
     return () => { ticket.current += 1; };
   }, [applicationId, onSessionLost]);
+
+  async function importJd() {
+    const current = ticket.current;
+    setBusy("importing"); setError(""); setImported(false);
+    try {
+      const result = await importSrJd(applicationId);
+      if (current !== ticket.current) return;
+      setView(result); setEditingJd(false); setImported(true);
+    } catch (cause) { if (current === ticket.current) handle(cause); } finally { if (current === ticket.current) setBusy(""); }
+  }
+
+  // The Job's SR / JD link already holds the JD: fetch it once automatically instead of asking to paste.
+  useEffect(() => {
+    const c = view?.context;
+    if (!c || !c.can_run || c.has_jd || !c.has_sr_link || autoImport.current === c.job_id) return;
+    autoImport.current = c.job_id;
+    void importJd();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   async function readPdf(file: File, maxPages: number) {
     try { return (await extractPdfLines(file, maxPages)).join("\n"); }
@@ -128,7 +149,8 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
 
       {showJdEditor ? <div>
         <strong>{ctx.has_jd ? t("Sửa JD của Job", "Edit the Job description") : t("Bước 1: Thêm JD cho Job (chỉ làm 1 lần cho mỗi Job)", "Step 1: add the Job description (once per Job)")}</strong>
-        <p style={{ margin: "4px 0 8px", color: "#526277" }}>{t("Dán nội dung JD hoặc chọn file JD dạng PDF.", "Paste the JD text or choose the JD as a PDF.")}</p>
+        <p style={{ margin: "4px 0 8px", color: "#526277" }}>{ctx.has_sr_link ? t("ATS lấy JD từ SR link của Job. Nếu không lấy được, dán nội dung JD hoặc chọn file JD dạng PDF.", "ATS reads the JD from the Job's SR link. If that fails, paste the JD text or choose the JD as a PDF.") : t("Dán nội dung JD hoặc chọn file JD dạng PDF.", "Paste the JD text or choose the JD as a PDF.")}</p>
+        {ctx.has_sr_link && <p style={{ margin: "0 0 8px" }}><button type="button" style={button} onClick={() => void importJd()} disabled={!!busy}>{busy === "importing" ? t("Đang lấy JD từ SR link…", "Reading the JD from the SR link…") : t("Lấy JD từ SR link", "Get the JD from the SR link")}</button></p>}
         <input type="file" accept="application/pdf,.pdf" aria-label={t("Chọn file JD (PDF)", "Choose JD PDF")} onChange={(event) => void pickJdPdf(event)} disabled={!!busy} />
         <textarea aria-label={t("Nội dung JD", "JD text")} value={jdDraft} onChange={(event) => setJdDraft(event.target.value)} rows={8} maxLength={20000} style={{ width: "100%", marginTop: 8, borderRadius: 5, border: "1px solid #bfccd9", padding: 8, font: "inherit" }} disabled={!!busy} />
         <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8 }}>
@@ -137,6 +159,7 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
           {jdDraft.trim().length > 0 && jdDraft.trim().length < 80 && <span style={{ color: "#922139" }}>{t("JD cần ít nhất 80 ký tự.", "The JD needs at least 80 characters.")}</span>}
         </div>
       </div> : <div>
+        {imported && <p role="status" style={{ margin: "0 0 8px", color: "#206a36", fontWeight: 600 }}>{t("Đã lấy JD từ SR link của Job.", "The JD was read from the Job's SR link.")}</p>}
         <strong>{match ? t("Đánh giá lại", "Re-assess") : t("Đánh giá CV bằng AI", "Assess the CV with AI")}</strong>
         <p style={{ margin: "4px 0 8px", color: "#526277" }}>{t("Chọn file CV (PDF) của ứng viên. Trước khi gửi, ATS xoá họ tên, email, SĐT, link, địa chỉ, ngày sinh… ngay trên máy. ATS không lưu nội dung CV, chỉ lưu kết quả.", "Choose the candidate's CV (PDF). Before sending, ATS removes name, email, phone, links, address, date of birth… on this computer. ATS does not store the CV text, only the result.")}</p>
         <input type="file" accept="application/pdf,.pdf" aria-label={t("Chọn CV để đánh giá (PDF)", "Choose CV to assess (PDF)")} onChange={(event) => void pickCv(event)} disabled={!!busy} />
