@@ -1,4 +1,5 @@
 // ATS V2 — AI CV↔JD matching (free API tiers only). Deploy with Verify JWT on.
+// CV from the candidate's stored Drive link: action drive_cv (service account GOOGLE_SERVICE_ACCOUNT_JSON, drive.readonly; files stay Restricted, shared only with it).
 // Privacy: CV text is redacted in the browser, redacted again here, never stored and never logged.
 // Providers are tried in order and skipped when their key is missing or their free quota is used up:
 //   GROQ_API_KEY → GEMINI_API_KEY → OPENROUTER_API_KEY   (optional *_MODEL overrides)
@@ -130,37 +131,97 @@ function docxText(bytes: Uint8Array) {
   if (!xml) return '';
   return decodeXml(strFromU8(xml).replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, ''));
 }
-async function fetchJdText(link: string): Promise<{ text?: string; problem?: 'BAD_LINK' | 'NOT_SHARED' | 'UNSUPPORTED' | 'EMPTY' }> {
+// ---- Google service account (optional secret GOOGLE_SERVICE_ACCOUNT_JSON): reads Restricted files shared with it ----
+let saToken: { value: string; until: number } | null = null;
+function serviceAccount(): { client_email: string; private_key: string } | null {
+  try {
+    const sa = JSON.parse(Deno.env.get('GOOGLE_SERVICE_ACCOUNT_JSON') || 'null');
+    return sa && typeof sa.client_email === 'string' && typeof sa.private_key === 'string' ? sa : null;
+  } catch { return null; }
+}
+const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function googleToken(): Promise<string | null> {
+  const sa = serviceAccount();
+  if (!sa) return null;
+  if (saToken && saToken.until > Date.now() + 60000) return saToken.value;
+  const now = Math.floor(Date.now() / 1000);
+  const enc = new TextEncoder();
+  const head = b64url(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const claim = b64url(enc.encode(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })));
+  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(`${head}.${claim}`)));
+  const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${head}.${claim}.${b64url(sig)}` }), signal: AbortSignal.timeout(15000) });
+  if (!res.ok) { console.error('google token failed', res.status); return null; }
+  const body = await res.json();
+  saToken = { value: body.access_token, until: Date.now() + (Number(body.expires_in) || 3600) * 1000 };
+  return saToken.value;
+}
+
+type DriveProblem = 'BAD_LINK' | 'NOT_SHARED' | 'UNSUPPORTED' | 'EMPTY' | 'SCANNED';
+async function bytesToText(bytes: Uint8Array): Promise<{ text?: string; html?: boolean; pdf?: boolean }> {
+  const head = strFromU8(bytes.slice(0, 5));
+  if (head.startsWith('%PDF')) {
+    const pdf = await getDocumentProxy(bytes);
+    const out = await extractText(pdf, { mergePages: true });
+    return { text: Array.isArray(out.text) ? out.text.join('\n') : String(out.text), pdf: true };
+  }
+  if (head.startsWith('PK')) return { text: docxText(bytes) };
+  const body = new TextDecoder().decode(bytes);
+  if (/^\s*<(?:!doctype|html)/i.test(body)) return { html: true };
+  return { text: body.replace(/^\uFEFF/, '') };
+}
+const tidy = (t: string) => t.replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+
+// Reads a Drive/Docs file: first with the service account (works for Restricted files shared with it), then as a public link.
+async function fetchDriveText(link: string, minChars: number): Promise<{ text?: string; problem?: DriveProblem }> {
   const file = driveFileId(link);
   if (!file) return { problem: 'BAD_LINK' };
+  let sawPdf = false;
+  const finish = async (bytes: Uint8Array): Promise<{ text?: string; problem?: DriveProblem } | null> => {
+    if (bytes.length > 15 * 1024 * 1024) return { problem: 'UNSUPPORTED' };
+    const got = await bytesToText(bytes);
+    if (got.html || got.text === undefined) return null;
+    if (got.pdf) sawPdf = true;
+    const text = tidy(got.text);
+    return text.length >= minChars ? { text: text.slice(0, 20000) } : { problem: got.pdf ? 'SCANNED' : 'EMPTY' };
+  };
+  const token = await googleToken().catch(() => null);
+  if (token) {
+    const auth = { Authorization: `Bearer ${token}` };
+    const api = `https://www.googleapis.com/drive/v3/files/${file.id}`;
+    try {
+      const meta = await fetch(`${api}?fields=mimeType,size&supportsAllDrives=true`, { headers: auth, signal: AbortSignal.timeout(15000) });
+      if (meta.ok) {
+        const { mimeType } = await meta.json();
+        const target = String(mimeType).startsWith('application/vnd.google-apps.document') ? `${api}/export?mimeType=text/plain` : `${api}?alt=media&supportsAllDrives=true`;
+        const res = await fetch(target, { headers: auth, signal: AbortSignal.timeout(20000) });
+        if (res.ok) { const r = await finish(new Uint8Array(await res.arrayBuffer())); if (r) return r; }
+      }
+    } catch (e) { console.error('drive api failed', e instanceof Error ? e.name : 'error'); }
+  }
   const tries = [
     ...(file.native ? [`https://docs.google.com/document/d/${file.id}/export?format=txt`] : []),
     `https://drive.google.com/uc?export=download&id=${file.id}`,
   ];
-  let sawHtml = false;
   for (const target of tries) {
     let res: Response;
     try { res = await fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(20000) }); } catch { continue; }
-    if (!res.ok) { if (res.status === 401 || res.status === 403 || res.status === 404) sawHtml = true; continue; }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.length > 15 * 1024 * 1024) return { problem: 'UNSUPPORTED' };
-    const head = strFromU8(bytes.slice(0, 5));
-    let text = '';
-    if (head.startsWith('%PDF')) {
-      const pdf = await getDocumentProxy(bytes);
-      const out = await extractText(pdf, { mergePages: true });
-      text = Array.isArray(out.text) ? out.text.join('\n') : String(out.text);
-    } else if (head.startsWith('PK')) {
-      text = docxText(bytes);
-    } else {
-      const body = new TextDecoder().decode(bytes);
-      if (/^\s*<(?:!doctype|html)/i.test(body)) { sawHtml = true; continue; }
-      text = body.replace(/^\uFEFF/, '');
-    }
-    text = text.replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-    return text.length >= 80 ? { text: text.slice(0, 20000) } : { problem: 'EMPTY' };
+    if (!res.ok) continue;
+    const r = await finish(new Uint8Array(await res.arrayBuffer()));
+    if (r) return r;
   }
-  return { problem: sawHtml ? 'NOT_SHARED' : 'UNSUPPORTED' };
+  return { problem: sawPdf ? 'SCANNED' : 'NOT_SHARED' };
+}
+const fetchJdText = (link: string) => fetchDriveText(link, 80);
+
+async function candidateCvLink(db: ReturnType<typeof createClient>, applicationId: string): Promise<{ link: string; name: string } | null> {
+  const { data: app } = await db.from('applications').select('candidate_id').eq('id', applicationId).maybeSingle();
+  if (!app?.candidate_id) return null;
+  const { data: doc } = await db.from('candidate_drive_documents').select('drive_url, drive_file_id, original_name').eq('candidate_id', app.candidate_id).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (doc) return { link: doc.drive_url || `https://drive.google.com/file/d/${doc.drive_file_id}/view`, name: doc.original_name || 'CV' };
+  const { data: old } = await db.from('candidate_documents').select('drive_url, drive_file_id').eq('candidate_id', app.candidate_id).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  return old ? { link: old.drive_url || `https://drive.google.com/file/d/${old.drive_file_id}/view`, name: 'CV' } : null;
 }
 
 function jdBlock(ctx: Record<string, unknown>) {
@@ -210,7 +271,24 @@ Deno.serve(async req => {
 
   if (input.action === 'get') {
     const { data: job } = await db.from('jobs').select('sr_drive_url, jd_drive_url').eq('id', context.job_id).maybeSingle();
-    return respond({ ...view(), context: { ...view().context, has_sr_link: !!(job?.jd_drive_url || job?.sr_drive_url) } });
+    const cv = await candidateCvLink(db, input.application_id as string);
+    return respond({ ...view(), context: { ...view().context, has_sr_link: !!(job?.jd_drive_url || job?.sr_drive_url), has_drive_cv: !!cv, drive_reader: context.can_run ? serviceAccount()?.client_email ?? null : null } });
+  }
+
+  if (input.action === 'drive_cv') {
+    if (!context.can_run) return respond({ error: 'Chỉ Admin hoặc TA phụ trách Job mới đọc được CV để đánh giá.' }, 403);
+    const cv = await candidateCvLink(db, input.application_id as string);
+    if (!cv) return respond({ error: 'Ứng viên chưa có link CV trong ATS. Hãy chọn file PDF.', field: 'cv' }, 409);
+    const got = await fetchDriveText(cv.link, 200);
+    if (!got.text) {
+      const reader = serviceAccount()?.client_email;
+      const share = reader ? `Hãy chia sẻ thư mục CV (quyền Người xem) cho ${reader}, rồi thử lại.` : 'Quản trị viên cần cấu hình tài khoản đọc CV (GOOGLE_SERVICE_ACCOUNT_JSON).';
+      const why = { BAD_LINK: 'Link CV không phải link file Google Drive hợp lệ.', NOT_SHARED: `ATS chưa mở được file CV. ${share} Hoặc chọn file PDF.`, UNSUPPORTED: 'Chưa đọc được loại file CV này (chỉ hỗ trợ PDF, Word .docx, Google Docs). Hãy chọn file PDF.', EMPTY: 'File CV không có đủ nội dung chữ.', SCANNED: 'CV là bản scan/ảnh nên chưa đọc được chữ. Hãy chọn file PDF có chữ hoặc dán nội dung.' } as const;
+      return respond({ error: why[got.problem ?? 'UNSUPPORTED'], field: 'cv' }, 422);
+    }
+    // Redacted here before it leaves the server; the browser shows it for review, then sends it to "evaluate" (redacted again).
+    const cvText = redactCvText(got.text, [String(context.candidate_name ?? '')]).slice(0, 14000);
+    return respond({ cv_text: cvText, file_name: cv.name.replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 120) });
   }
 
   if (input.action === 'import_sr_jd') {
@@ -221,7 +299,7 @@ Deno.serve(async req => {
     if (!link) return respond({ error: 'Job chưa có SR link hoặc JD link. Hãy dán JD.', field: 'jd' }, 409);
     const got = await fetchJdText(link);
     if (!got.text) {
-      const why = { BAD_LINK: 'SR link không phải link Google Drive/Docs hợp lệ.', NOT_SHARED: 'ATS chưa mở được SR link: file đang ở chế độ riêng tư. Trong Google Drive, bấm Chia sẻ > Quyền truy cập chung > "Bất kỳ ai có đường liên kết" (Người xem), rồi thử lại. Hoặc dán JD vào ô bên dưới.', UNSUPPORTED: 'Chưa đọc được loại file này (chỉ hỗ trợ Google Docs, Word .docx, PDF). Hãy dán JD vào ô bên dưới.', EMPTY: 'File SR không có đủ nội dung chữ để làm JD. Hãy dán JD vào ô bên dưới.' } as const;
+      const why = { BAD_LINK: 'SR link không phải link Google Drive/Docs hợp lệ.', NOT_SHARED: `ATS chưa mở được SR link: file đang ở chế độ riêng tư. Trong Google Drive, bấm Chia sẻ > Quyền truy cập chung > "Bất kỳ ai có đường liên kết" (Người xem), rồi thử lại${serviceAccount() ? ` (hoặc chia sẻ cho ${serviceAccount()!.client_email})` : ''}. Hoặc dán JD vào ô bên dưới.`, UNSUPPORTED: 'Chưa đọc được loại file này (chỉ hỗ trợ Google Docs, Word .docx, PDF). Hãy dán JD vào ô bên dưới.', EMPTY: 'File SR không có đủ nội dung chữ để làm JD. Hãy dán JD vào ô bên dưới.', SCANNED: 'File SR là bản scan/ảnh nên chưa đọc được chữ. Hãy dán JD vào ô bên dưới.' } as const;
       return respond({ error: why[got.problem ?? 'UNSUPPORTED'], field: 'jd' }, 422);
     }
     const { error } = await db.rpc('save_job_jd_text', { p_actor: user.id, p_job_id: context.job_id, p_jd_text: got.text });

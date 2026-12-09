@@ -4,7 +4,7 @@ export type AiMatch = {
   score: number; verdict: "STRONG" | "GOOD" | "PARTIAL" | "WEAK"; summary: string; strengths: string[]; gaps: string[];
   provider: string; model: string; cv_hash: string; jd_hash: string; created_at: string; created_by: string;
 };
-export type AiMatchContext = { job_id: string; job_title: string; can_run: boolean; has_jd: boolean; jd_text: string; jd_hash: string; providers_ready: number; has_sr_link?: boolean };
+export type AiMatchContext = { job_id: string; job_title: string; can_run: boolean; has_jd: boolean; jd_text: string; jd_hash: string; providers_ready: number; has_sr_link?: boolean; has_drive_cv?: boolean; drive_reader?: string | null };
 export type AiMatchView = { context: AiMatchContext; match: AiMatch | null; cached?: boolean };
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -24,6 +24,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 
 export const getAiMatch = (applicationId: string) => call<AiMatchView>({ action: "get", application_id: applicationId });
 export const importSrJd = (applicationId: string) => call<AiMatchView>({ action: "import_sr_jd", application_id: applicationId });
+export const readDriveCv = (applicationId: string) => call<{ cv_text: string; file_name: string }>({ action: "drive_cv", application_id: applicationId });
 export const saveJobJd = (applicationId: string, jdText: string) => call<AiMatchView>({ action: "save_jd", application_id: applicationId, jd_text: jdText });
 export const evaluateAiMatch = (applicationId: string, cvText: string, language: "vi" | "en", force = false) =>
   call<AiMatchView>({ action: "evaluate", application_id: applicationId, cv_text: cvText, language, force });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ElementType } from "react";
 import { ApiError } from "@/lib/supabase";
-import { evaluateAiMatch, getAiMatch, importSrJd, saveJobJd, type AiMatchView } from "@/lib/ai-match";
+import { evaluateAiMatch, getAiMatch, importSrJd, readDriveCv, saveJobJd, type AiMatchView } from "@/lib/ai-match";
 import { CvReadError, extractPdfLines } from "@/lib/cv-autofill";
 import { redactCvText } from "@/lib/cv-redact";
 import detailsStyles from "./application-details.module.css";
@@ -17,7 +17,7 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
   const t = (vi: string, eng: string) => (en ? eng : vi);
   const [view, setView] = useState<AiMatchView | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [busy, setBusy] = useState<"" | "reading" | "evaluating" | "saving-jd" | "importing">("");
+  const [busy, setBusy] = useState<"" | "reading" | "evaluating" | "saving-jd" | "importing" | "drive-cv">("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -83,6 +83,17 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
       if (text.length < 200) throw new Error(t("CV quá ngắn hoặc không đọc được chữ.", "The CV is too short or has no readable text."));
       setPending({ text, fileName: file.name }); setShowPreview(false);
     } catch (cause) { handle(cause); } finally { setBusy(""); }
+  }
+
+  // CV from the link already stored in ATS: the server reads it (service account) and returns it already redacted.
+  async function useDriveCv() {
+    const current = ticket.current;
+    setBusy("drive-cv"); setError(""); setPending(null);
+    try {
+      const got = await readDriveCv(applicationId);
+      if (current !== ticket.current) return;
+      setPending({ text: redactCvText(got.cv_text, [candidateName]), fileName: got.file_name || "CV" }); setShowPreview(false);
+    } catch (cause) { if (current === ticket.current) handle(cause); } finally { if (current === ticket.current) setBusy(""); }
   }
 
   async function evaluate(force = false) {
@@ -161,7 +172,8 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
       </div> : <div>
         {imported && <p role="status" style={{ margin: "0 0 8px", color: "#206a36", fontWeight: 600 }}>{t("Đã lấy JD từ SR link của Job.", "The JD was read from the Job's SR link.")}</p>}
         <strong>{match ? t("Đánh giá lại", "Re-assess") : t("Đánh giá CV bằng AI", "Assess the CV with AI")}</strong>
-        <p style={{ margin: "4px 0 8px", color: "#526277" }}>{t("Chọn file CV (PDF) của ứng viên. Trước khi gửi, ATS xoá họ tên, email, SĐT, link, địa chỉ, ngày sinh… ngay trên máy. ATS không lưu nội dung CV, chỉ lưu kết quả.", "Choose the candidate's CV (PDF). Before sending, ATS removes name, email, phone, links, address, date of birth… on this computer. ATS does not store the CV text, only the result.")}</p>
+        {ctx.has_drive_cv && <p style={{ margin: "4px 0 8px" }}><button type="button" style={button} onClick={() => void useDriveCv()} disabled={!!busy}>{busy === "drive-cv" ? t("Đang đọc CV đã lưu…", "Reading the stored CV…") : t("Dùng CV đã lưu trong ATS", "Use the CV stored in ATS")}</button></p>}
+        <p style={{ margin: "4px 0 8px", color: "#526277" }}>{ctx.has_drive_cv ? t("Hoặc chọn file CV (PDF) trên máy. ", "Or choose a CV file (PDF) from this computer. ") : t("Chọn file CV (PDF) của ứng viên. ", "Choose the candidate's CV (PDF). ")}{t("Trước khi gửi, ATS xoá họ tên, email, SĐT, link, địa chỉ, ngày sinh… và cho bạn xem lại nội dung. ATS không lưu nội dung CV, chỉ lưu kết quả.", "Before sending, ATS removes name, email, phone, links, address, date of birth… and lets you review the text. ATS does not store the CV text, only the result.")}</p>
         <input type="file" accept="application/pdf,.pdf" aria-label={t("Chọn CV để đánh giá (PDF)", "Choose CV to assess (PDF)")} onChange={(event) => void pickCv(event)} disabled={!!busy} />
         {pending && <div style={{ marginTop: 10 }}>
           <p style={{ margin: 0 }}>{t(`Đã đọc ${pending.fileName} và xoá thông tin cá nhân.`, `Read ${pending.fileName} and removed personal details.`)} <button type="button" style={linkButton} onClick={() => setShowPreview((v) => !v)}>{showPreview ? t("Ẩn nội dung sẽ gửi", "Hide what will be sent") : t("Xem nội dung sẽ gửi", "See what will be sent")}</button></p>
