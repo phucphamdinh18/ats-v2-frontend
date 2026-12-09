@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Job } from "../lib/policy";
 import type { ActivityEvent, ApplicationState } from "../lib/application-outcomes";
-import { actions, buildReport, problems, reportCsv, reportRange } from "../lib/recruitment-report";
+import { actions, buildReport, chunks, periodRange, problems, reportCsv } from "../lib/recruitment-report";
 
 const NOW = new Date("2026-12-09T03:00:00Z"); // Wed, week 50 in GMT+7
 const DAY = 86_400_000;
@@ -30,17 +30,36 @@ it("counts filled HC as hired plus accepted offers, capped by headcount", () => 
   expect(r.units.map((u) => [u.unit, u.remaining])).toEqual([["FIN", 1], ["ENG", 0]]);
 });
 
-it("uses the Pipeline weekly counting for 8 weeks and compares 4 vs 4 weeks", () => {
-  const r = buildReport(data, NOW);
-  expect(r.weeks).toHaveLength(8);
-  expect(r.weeks[7].start.getTime()).toBe(reportRange(NOW).current.getTime());
-  expect(r.newApplicants).toMatchObject({ now: 1, before: 4 });
+it("week view uses the Pipeline weekly counting and compares with the same days last week", () => {
+  const r = buildReport(data, NOW, "week");
+  expect(r.buckets).toHaveLength(8);
+  expect(r.buckets[7].bucket.start.getTime()).toBe(periodRange("week", NOW).start.getTime());
+  expect(r.hires.now).toBe(0);
+  expect(r.buckets[6].hired).toBe(1); // hired Sun 6/12, last week's column
+  expect(r.hires.before).toBe(0); // the comparison only covers Mon 30/11 → Wed 2/12, the same elapsed days
+});
+
+it("year view groups by month and compares year-to-date with the same days last year", () => {
+  const r = buildReport(data, NOW, "year");
+  expect(r.buckets.map((b) => b.bucket.kind)).toEqual(Array(12).fill("month"));
+  const range = periodRange("year", NOW);
+  expect(range.start.toISOString()).toBe("2025-12-31T17:00:00.000Z");
+  expect(range.prevEnd.getTime() - range.prevStart.getTime()).toBe(NOW.getTime() - range.start.getTime());
   expect(r.hires.now).toBe(1);
+  expect(r.newApplicants.now).toBe(5);
   expect(r.timeToHire.now).toBe(Math.round((NOW.getTime() - 3 * DAY - new Date("2026-10-01").getTime()) / DAY));
 });
 
+it("splits long ranges into calls the activity RPC accepts", () => {
+  const range = periodRange("year", NOW);
+  const parts = chunks(range.from, range.to);
+  expect(parts.length).toBe(3);
+  expect(parts.every(([a, b]) => b.getTime() - a.getTime() <= 360 * DAY)).toBe(true);
+  expect(parts[parts.length - 1][1].getTime()).toBe(range.to.getTime());
+});
+
 it("flags risk Jobs and builds problems and actions from ATS rules", () => {
-  const r = buildReport(data, NOW);
+  const r = buildReport(data, NOW, "week");
   expect(r.lateFeedback).toBe(1);
   expect(r.risks.map((x) => [x.job.id, x.kinds])).toEqual([["b", ["noNew"]]]);
   const kinds = problems(r).map((p) => p.kind);

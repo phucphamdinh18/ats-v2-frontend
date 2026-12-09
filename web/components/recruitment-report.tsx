@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, Info, RefreshCw } from "lucide-react";
 import type { Job } from "@/lib/policy";
-import { listApplicationStates, listJobActivity, outcomeError, weekLabel, isoWeek } from "@/lib/application-outcomes";
+import { listApplicationStates, listJobActivity, outcomeError, weekLabel, isoWeek, type ActivityEvent } from "@/lib/application-outcomes";
 import {
-  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, UNSET, actions, bottleneck, buildReport, jobsInScope, problems, reportCsv, reportRange,
-  stopLabel, unitOf, type Action, type FunnelStep, type JobData, type Problem, type Report, type RiskKind,
+  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, jobsInScope, periodRange, problems, reportCsv,
+  stopLabel, unitOf, type Action, type Period, type PeriodRange, type FunnelStep, type JobData, type Problem, type Report, type RiskKind,
 } from "@/lib/recruitment-report";
 import { useLanguage } from "./language";
 import styles from "./recruitment-report.module.css";
@@ -14,7 +14,17 @@ import styles from "./recruitment-report.module.css";
 const dash = "—";
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "±0");
 
-function copy(en: boolean) {
+const VN = 7 * 3600_000;
+const ymd = (d: Date) => { const l = new Date(d.getTime() + VN); return { y: l.getUTCFullYear(), m: l.getUTCMonth() + 1, d: l.getUTCDate() }; };
+const dm = (d: Date) => { const x = ymd(d); return `${x.d}/${x.m}`; };
+
+function copy(en: boolean, period: Period) {
+  const P = (en
+    ? { year: ["this year", "the same days last year", "Year"], quarter: ["this quarter", "the same days last quarter", "Quarter"], month: ["this month", "the same days last month", "Month"], week: ["this week", "the same days last week", "Week"] }
+    : { year: ["năm nay", "cùng kỳ năm trước", "Năm"], quarter: ["quý này", "cùng kỳ quý trước", "Quý"], month: ["tháng này", "cùng kỳ tháng trước", "Tháng"], week: ["tuần này", "cùng kỳ tuần trước", "Tuần"] })[period];
+  const [cur, prev] = P;
+  const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+  const per = period === "year" || period === "quarter" ? (en ? "month" : "tháng") : (en ? "week" : "tuần");
   const step: Record<FunnelStep["key"], string> = en
     ? { screen: "New → Screening", interview: "Screening → Interview", offer: "Interview → Offer", hire: "Offer → Hired" }
     : { screen: "Mới → Sơ loại", interview: "Sơ loại → Phỏng vấn", offer: "Phỏng vấn → Offer", hire: "Offer → Hired" };
@@ -23,61 +33,71 @@ function copy(en: boolean) {
     step, join,
     crumb: en ? "Recruitment · Jobs you can see" : "Tuyển dụng · các Job bạn được phân quyền",
     title: en ? "Recruitment report" : "Báo cáo tuyển dụng",
-    period: (w: number, label: string) => (en ? `Week ${w} (${label})` : `Tuần ${w} (${label})`),
-    compare: en ? "Compared with: previous 4 weeks" : "So với: 4 tuần trước đó",
+    periodTab: (p: Period) => ({ year: en ? "Year" : "Năm", quarter: en ? "Quarter" : "Quý", month: en ? "Month" : "Tháng", week: en ? "Week" : "Tuần" })[p],
+    periodName: (r: PeriodRange) => {
+      const s = ymd(r.start);
+      if (r.period === "year") return `${en ? "Year" : "Năm"} ${s.y}`;
+      if (r.period === "quarter") return `${en ? "Q" : "Quý "}${Math.floor((s.m - 1) / 3) + 1}/${s.y}`;
+      if (r.period === "month") return `${en ? "Month" : "Tháng"} ${s.m}/${s.y}`;
+      return `${en ? "Week" : "Tuần"} ${isoWeek(r.start).week} (${weekLabel(r.start)})`;
+    },
+    compare: (r: PeriodRange) => `${en ? "Compared with" : "So với"} ${prev} (${dm(r.prevStart)} – ${dm(new Date(r.prevEnd.getTime() - 1))})`,
+    bucket: (b: { start: Date; kind: "month" | "week" }) => (b.kind === "month" ? `${en ? "M" : "T"}${ymd(b.start).m}` : `W${isoWeek(b.start).week}`),
     unit: en ? "Department" : "Phòng ban", all: en ? "All" : "Tất cả", unset: en ? "Not set" : "Chưa có",
     refresh: en ? "Refresh" : "Cập nhật số liệu", loading: en ? "Loading ATS activity…" : "Đang tải hoạt động từ ATS…",
     empty: en ? "No open or recently closed Jobs match this filter." : "Không có Job đang tuyển hoặc mới đóng khớp bộ lọc.",
     headline: (r: Report, ps: Problem[], risks: number) => {
-      const lead = r.progress.hc === 0 ? (en ? "No open Jobs right now" : "Hiện không có Job đang tuyển")
-        : en ? `${r.progress.hc - r.progress.remaining}/${r.progress.hc} HC filled on ${r.jobs} open Jobs` : `Đã lấp ${r.progress.hc - r.progress.remaining}/${r.progress.hc} HC trên ${r.jobs} Job đang tuyển`;
+      const hired = en ? `${cur[0].toUpperCase() + cur.slice(1)}: ${r.hires.now} hired` : `${cur[0].toUpperCase() + cur.slice(1)} đã tuyển ${r.hires.now} người`;
+      const open = r.progress.hc === 0 ? (en ? "no open Jobs" : "không còn Job đang tuyển")
+        : en ? `${r.progress.remaining} HC still open on ${r.jobs} Jobs` : `còn ${r.progress.remaining} HC trên ${r.jobs} Job đang tuyển`;
+      const lead = `${hired}, ${open}`;
       const bits = ps.filter((p) => p.kind !== "market").slice(0, 2).map((p) => problemShort(p));
       const tail = risks ? (en ? `, so ${risks} Job${risks > 1 ? "s" : ""} need action this week` : `, nên ${risks} Job cần xử lý tuần này`) : "";
-      if (!bits.length) return `${lead}${en ? ", no clear bottleneck in the last 4 weeks" : ", chưa thấy điểm nghẽn rõ trong 4 tuần gần đây"}${tail}`;
+      if (!bits.length) return `${lead}${en ? ", no clear bottleneck " + cur : ", chưa thấy điểm nghẽn rõ " + cur}${tail}`;
       return `${lead}${en ? ", but " : ", nhưng "}${join(bits)}${tail}`;
     },
     problemShort, problemLong,
     sub: (a: Action[]) => (a.length ? `${en ? "This week" : "Tuần này cần"}: ${join(a.map((x) => actionTitle(x).toLowerCase()))}.` : en ? "No urgent action from the ATS rules. Keep the weekly rhythm." : "Không có việc khẩn theo quy tắc ATS. Tiếp tục nhịp tuần."),
     context: (r: Report) => en
-      ? `${r.jobs} open Jobs with ${r.progress.hc} HC. Filled ${r.progress.hc - r.progress.remaining} (${r.progress.hired} hired, ${r.progress.waiting} waiting onboard), ${r.progress.remaining} remain.`
-      : `${r.jobs} Job đang tuyển với ${r.progress.hc} HC. Đã lấp ${r.progress.hc - r.progress.remaining} (${r.progress.hired} hired, ${r.progress.waiting} chờ onboard), còn ${r.progress.remaining} HC.`,
+      ? `${cap(cur)}: ${r.requested} HC requested, ${r.hires.now} hired. Now ${r.jobs} open Jobs with ${r.progress.hc} HC: ${r.progress.hc - r.progress.remaining} filled (${r.progress.hired} hired, ${r.progress.waiting} waiting onboard), ${r.progress.remaining} remain.`
+      : `${cap(cur)}: ${r.requested} HC yêu cầu, đã tuyển ${r.hires.now} người. Hiện có ${r.jobs} Job đang tuyển với ${r.progress.hc} HC: đã lấp ${r.progress.hc - r.progress.remaining} (${r.progress.hired} hired, ${r.progress.waiting} chờ onboard), còn ${r.progress.remaining} HC.`,
     scr: en ? ["Situation", "Complication", "Resolution"] : ["Bối cảnh", "Vấn đề", "Giải pháp"],
-    noProblem: en ? "No signal crossed the alert thresholds in the last 4 weeks." : "Chưa có chỉ số nào vượt ngưỡng cảnh báo trong 4 tuần gần đây.",
+    noProblem: en ? `No signal crossed the alert thresholds ${cur}.` : `Chưa có chỉ số nào vượt ngưỡng cảnh báo ${cur}.`,
     kpi: {
       remaining: en ? "HC remaining" : "HC còn phải tuyển", remainingSub: (w: number, j: number) => (en ? `${w} waiting onboard · ${j} Jobs` : `${w} chờ onboard · ${j} Job`),
-      newApps: en ? "New candidates, 4 weeks" : "Ứng viên mới 4 tuần",
+      newApps: en ? `New candidates ${cur}` : `Ứng viên mới ${cur}`, hired: en ? `Hired ${cur}` : `Đã tuyển ${cur}`, requested: (n: number) => (en ? `${n} HC requested ${cur}` : `${n} HC yêu cầu ${cur}`),
       late: en ? `Waiting feedback > ${FEEDBACK_DAYS} days` : `Chờ feedback quá ${FEEDBACK_DAYS} ngày`, lateSub: (n: number) => (en ? `of ${n} active candidates` : `trên ${n} ứng viên đang xử lý`),
       tth: en ? "Avg. time to hire" : "Thời gian tuyển TB", days: (d: number) => (en ? `${d} days` : `${d} ngày`),
-      vsBefore: en ? "vs previous 4 weeks" : "so với 4 tuần trước", noHire: en ? "No hires in the last 4 weeks" : "Chưa có hired trong 4 tuần",
+      vsBefore: en ? `vs ${prev}` : `so với ${prev}`, noPrev: en ? `No ATS data for ${prev}` : `Chưa có dữ liệu ATS ${prev}`, noHire: en ? `No hires ${cur}` : `Chưa có người được tuyển ${cur}`,
     },
     trendTitle: (r: Report) => {
       const p = r.newApplicants.pct, { now: a, before: b } = r.newApplicants;
-      if (b < MIN_TREND && a < MIN_TREND) return en ? `${a} new candidates in the last 4 weeks, ${b} in the 4 weeks before` : `${a} ứng viên mới trong 4 tuần gần nhất, ${b} trong 4 tuần trước`;
-      if (p == null) return en ? "Weekly activity, last 8 weeks" : "Hoạt động theo tuần, 8 tuần gần nhất";
+      if (b < MIN_TREND && a < MIN_TREND) return en ? `${a} new candidates ${cur}, ${b} in ${prev}` : `${a} ứng viên mới ${cur}, ${b} trong ${prev}`;
+      if (p == null || !r.previous.events.length) return en ? `Activity per ${per}, ${cur}` : `Hoạt động theo ${per}, ${cur}`;
       if (Math.abs(p) < 10) return en ? "New candidate flow is stable" : "Lượng ứng viên mới ổn định";
-      return en ? `New candidates ${p < 0 ? "down" : "up"} ${Math.abs(p)}% vs the previous 4 weeks` : `Ứng viên mới ${p < 0 ? "giảm" : "tăng"} ${Math.abs(p)}% so với 4 tuần trước`;
+      return en ? `New candidates ${p < 0 ? "down" : "up"} ${Math.abs(p)}% vs ${prev}` : `Ứng viên mới ${p < 0 ? "giảm" : "tăng"} ${Math.abs(p)}% so với ${prev}`;
     },
-    trendSub: en ? "Candidates per week · counted like Pipeline › Weekly" : "Số ứng viên theo tuần · đếm như Pipeline › Theo tuần",
+    trendSub: (p: Period) => (p === "year" || p === "quarter" ? (en ? "Candidates per month · same counting as Pipeline › Weekly" : "Số ứng viên theo tháng · cùng cách đếm với Pipeline › Theo tuần") : en ? "Candidates per week · counted like Pipeline › Weekly" : "Số ứng viên theo tuần · đếm như Pipeline › Theo tuần"),
     series: en ? ["New", "Interviewed", "Offer", "Hired"] : ["Ứng viên mới", "Đã phỏng vấn", "Offer", "Hired"],
     small: en ? "Too few candidates for a reliable rate" : "Quá ít ứng viên để tính tỷ lệ",
     funnelTitle: (s: FunnelStep | null) => (s ? (s.diff != null && s.diff <= -5 ? (en ? `Bottleneck: ${step[s.key]}` : `Nút nghẽn ở bước ${step[s.key]}`) : en ? `Lowest rate: ${step[s.key]}` : `Tỷ lệ thấp nhất ở bước ${step[s.key]}`) : en ? "Stage conversion" : "Tỷ lệ chuyển bước"),
-    funnelSub: en ? "Next-step count ÷ previous-step count, last 4 weeks vs previous 4 · % · needs at least 3 candidates" : "Số lượt bước sau ÷ bước trước, 4 tuần gần nhất so với 4 tuần trước · % · cần ít nhất 3 ứng viên",
-    recent: en ? "Last 4 weeks" : "4 tuần gần nhất", earlier: en ? "Previous 4 weeks" : "4 tuần trước",
+    funnelSub: en ? `Next-step count ÷ previous-step count, ${cur} vs ${prev} · % · needs at least 3 candidates` : `Số lượt bước sau ÷ bước trước, ${cur} so với ${prev} · % · cần ít nhất 3 ứng viên`,
+    recent: cur[0].toUpperCase() + cur.slice(1), earlier: prev[0].toUpperCase() + prev.slice(1),
     pts: en ? "pts" : "đ",
     stopsTitle: (r: Report) => {
       const total = r.stops.reduce((n, s) => n + s.count, 0);
-      if (!total) return en ? "No candidates stopped in the last 4 weeks" : "Chưa có ứng viên dừng trong 4 tuần gần đây";
+      if (!total) return en ? `No candidates stopped ${cur}` : `Chưa có ứng viên dừng ${cur}`;
       const market = r.stops.filter((s) => s.market).reduce((n, s) => n + s.count, 0);
       if (market / total >= 0.3) return en ? `${market} of ${total} stopped over pay or a competing offer` : `${market} trên ${total} ứng viên dừng vì lương hoặc offer khác`;
       return en ? `Top reason: ${stopLabel(r.stops[0].key, en)} (${r.stops[0].count} of ${total})` : `Lý do dừng nhiều nhất: ${stopLabel(r.stops[0].key, en)} (${r.stops[0].count}/${total})`;
     },
-    stopsSub: en ? "Stop reasons, last 4 weeks · from Reject / Withdraw in ATS · red = pay or competing offer" : "Lý do dừng 4 tuần gần nhất · từ thao tác Từ chối / Rút hồ sơ · màu đỏ = lương hoặc offer khác",
+    stopsSub: en ? `Stop reasons ${cur} · from Reject / Withdraw in ATS · red = pay or competing offer` : `Lý do dừng ${cur} · từ thao tác Từ chối / Rút hồ sơ · màu đỏ = lương hoặc offer khác`,
     unitsTitle: (r: Report, label: (k: string) => string) => {
       const top = r.units[0];
       if (!top || !top.remaining) return en ? "All open HC are filled" : "Đã lấp đủ HC của các Job đang tuyển";
       return en ? `${label(top.unit)} holds ${top.remaining} of ${r.progress.remaining} remaining HC` : `${label(top.unit)} còn ${top.remaining} trên ${r.progress.remaining} HC chưa lấp`;
     },
-    unitsSub: en ? "HC by department · open and on-hold Jobs" : "HC theo phòng ban · Job đang tuyển và tạm dừng",
+    unitsSub: en ? `HC by department · open Jobs plus Jobs opened or closed ${cur}` : `HC theo phòng ban · Job đang tuyển và Job mở hoặc đóng ${cur}`,
     lgHiredU: "Hired", lgWaiting: en ? "Waiting onboard" : "Chờ onboard", lgRemaining: en ? "Remaining" : "Còn lại",
     left: (n: number, hc: number) => (en ? `${n} left / ${hc}` : `còn ${n} / ${hc}`),
     riskTitle: (n: number) => (n ? (en ? `${n} Job${n > 1 ? "s" : ""} need action this week` : `${n} Job cần xử lý tuần này`) : en ? "No Job at risk" : "Không có Job rủi ro"),
@@ -101,7 +121,7 @@ function copy(en: boolean) {
     return en ? `${p.count}/${p.total} stopped over pay or another offer` : `${p.count}/${p.total} ứng viên dừng vì lương hoặc offer khác`;
   }
   function problemLong(p: Problem, r: Report): string {
-    if (p.kind === "newDrop") return en ? `New candidates in the last 4 weeks fell from ${r.newApplicants.before} to ${r.newApplicants.now}.` : `Ứng viên mới 4 tuần gần nhất giảm từ ${r.newApplicants.before} xuống ${r.newApplicants.now}.`;
+    if (p.kind === "newDrop") return en ? `New candidates fell from ${r.newApplicants.before} (${prev}) to ${r.newApplicants.now} (${cur}).` : `Ứng viên mới giảm từ ${r.newApplicants.before} (${prev}) xuống ${r.newApplicants.now} (${cur}).`;
     if (p.kind === "funnel") return en ? `${step[p.step]} fell from ${p.before}% to ${p.now}%.` : `Tỷ lệ ${step[p.step]} giảm từ ${p.before}% xuống ${p.now}%.`;
     return problemShort(p).replace(/^./, (c) => c.toUpperCase()) + ".";
   }
@@ -120,8 +140,8 @@ async function loadAll(jobs: Job[], from: Date, to: Date, alive: () => boolean):
   const worker = async () => {
     while (i < jobs.length && alive()) {
       const job = jobs[i++];
-      const [states, events] = await Promise.all([listApplicationStates(job.id), listJobActivity(job.id, from, to)]);
-      out.push({ job, states, events });
+      const [states, ...parts] = await Promise.all([listApplicationStates(job.id), ...chunks(from, to).map(([a, b]) => listJobActivity(job.id, a, b))]);
+      out.push({ job, states, events: (parts as ActivityEvent[][]).flat() });
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, worker));
@@ -131,35 +151,39 @@ async function loadAll(jobs: Job[], from: Date, to: Date, alive: () => boolean):
 export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; onRefresh?: () => Promise<unknown> | void }) {
   const { locale } = useLanguage();
   const en = locale === "en";
-  const t = copy(en);
+  const [period, setPeriod] = useState<Period>("year");
+  const t = copy(en, period);
   const [unit, setUnit] = useState("ALL");
   const [data, setData] = useState<JobData[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const ticket = useRef(0);
-  const range = useMemo(() => reportRange(now), [now]);
-  const scope = useMemo(() => jobsInScope(jobs, range.from, "ALL"), [jobs, range.from]);
+  /** One load covers every period: the year view's range (this and last year) contains the others. */
+  const loadRange = useMemo(() => periodRange("year", now), [now]);
+  const range = useMemo(() => periodRange(period, now), [period, now]);
+  const scope = useMemo(() => jobsInScope(jobs, loadRange.from, loadRange.to), [jobs, loadRange]);
   const load = useCallback(async () => {
     const mine = ++ticket.current;
     setBusy(true); setError("");
     try {
-      const result = await loadAll(scope, range.from, range.to, () => mine === ticket.current);
+      const from = new Date(Math.min(loadRange.from.getTime(), periodRange("week", now).from.getTime()));
+      const result = await loadAll(scope, from, loadRange.to, () => mine === ticket.current);
       if (mine === ticket.current) setData(result);
     } catch (cause) {
       if (mine === ticket.current) setError(outcomeError(cause, en));
     } finally {
       if (mine === ticket.current) setBusy(false);
     }
-  }, [scope, range.from, range.to, en]);
+  }, [scope, loadRange, now, en]);
   useEffect(() => { void load(); return () => { ticket.current++; }; }, [load]);
 
   const units = useMemo(() => [...new Set(jobs.filter((j) => ACTIVE_JOB.has(j.status)).map(unitOf))].sort(), [jobs]);
   const label = (k: string) => (k === UNSET ? t.unset : k);
-  const report = useMemo(() => (data ? buildReport(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now) : null), [data, unit, now]);
+  const report = useMemo(() => (data ? buildReport(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : null), [data, unit, now, period]);
   const ps = useMemo(() => (report ? problems(report) : []), [report]);
+  const hasPrev = !!report?.previous.events.length;
   const acts = useMemo(() => (report ? actions(report) : []), [report]);
-  const week = isoWeek(range.current);
 
   const exportCsv = () => {
     if (!report) return;
@@ -173,8 +197,11 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
     <header className={styles.top}>
       <div className={styles.crumb}>{t.crumb}</div>
       <div className={styles.bar}>
-        <span className={styles.chip}>{t.period(week.week, weekLabel(range.current))}</span>
-        <span className={styles.chip}>{t.compare}</span>
+        <div className={styles.tabs} role="tablist" aria-label={t.title}>
+          {PERIODS.map((p) => <button key={p} type="button" role="tab" aria-selected={p === period} className={p === period ? styles.tabOn : undefined} onClick={() => setPeriod(p)}>{t.periodTab(p)}</button>)}
+        </div>
+        <span className={styles.chip}><b>{t.periodName(range)}</b></span>
+        <span className={styles.chip}>{t.compare(range)}</span>
         <label className={styles.select}><span>{t.unit}</span>
           <select value={unit} onChange={(e) => setUnit(e.target.value)}>
             <option value="ALL">{t.all}</option>
@@ -189,7 +216,7 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
 
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {!report && !error && <p className={styles.muted}>{t.loading}</p>}
-    {report && !report.jobs && !report.weeks.some((w) => w.events.length) && <p className={styles.muted}>{t.empty}</p>}
+    {report && !report.jobs && !report.current.events.length && <p className={styles.muted}>{t.empty}</p>}
 
     {report && <>
       <div className={styles.hero}>
@@ -203,8 +230,9 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
       </div>
 
       <div className={styles.kpis}>
+        <Kpi label={t.kpi.hired} value={String(report.hires.now)} sub={hasPrev ? `${signed(report.hires.diff)} ${t.kpi.vsBefore}` : t.kpi.noPrev} tone={hasPrev ? tone(report.hires.diff, true) : undefined} note={report.requested ? t.kpi.requested(report.requested) : undefined}/>
         <Kpi label={t.kpi.remaining} value={String(report.progress.remaining)} sub={t.kpi.remainingSub(report.progress.waiting, report.jobs)}/>
-        <Kpi label={t.kpi.newApps} value={String(report.newApplicants.now)} sub={`${signed(report.newApplicants.diff)} ${t.kpi.vsBefore}`} tone={tone(report.newApplicants.diff, true)}/>
+        <Kpi label={t.kpi.newApps} value={String(report.newApplicants.now)} sub={hasPrev ? `${signed(report.newApplicants.diff)} ${t.kpi.vsBefore}` : t.kpi.noPrev} tone={hasPrev ? tone(report.newApplicants.diff, true) : undefined}/>
         <Kpi label={t.kpi.late} value={String(report.lateFeedback)} sub={t.kpi.lateSub(report.activeCandidates)} tone={report.lateFeedback ? "bad" : undefined}/>
         <Kpi label={t.kpi.tth} value={report.timeToHire.now == null ? dash : t.kpi.days(report.timeToHire.now)}
           sub={report.timeToHire.now == null ? t.kpi.noHire : report.timeToHire.before == null ? t.kpi.vsBefore + ": " + dash : `${signed(report.timeToHire.now - report.timeToHire.before)} ${en ? "days" : "ngày"} ${t.kpi.vsBefore}`}
@@ -212,8 +240,8 @@ export default function RecruitmentReport({ jobs, onRefresh }: { jobs: Job[]; on
       </div>
 
       <div className={styles.grid2}>
-        <Panel title={t.trendTitle(report)} sub={t.trendSub}>
-          <Trend report={report}/>
+        <Panel title={t.trendTitle(report)} sub={t.trendSub(period)}>
+          <Trend report={report} label={t.bucket}/>
           <div className={styles.legend}>{t.series.map((name, i) => <span key={name}><i className={styles[`s${i}`]}/>{name}</span>)}</div>
         </Panel>
         <Panel title={t.funnelTitle(bottleneck(report.funnel))} sub={t.funnelSub}>
@@ -292,26 +320,26 @@ function tone(diff: number, higherIsBetter: boolean): "good" | "bad" | undefined
   return (diff > 0) === higherIsBetter ? "good" : "bad";
 }
 
-function Kpi({ label, value, sub, tone: kind }: { label: string; value: string; sub: string; tone?: "good" | "bad" }) {
-  return <div className={styles.kpi}><span>{label}</span><strong>{value}</strong><small className={kind ? styles[`pill${kind === "good" ? "Good" : "Bad"}`] : undefined}>{sub}</small></div>;
+function Kpi({ label, value, sub, tone: kind, note }: { label: string; value: string; sub: string; tone?: "good" | "bad"; note?: string }) {
+  return <div className={styles.kpi}><span>{label}</span><strong>{value}</strong><small className={kind ? styles[`pill${kind === "good" ? "Good" : "Bad"}`] : undefined}>{sub}</small>{note && <em>{note}</em>}</div>;
 }
 
 function Panel({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   return <section className={styles.panel} aria-label={title}><h2>{title}</h2><p className={styles.panelSub}>{sub}</p>{children}</section>;
 }
 
-function Trend({ report }: { report: Report }) {
+function Trend({ report, label }: { report: Report; label: (b: { start: Date; kind: "month" | "week" }) => string }) {
   const keys = ["newApplicants", "interviewed", "offers", "hired"] as const;
-  const max = Math.max(1, ...report.weeks.flatMap((w) => keys.map((k) => w[k])));
-  return <div className={styles.cols} role="img" aria-label="Weekly activity">
-    {report.weeks.map((w) => <div key={w.start.getTime()} className={styles.col}>
+  const max = Math.max(1, ...report.buckets.flatMap((w) => keys.map((k) => w[k])));
+  return <div className={styles.cols} style={{ gridTemplateColumns: `repeat(${report.buckets.length},minmax(0,1fr))` }} role="img" aria-label="Activity per period">
+    {report.buckets.map((w) => <div key={w.bucket.start.getTime()} className={styles.col}>
       <div className={styles.colBars}>
         {keys.map((k, i) => <div key={k} className={styles.colBar}>
           {w[k] > 0 && <span>{w[k]}</span>}
           <i className={styles[`s${i}`]} style={{ height: `${(w[k] / max) * 100}%` }}/>
         </div>)}
       </div>
-      <small>W{isoWeek(w.start).week}</small>
+      <small>{label(w.bucket)}</small>
     </div>)}
   </div>;
 }

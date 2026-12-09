@@ -172,7 +172,10 @@ const uniq = (events: ActivityEvent[]) => new Set(events.map((e) => e.applicatio
 
 /** One candidate counts once per metric per week. */
 export function summarizeWeek(events: ActivityEvent[], start: Date): WeekStats {
-  const end = addWeeks(start, 1);
+  return summarizeRange(events, start, addWeeks(start, 1));
+}
+/** Same counting as summarizeWeek for any [start, end) range: one candidate counts once per metric in the range. */
+export function summarizeRange(events: ActivityEvent[], start: Date, end: Date): WeekStats {
   const inWeek = events.filter((e) => { const t = new Date(e.at).getTime(); return t >= start.getTime() && t < end.getTime(); });
   const of = (...kinds: ActivityKind[]) => inWeek.filter((e) => kinds.includes(e.kind));
   const rounds = new Map<number, RoundStats>();

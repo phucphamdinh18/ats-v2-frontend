@@ -20,7 +20,7 @@
 .scr>div{padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--card);border-top:3px solid var(--blue)}
 .scr b{display:flex;align-items:center;gap:6px;font-size:var(--ats-font-meta);font-weight:800;margin-bottom:6px;color:var(--navy)}
 .scr ul{padding-left:18px}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .kpi{display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--card);padding:14px 16px}
 .kpi span{font-size:var(--ats-font-meta);font-weight:700;color:#425166}
 .kpi strong{font-size:30px;line-height:1.2;font-weight:800;white-space:nowrap;color:var(--navy)}
@@ -90,3 +90,29 @@
 .swPy{background:var(--py)}
 .segWait{background:var(--teal)}
 .segLeft{background:var(--py)}
+/* ---------- Bosch look: flat, square corners, no shadows, grey surfaces, Bosch blue for interaction, supergraphic strip ---------- */
+.root{--line:#dfe2e4;--ink:#2e3033;--muted:#595e62;--card:none;--navy:#2e3033}
+.hero,.scr>div,.kpi,.panel,.appendix,.actions>div,.chip,.chip2,.pillGood,.pillBad,.badge,.select select,.action,.track,.stack,.now,.stopMarket,.stopOther,.colBar i{border-radius:0!important;box-shadow:none!important}
+.hero{border:0;background:#fff;padding:22px 24px 18px}
+.hero h1{color:#2e3033;font-weight:700}
+.scr>div{background:#eff1f2;border:0;border-top:3px solid var(--blue)}
+.kpi{background:#eff1f2;border:0;padding:14px 16px}
+.kpi strong{color:#2e3033}
+.kpi em{font-style:normal;font-size:var(--ats-font-meta);color:var(--muted);margin-top:4px}
+.panel{border:0;background:#fff}
+.panel h2{color:#2e3033;font-weight:700}
+.appendix{border:0!important}
+.actions>div{background:#eff1f2;border:0;border-left:4px solid var(--blue)}
+.badge{background:#2e3033}
+.chip{background:#eff1f2;border:0;color:#2e3033}
+.chip2{background:#ffdf95;color:#2e3033}
+.pillGood{background:#b8efc9}.pillBad{background:#ffd9d9}
+.pillGood{color:#00512a!important}.pillBad{color:#9e0010!important}
+.action{border:1px solid var(--blue);color:var(--blue)}
+.action:hover{background:#d1e4ff}
+.select select{border:0;border-bottom:1px solid #595e62;background:#eff1f2}
+.tabs{display:flex;border-bottom:1px solid #c1c7cc}
+.tabs button{min-height:40px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:none;color:#2e3033;font-weight:700;cursor:pointer}
+.tabs button:hover{color:var(--blue)}
+.tabOn{border-bottom-color:var(--blue)!important;color:var(--blue)!important}
+.table th{background:#eff1f2!important;border-bottom:1px solid #2e3033!important;color:#2e3033}
