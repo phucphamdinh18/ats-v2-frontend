@@ -156,6 +156,12 @@ Database TEST: `docs/migrations/20261208_ats_logic_guards.sql` (chạy SAU `2026
 7. **Tăng HC mở lại Job:** Job đã đóng vì đủ người, tăng Số HC thì tự chuyển lại Đang tuyển.
 Ba cách đếm Offer là có chủ đích: Pipeline = đang ở Offer, tab Offers = số đề xuất, Report = đã từng tới Offer.
 
+### 09/12 – Quyền Admin trên Job (đã kiểm tra, không cần sửa DB)
+- Admin (`app_users.is_admin = true`, ví dụ phuc.phamdinh18@gmail.com) thấy và thao tác được MỌI Job mà không cần được gán vào Job. Đã kiểm tra trên TEST bằng tài khoản Admin không có `job_memberships`: RLS `jobs_read`/`applications_read`/`candidates_read` có `ats_private.is_admin()`; các helper `can_manage_application_job`, `can_view_application_job`, `offer_manager`, `job_recruiting_read_allowed` đều cho ADMIN qua; `list_job_overview`, `ats_job_funnel`, `list_applications`, `get_application_detail`, `ats_application_states`, ghi chú, roster… đều trả dữ liệu cho cả 5 Job.
+- Frontend: Admin không tải `job_memberships`, `canManageApplicationStages` trả true cho ADMIN.
+- Cố ý vẫn theo người được chỉ định (không phải giới hạn xem Job): duyệt Job (`ats_decide_job_approval`: đúng người duyệt được chọn), duyệt Offer (`decide_offer_workflow`: đúng approver), chấm feedback phỏng vấn (người trong panel). Muốn Admin duyệt thay thì cần Peter quyết định.
+- Khi thêm RPC mới có kiểm tra quyền theo Job: luôn cho ADMIN qua (dùng `ats_private.is_admin()` hoặc `can_manage_application_job`).
+
 ## 4. Nên làm tiếp
 
 ### Việc gần
