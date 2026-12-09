@@ -5,14 +5,12 @@ import { AlertTriangle, CheckCircle2, Download, Info, Printer, RefreshCw } from 
 import type { Job } from "@/lib/policy";
 import { listApplicationStates, listJobActivity, outcomeError, weekLabel, isoWeek, type ActivityEvent } from "@/lib/application-outcomes";
 import {
-  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, jobsInScope, periodRange, problems, reportCsv,
+  ACTIVE_JOB, FEEDBACK_DAYS, LONG_OPEN_DAYS, MIN_TREND, NO_NEW_DAYS, PERIODS, UNSET, actions, bottleneck, buildReport, chunks, departmentCompare, jobsInScope, periodRange, problems, reportCsv,
   stopLabel, unitOf, type Action, type Period, type PeriodRange, type FunnelStep, type JobData, type Problem, type Report, type RiskKind,
 } from "@/lib/recruitment-report";
 import { useLanguage } from "./language";
 import styles from "./recruitment-report.module.css";
-import AdminReportExtras from "./admin-report-extras";
-import { adminOverview, jobsForPerson, type AdminOverview } from "@/lib/admin-overview";
-import { isMissingFunction } from "@/lib/application-outcomes";
+
 
 const dash = "—";
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "±0");
@@ -157,11 +155,6 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
   const [period, setPeriod] = useState<Period>("year");
   const t = copy(en, period);
   const [unit, setUnit] = useState("ALL");
-  /** Admin only: filter by TA / Hiring Manager and the per-person section (Peter, 2026-12-09). */
-  const [ta, setTa] = useState("ALL");
-  const [hm, setHm] = useState("ALL");
-  const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [overviewError, setOverviewError] = useState("");
   const [data, setData] = useState<JobData[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -185,26 +178,13 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
     }
   }, [scope, loadRange, now, en]);
   useEffect(() => { void load(); return () => { ticket.current++; }; }, [load]);
-  useEffect(() => {
-    if (!admin) return;
-    let alive = true;
-    setOverviewError("");
-    adminOverview(range.start, new Date(Math.min(range.end.getTime(), now.getTime() + 86_400_000)))
-      .then((d) => { if (alive) setOverview(d); })
-      .catch((cause) => { if (alive) setOverviewError(isMissingFunction(cause)
-        ? (en ? "The Admin section needs the TEST database update (admin_overview_20261209.sql)." : "Phần của Admin cần chạy bản cập nhật database TEST (admin_overview_20261209.sql).")
-        : outcomeError(cause, en)); });
-    return () => { alive = false; };
-  }, [admin, range, now, en]);
-  const keep = useMemo(() => (admin ? jobsForPerson(overview, ta, hm) : null), [admin, overview, ta, hm]);
-  const personOptions = (ids: (p: AdminOverview["job_people"][number]) => string[]) => overview
-    ? [...new Set(overview.job_people.flatMap(ids))].map((id) => ({ id, name: overview.people[id] || id })).sort((a, b) => a.name.localeCompare(b.name))
-    : [];
 
   /** Every department with a Job in this report, closed Jobs too (Peter, 2026-12-09). */
   const units = useMemo(() => [...new Set(scope.map(unitOf))].sort(), [scope]);
   const label = (k: string) => (k === UNSET ? t.unset : k);
-  const report = useMemo(() => (data ? buildReport(data.filter((d) => (unit === "ALL" || unitOf(d.job) === unit) && (!keep || keep.has(d.job.id))), now, period) : null), [data, unit, keep, now, period]);
+  const report = useMemo(() => (data ? buildReport(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : null), [data, unit, now, period]);
+  /** Head view: every department, this period vs the same days of the previous one (Peter, 2026-12-09). */
+  const departments = useMemo(() => (data ? departmentCompare(data.filter((d) => unit === "ALL" || unitOf(d.job) === unit), now, period) : []), [data, unit, now, period]);
   const ps = useMemo(() => (report ? problems(report) : []), [report]);
   const hasPrev = !!report?.previous.events.length;
   const acts = useMemo(() => (report ? actions(report) : []), [report]);
@@ -232,20 +212,6 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
             {units.map((u) => <option key={u} value={u}>{label(u)}</option>)}
           </select>
         </label>
-        {admin && overview && <>
-          <label className={styles.select}><span>TA</span>
-            <select value={ta} onChange={(e) => setTa(e.target.value)}>
-              <option value="ALL">{t.all}</option>
-              {personOptions((p) => p.ta).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-            </select>
-          </label>
-          <label className={styles.select}><span>Hiring Manager</span>
-            <select value={hm} onChange={(e) => setHm(e.target.value)}>
-              <option value="ALL">{t.all}</option>
-              {personOptions((p) => p.hm).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-            </select>
-          </label>
-        </>}
         {admin && <button type="button" className={styles.action} data-no-print="" onClick={() => window.print()}>
           <Printer size={14} aria-hidden="true"/>{en ? "Export PDF" : "Xuất PDF"}
         </button>}
@@ -279,6 +245,31 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
           sub={report.timeToHire.now == null ? t.kpi.noHire : report.timeToHire.before == null ? t.kpi.vsBefore + ": " + dash : `${signed(report.timeToHire.now - report.timeToHire.before)} ${en ? "days" : "ngày"} ${t.kpi.vsBefore}`}
           tone={report.timeToHire.now != null && report.timeToHire.before != null ? tone(report.timeToHire.now - report.timeToHire.before, false) : undefined}/>
       </div>
+
+      <Panel title={en ? "Departments: this period vs the same days before" : "Theo Department: kỳ này so với cùng kỳ trước"}
+        sub={`${t.periodName(range)} · ${t.compare(range)}`}>
+        {departments.length ? <div className={styles.scroll}><table className={styles.table}>
+          <thead><tr>
+            <th>{en ? "Department" : "Department"}</th>
+            <th className={styles.numCell}>{en ? "Hired" : "Hired"}</th>
+            <th className={styles.numCell}>{en ? "New candidates" : "Ứng viên mới"}</th>
+            <th className={styles.numCell}>{en ? "Interviewed" : "Đã phỏng vấn"}</th>
+            <th className={styles.numCell}>Offer</th>
+            <th className={styles.numCell}>{en ? "Jobs hiring" : "Job đang tuyển"}</th>
+            <th className={styles.numCell}>{en ? "HC still open" : "HC còn thiếu"}</th>
+          </tr></thead>
+          <tbody>{departments.map((u) => <tr key={u.unit}>
+            <td><b>{label(u.unit)}</b></td>
+            {[u.hires, u.newApplicants, u.interviewed, u.offers].map((d, i) => <td key={i} className={styles.numCell}>
+              <b>{d.now}</b> <span className={hasPrev ? (d.diff > 0 ? styles.good : d.diff < 0 ? styles.bad : styles.muted) : styles.muted}>
+                {hasPrev ? `(${signed(d.diff)})` : ""}</span>
+            </td>)}
+            <td className={styles.numCell}>{u.jobs}</td>
+            <td className={styles.numCell}>{u.remaining}/{u.hc}</td>
+          </tr>)}</tbody>
+        </table></div> : <p className={styles.muted}>{t.empty}</p>}
+        <p className={styles.panelSub}>{en ? "In brackets: change vs the same days of the previous period." : "Trong ngoặc: tăng/giảm so với cùng số ngày của kỳ trước."}</p>
+      </Panel>
 
       <div className={styles.grid2}>
         <Panel title={t.trendTitle(report)} sub={t.trendSub(period)}>
@@ -351,7 +342,6 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
           </tr>)}</tbody>
         </table></div>
       </details>
-      {admin && <AdminReportExtras data={overview} error={overviewError} en={en} ta={ta} hm={hm}/>}
       <p className={styles.note}>{t.legend}</p>
     </>}
   </section>;

@@ -1,5 +1,5 @@
 /**
- * Admin-only overview (Home "Không gian toàn tổ chức" + Admin part of the recruitment report).
+ * Admin-only overview for Home "Không gian toàn tổ chức".
  * One read-only RPC, ats_admin_overview, that only an ADMIN can call (TEST SQL ats-fixes/admin_overview_20261209.sql).
  * Other roles never call it, so their access is unchanged.
  */
@@ -79,12 +79,4 @@ export function orgTiles(jobs: Job[]) {
     active: sum((j) => j.metrics?.active_count ?? ((j.metrics?.new_count ?? 0) + (j.metrics?.screening_count ?? 0) + (j.metrics?.interview_count ?? 0))),
     newCount: sum((j) => j.metrics?.new_count ?? 0),
   };
-}
-
-/** Jobs a TA or HM filter keeps. "ALL" keeps every Job. */
-export function jobsForPerson(overview: AdminOverview | null, ta: string, hm: string): Set<string> | null {
-  if (!overview || (ta === "ALL" && hm === "ALL")) return null;
-  return new Set(overview.job_people
-    .filter((p) => (ta === "ALL" || p.ta.includes(ta)) && (hm === "ALL" || p.hm.includes(hm)))
-    .map((p) => p.job_id));
 }

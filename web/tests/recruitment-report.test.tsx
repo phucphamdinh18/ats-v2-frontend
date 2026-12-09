@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Job } from "../lib/policy";
 import type { ActivityEvent, ApplicationState } from "../lib/application-outcomes";
-import { actions, buildReport, chunks, periodRange, problems, reportCsv } from "../lib/recruitment-report";
+import { actions, buildReport, chunks, departmentCompare, periodRange, problems, reportCsv } from "../lib/recruitment-report";
 
 const NOW = new Date("2026-12-09T03:00:00Z"); // Wed, week 50 in GMT+7
 const DAY = 86_400_000;
@@ -89,38 +89,32 @@ it("renders a conclusion-first report", async () => {
   expect(screen.queryByText(/Excel/)).toBeNull();
 });
 
-it("shows the Admin section and filters the report by TA only for Admin", async () => {
+it("compares every department with the same days of the previous period, without TA tables", async () => {
   vi.resetModules();
   vi.doMock("../lib/application-outcomes", async (orig) => ({
     ...(await orig<typeof import("../lib/application-outcomes")>()),
     listApplicationStates: vi.fn(async (id: string) => data.find((d) => d.job.id === id)?.states ?? []),
     listJobActivity: vi.fn(async (id: string) => data.find((d) => d.job.id === id)?.events ?? []),
   }));
-  const overview = vi.fn(async () => ({
-    generated_at: NOW.toISOString(), people: { t1: "TA One", t2: "TA Two" },
-    job_people: [{ job_id: "a", ta: ["t1"], hm: [] }, { job_id: "b", ta: ["t2"], hm: [] }],
-    tas: [{ user_id: "t1", name: "TA One", primary_jobs: 1, jobs: 1, gap: 0, active: 1, late_screen: 4, interviews: 1, offers: 1, hired: 1, days_to_hire: 47 },
-      { user_id: "t2", name: "TA Two", primary_jobs: 1, jobs: 1, gap: 1, active: 0, late_screen: 0, interviews: 0, offers: 0, hired: 0, days_to_hire: null }],
-    hms: [], totals: { jobs: 2, gap: 1, active: 1, late_screen: 4, interviews: 1, offers: 1, hired: 1, days_to_hire: 47 },
-    approvers: [{ user_id: "ap", name: "Approver A", kind: "OFFER", decided: 2, avg_wait_days: 4.5, pending: 0, oldest_pending_days: null }],
-    nudges: [], admin: { access_requests: 0, access_oldest_days: null, no_primary_ta: [], drafts_not_sent: [], failed_emails: 0, failed_email_last: null },
-  }));
-  vi.doMock("../lib/admin-overview", async (orig) => ({ ...(await orig<typeof import("../lib/admin-overview")>()), adminOverview: overview }));
   const { default: RecruitmentReport } = await import("../components/recruitment-report");
   const { LanguageProvider } = await import("../components/language");
-  const { fireEvent, within } = await import("@testing-library/react");
-  const view = render(<LanguageProvider><RecruitmentReport jobs={data.map((d) => d.job)}/></LanguageProvider>);
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeTruthy());
-  expect(screen.queryByText("Theo người phụ trách")).toBeNull();
-  expect(overview).not.toHaveBeenCalled();
-  view.unmount();
+  const { within } = await import("@testing-library/react");
   render(<LanguageProvider><RecruitmentReport jobs={data.map((d) => d.job)} admin/></LanguageProvider>);
-  const section = await screen.findByRole("region", { name: "Theo người phụ trách" });
-  expect(within(section).getByText("TA One")).toBeTruthy();
-  expect(screen.queryByText("Thời gian chờ duyệt")).toBeNull();
+  const panel = await screen.findByRole("region", { name: "Theo Department: kỳ này so với cùng kỳ trước" });
+  const rows = within(panel).getAllByRole("row").slice(1).map((r) => r.textContent || "");
+  expect(rows[0]).toContain("ENG");
+  expect(rows.join(" ")).toContain("FIN");
+  expect(screen.queryByText("Theo người phụ trách")).toBeNull();
+  expect(screen.queryByLabelText("TA")).toBeNull();
   expect(screen.getByRole("button", { name: "Xuất PDF" })).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("TA"), { target: { value: "t2" } });
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Theo người phụ trách" })).queryByText("TA One")).toBeNull());
+});
+
+it("departmentCompare counts each department's period against the previous one", () => {
+  const rows = departmentCompare(data, NOW, "year");
+  const eng = rows.find((r) => r.unit === "ENG")!;
+  expect(eng.hires.now).toBe(1);
+  expect(eng.newApplicants.now).toBeGreaterThan(0);
+  expect(rows.find((r) => r.unit === "FIN")!.remaining).toBe(1);
 });
 
 it("lists every department in the report, closed Jobs included", async () => {

@@ -166,7 +166,7 @@ Ba cách đếm Offer là có chủ đích: Pipeline = đang ở Offer, tab Offe
 - Admin là tài khoản xem đủ số liệu cho Head và HR Manager. Mockup: https://claude.ai/artifact/WSqd6GWsKoKAKEYm5K8G6X.
 - Hàm đọc mới `ats_admin_overview(p_from, p_to)` (chỉ Admin gọi được, không ghi gì): `docs/migrations/20261209_admin_overview.sql`. Peter chạy trên TEST; PROD cần chạy sau.
 - Home, góc nhìn Admin (`components/admin-home.tsx`): 5 ô số toàn tổ chức, "Việc của tôi" (yêu cầu cấp quyền, Job chưa có TA chính, Draft chưa gửi duyệt, email Offer lỗi), "Cần nhắc ai" (hồ sơ mới > 3 ngày, vòng PV chưa có lịch > 3 ngày, feedback > 2 ngày, chờ duyệt > 3 ngày; gom theo người giữ việc), tiến độ HC theo Job, mục đang chờ duyệt. Admin KHÔNG duyệt thay (Peter chọn 09/12).
-- Báo cáo (`recruitment-report.tsx`, prop `admin`): thêm lọc TA / Hiring Manager, nút Xuất PDF (in riêng báo cáo, CSS trong `app/globals.css`), phần `admin-report-extras.tsx`: theo TA, theo Hiring Manager. Thời gian chờ duyệt KHÔNG nằm trong báo cáo (Peter 09/12: không phải kết quả tuyển dụng), chỉ ở Home Admin. Bộ lọc Department lấy mọi BU có Job trong kỳ báo cáo, kể cả Job đã đóng. Role khác không gọi hàm mới, báo cáo của họ giữ nguyên.
+- Báo cáo: Peter 09/12 "Head cần tổng quan tuyển dụng của các department theo năm/quý/tháng và so sánh kỳ" → KHÔNG có bảng theo TA/HM, KHÔNG có thời gian chờ duyệt. Có bảng "Theo Department: kỳ này so với cùng kỳ trước" (`departmentCompare` trong `lib/recruitment-report.ts`, cùng cách đếm với báo cáo) cho mọi role, trong phạm vi Job họ được xem. Admin có nút Xuất PDF (CSS in trong `app/globals.css`). Bộ lọc Department lấy mọi BU có Job trong kỳ, kể cả Job đã đóng. Hàm `ats_admin_overview` giờ chỉ dùng cho Home Admin.
 
 ## 4. Nên làm tiếp
 

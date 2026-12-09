@@ -226,3 +226,24 @@ export function reportCsv(r: Report, en: boolean): string {
   const lines = r.rows.map((x) => [x.job.title, x.job.job_code, x.job.business_unit, x.job.status, x.hc, x.hired, x.waiting, x.remaining, x.active, x.openDays ?? ""].map(cell).join(","));
   return "﻿" + [head.join(","), ...lines].join("\n");
 }
+
+/* ---------- Department comparison (Head view, Peter 2026-12-09) ---------- */
+export type DepartmentRow = {
+  unit: string; jobs: number; hc: number; remaining: number;
+  newApplicants: Delta; interviewed: Delta; offers: Delta; hires: Delta;
+};
+/** Each department's period vs the same elapsed part of the previous period, same counting as the report. */
+export function departmentCompare(data: JobData[], now: Date, period: Period): DepartmentRow[] {
+  const byUnit = new Map<string, JobData[]>();
+  for (const d of data) byUnit.set(unitOf(d.job), [...(byUnit.get(unitOf(d.job)) ?? []), d]);
+  return [...byUnit].map(([unit, rows]) => {
+    const r = buildReport(rows, now, period);
+    return {
+      unit, jobs: r.jobs, hc: r.progress.hc, remaining: r.progress.remaining,
+      newApplicants: r.newApplicants, hires: r.hires,
+      interviewed: delta(r.current.interviewed, r.previous.interviewed),
+      offers: delta(r.current.offers, r.previous.offers),
+    };
+  }).filter((u) => u.jobs || u.hires.now || u.hires.before || u.newApplicants.now || u.newApplicants.before || u.offers.now || u.interviewed.now)
+    .sort((a, b) => b.hires.now - a.hires.now || b.remaining - a.remaining || a.unit.localeCompare(b.unit));
+}
