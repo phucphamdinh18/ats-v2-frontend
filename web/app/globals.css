@@ -3150,3 +3150,23 @@ th { padding: 11px 18px; }
   [data-no-print] { display: none !important; }
   [data-print-root] details { display: block; }
 }
+
+/* Peter 2026-12-09: one even focus ring for every text field, drawn inside the box so a
+   scrolling/overflow parent never clips it (it used to be 3px outside and cut off on one side). */
+:is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus {
+  outline: 2px solid #007bc0;
+  outline-offset: -2px;
+  border-color: #007bc0;
+  box-shadow: none;
+}
+/* Search boxes draw the ring on their wrapper (icon + input), not on the bare input inside. */
+:is(label[class*="search" i], div[class*="userSearch"]):focus-within {
+  outline: 2px solid #007bc0;
+  outline-offset: -2px;
+  border-color: #007bc0;
+  box-shadow: none;
+}
+:is(label[class*="search" i], div[class*="userSearch"]) input:not([type="checkbox"]):not([type="radio"]):focus {
+  outline: 0;
+  box-shadow: none;
+}
