@@ -164,3 +164,10 @@ it("topSources keeps five sources and folds the rest and unknown into Other", ()
   expect(top[5].newApplicants.now).toBe(5 + 4);
   expect(top[5].share).toBe(20);
 });
+
+it("explains this period's hires and the open Jobs' filled HC from one source", () => {
+  const closed = { job: job("z", { status: "CLOSED", closed_date: ago(1).slice(0, 10) }), states: [state("9", { stage: "HIRED" })], events: [ev("9", "NEW", 30), ev("9", "HIRED", 2)] };
+  const r = buildReport([...data, closed], NOW, "year");
+  expect(r.hires.now).toBe(2);
+  expect(r.hiresClosedJobs).toBe(1);
+});

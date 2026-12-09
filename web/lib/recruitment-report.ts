@@ -146,6 +146,8 @@ export type Report = {
   range: PeriodRange; buckets: (WeekStats & { bucket: Bucket })[]; current: WeekStats; previous: WeekStats;
   jobs: number; progress: JobProgress; units: UnitRow[]; requested: number;
   newApplicants: Delta; hires: Delta; activeCandidates: number; lateFeedback: number;
+  /** Hires in the period that belong to Jobs no longer hiring (closed or filled), so the story can explain both numbers. */
+  hiresClosedJobs: number;
   timeToHire: { now: number | null; before: number | null };
   funnel: FunnelStep[]; stops: StopRow[]; risks: RiskJob[];
   rows: ({ job: Job; openDays: number | null; active: number } & JobProgress)[];
@@ -180,6 +182,7 @@ export function buildReport(data: JobData[], now: Date, period: Period = "year")
     units: [...unitMap.values()].sort((a, b) => b.remaining - a.remaining || b.hc - a.hc),
     newApplicants: delta(current.newApplicants, previous.newApplicants),
     hires: delta(current.hired, previous.hired),
+    hiresClosedJobs: summarizeRange(data.filter((d) => !ACTIVE_JOB.has(d.job.status)).flatMap((d) => d.events), range.start, range.end).hired,
     activeCandidates: open.reduce((n, r) => n + r.active, 0), lateFeedback,
     timeToHire: { now: avg(durations(range.start, range.end)), before: avg(durations(range.prevStart, range.prevEnd)) },
     funnel: funnel(current, previous), stops: stops(current),

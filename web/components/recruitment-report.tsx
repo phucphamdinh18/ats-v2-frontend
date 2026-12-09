@@ -59,9 +59,13 @@ function copy(en: boolean, period: Period) {
     },
     problemShort, problemLong,
     sub: (a: Action[]) => (a.length ? `${en ? "This week" : "Tuần này cần"}: ${join(a.map((x) => actionTitle(x).toLowerCase()))}.` : en ? "No urgent action from the ATS rules. Keep the weekly rhythm." : "Không có việc khẩn theo quy tắc ATS. Tiếp tục nhịp tuần."),
-    context: (r: Report) => en
-      ? `${cap(cur)}: ${r.requested} HC requested, ${r.hires.now} hired. Now ${r.jobs} open Jobs with ${r.progress.hc} HC: ${r.progress.hc - r.progress.remaining} filled (${r.progress.hired} hired, ${r.progress.waiting} waiting onboard), ${r.progress.remaining} remain.`
-      : `${cap(cur)}: ${r.requested} HC yêu cầu, đã tuyển ${r.hires.now} người. Hiện có ${r.jobs} Job đang tuyển với ${r.progress.hc} HC: đã lấp ${r.progress.hc - r.progress.remaining} (${r.progress.hired} hired, ${r.progress.waiting} chờ onboard), còn ${r.progress.remaining} HC.`,
+    context: (r: Report) => {
+      // One period, one source: hires in the period split by Job state, so "hired" and "filled" never look contradictory.
+      const onOpen = r.hires.now - r.hiresClosedJobs;
+      return en
+        ? `${cap(cur)}: ${r.requested} HC approved, ${r.hires.now} hired (${r.hiresClosedJobs} on Jobs now closed, ${onOpen} on Jobs still hiring). Jobs still hiring: ${r.jobs} with ${r.progress.hc} HC, ${r.progress.hc - r.progress.remaining} filled (${r.progress.hired} hired, ${r.progress.waiting} waiting onboard), ${r.progress.remaining} still open.`
+        : `${cap(cur)}: ${r.requested} HC được duyệt, đã tuyển ${r.hires.now} người (${r.hiresClosedJobs} ở Job đã đóng, ${onOpen} ở Job đang tuyển). Job đang tuyển: ${r.jobs} Job với ${r.progress.hc} HC, đã lấp ${r.progress.hc - r.progress.remaining} (${r.progress.hired} hired, ${r.progress.waiting} chờ onboard), còn thiếu ${r.progress.remaining} HC.`;
+    },
     scr: en ? ["Situation", "Complication", "Resolution"] : ["Bối cảnh", "Vấn đề", "Giải pháp"],
     noProblem: en ? `No signal crossed the alert thresholds ${cur}.` : `Chưa có chỉ số nào vượt ngưỡng cảnh báo ${cur}.`,
     kpi: {
