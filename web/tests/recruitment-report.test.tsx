@@ -107,6 +107,7 @@ it("compares every department with the same days of the previous period, without
   expect(rows[0]).toContain("ENG");
   expect(rows.join(" ")).toContain("FIN");
   expect(screen.queryByText("Theo người phụ trách")).toBeNull();
+  expect(screen.queryByText(/Job cần xử lý tuần này$/)).toBeNull();
   expect(screen.queryByLabelText("TA")).toBeNull();
   expect(screen.getByRole("button", { name: "Xuất PDF" })).toBeTruthy();
 });

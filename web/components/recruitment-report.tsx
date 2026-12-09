@@ -354,24 +354,7 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
         </Panel>
       </div>
 
-      <Panel title={t.riskTitle(report.risks.length)} sub={t.riskSub}>
-        {report.risks.length > 0 && <div className={styles.scroll}><table className={styles.table}>
-          <thead><tr>{t.head.map((h, i) => <th key={h} className={i >= 2 && i <= 4 ? styles.numCell : undefined}>{h}</th>)}</tr></thead>
-          <tbody>{report.risks.slice(0, 8).map((r) => <tr key={r.job.id}>
-            <td><b>{r.job.title}</b></td><td>{label(unitOf(r.job))}</td>
-            <td className={styles.numCell}>{r.remaining}</td>
-            <td className={`${styles.numCell} ${(r.openDays ?? 0) > LONG_OPEN_DAYS ? styles.bad : ""}`}>{r.openDays == null ? dash : r.openDays}</td>
-            <td className={`${styles.numCell} ${r.feedback ? styles.bad : ""}`}>{t.fb(r.feedback, r.feedbackDays)}</td>
-            <td><div className={styles.chips}>{r.kinds.map((k) => <span key={k} className={styles.chip2}>{t.why(k)}</span>)}</div></td>
-            <td>{r.kinds.map(t.next).join(", ")}</td>
-            <td>{t.owner(r.kinds[0], r.job)}</td>
-          </tr>)}</tbody>
-        </table></div>}
-        {acts.length > 0 && <div className={styles.actions}>{acts.map((a, i) => <div key={a.kind}>
-          <span className={styles.badge}>{i + 1}</span><div><b>{t.actionTitle(a)}</b><p>{t.actionBody(a)}</p><small>{t.actionOwner(a)}</small></div>
-        </div>)}</div>}
-      </Panel>
-
+      {/* "Job cần xử lý tuần này" removed from the report (Peter, 2026-12-09): per-Job follow-up lives on Admin Home. */}
       <details className={styles.appendix}>
         <summary>{t.appendix}</summary>
         <div className={styles.appBar}><button type="button" className={styles.action} onClick={exportCsv}><Download size={14} aria-hidden="true"/>{t.csv}</button></div>
