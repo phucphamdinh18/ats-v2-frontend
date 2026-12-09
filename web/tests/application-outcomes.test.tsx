@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filledCount, statusView, stopCounts, summarizeWeek, weekStart, weekLabel, type ActivityEvent, type ApplicationState } from "../lib/application-outcomes";
+import { filledCount, interviewResult, statusView, stopCounts, summarizeWeek, weekStart, weekLabel, type ActivityEvent, type ApplicationState } from "../lib/application-outcomes";
 
 const base: ApplicationState = { application_id: "a", status: "ACTIVE", stage: "INTERVIEW", outcome_reason: null, outcome_note: null, closed_from_stage: null,
   closed_round: null, closed_at: null, interview_round: 2, next_interview_at: null, awaiting_feedback: false, last_interview_at: null, offer_status: null, offer_expires_at: null };
@@ -46,5 +46,29 @@ describe("application outcomes", () => {
     expect(w.rounds.get(1)).toMatchObject({ held: 1, passed: 1 });
     expect(w.rounds.get(2)).toMatchObject({ held: 1, failed: 1 });
     expect(w.stops.get("REJECTED:FAILED_INTERVIEW:2")).toBe(1);
+  });
+});
+
+describe("interviewResult (one rule for every view)", () => {
+  const ev = (kind: ActivityEvent["kind"], id: string, at: string, extra: Partial<ActivityEvent> = {}): ActivityEvent =>
+    ({ at, application_id: id, candidate_name: id, kind, round: null, outcome: null, detail: null, ...extra });
+  it("submitted feedback without a formal decision is not 'Chờ feedback'", () => {
+    expect(interviewResult("PROCEED", "FEEDBACK", false)).toEqual({ label: "Đã có feedback · Đạt", tone: "green" });
+    expect(interviewResult("DECLINE", "FEEDBACK", false).tone).toBe("red");
+    expect(interviewResult("MIXED", "FEEDBACK", false).label).toContain("Đã có feedback");
+  });
+  it("formal decision shows plainly; no feedback and no decision is awaiting", () => {
+    expect(interviewResult("PROCEED", "DECISION", false).label).toBe("Đạt");
+    expect(interviewResult("PENDING", null, false)).toEqual({ label: "Chờ feedback", tone: "orange" });
+    expect(interviewResult("UPCOMING", null, true).label).toBe("In progress");
+  });
+  it("weekly stats count candidates once but keep the session count", () => {
+    const w = summarizeWeek([
+      ev("INTERVIEW_HELD", "a", "2026-12-08T02:00:00Z", { round: 1, outcome: "PROCEED", detail: "FEEDBACK" }),
+      ev("INTERVIEW_HELD", "a", "2026-12-08T05:00:00Z", { round: 2, outcome: "PROCEED", detail: "FEEDBACK" }),
+      ev("INTERVIEW_HELD", "a", "2026-12-10T05:00:00Z", { round: 3, outcome: "PROCEED", detail: "FEEDBACK" }),
+    ], weekStart(new Date("2026-12-09T05:00:00Z")));
+    expect(w.interviewed).toBe(1);
+    expect(w.interviewSessions).toBe(3);
   });
 });

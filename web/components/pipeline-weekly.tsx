@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import {
-  addWeeks, dayLabel, isoWeek, weekdayIndex, listApplicationStates, listJobActivity, outcomeError, stopKeyLabel, summarizeWeek, weekStart,
+  addWeeks, dayLabel, isoWeek, weekdayIndex, listApplicationStates, interviewResult, listJobActivity, outcomeError, stopKeyLabel, summarizeWeek, weekStart,
   type ActivityEvent, type ApplicationState,
 } from "@/lib/application-outcomes";
 import styles from "./pipeline-weekly.module.css";
@@ -44,7 +44,8 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
   const isThisWeek = start.getTime() === thisWeek.getTime();
   const tiles = cur && prev ? [
     { key: "new", label: en ? "New applicants" : "Hồ sơ mới", v: cur.newApplicants, p: prev.newApplicants, tone: "blue" },
-    { key: "iv", label: en ? "Interviewed" : "Đã phỏng vấn", v: cur.interviewed, p: prev.interviewed, tone: "blue" },
+    { key: "iv", label: en ? "Interviewed" : "Đã phỏng vấn", v: cur.interviewed, p: prev.interviewed, tone: "blue",
+      note: cur.interviewSessions !== cur.interviewed ? (en ? `candidates · ${cur.interviewSessions} interviews` : `ứng viên · ${cur.interviewSessions} buổi`) : undefined },
     { key: "offer", label: "Offer", v: cur.offers, p: prev.offers, tone: "purple" },
     { key: "hired", label: en ? "Hired" : "Đã tuyển", v: cur.hired, p: prev.hired, tone: "green" },
     { key: "rej", label: en ? "Rejected" : "Bị loại", v: cur.rejected, p: prev.rejected, tone: "red", bad: true },
@@ -74,8 +75,6 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
   }) : [];
   const ivRows = cur ? cur.events.filter((e) => e.kind === "INTERVIEW_HELD").sort((x, y) => x.at.localeCompare(y.at)) : [];
   const stopRows = cur ? cur.events.filter((e) => e.kind === "REJECTED" || e.kind === "WITHDRAWN" || e.kind === "OFFER_DECLINED").sort((x, y) => x.at.localeCompare(y.at)) : [];
-  const ivResult = (o: string | null) => o === "PROCEED" ? (en ? "Passed" : "Đạt") : o === "DECLINE" ? (en ? "Not passed" : "Không đạt") : o === "HOLD" ? (en ? "On hold" : "Giữ lại") : o === "UPCOMING" ? (en ? "In progress" : "Đang diễn ra") : (en ? "Awaiting feedback" : "Chờ feedback");
-  const ivTone = (o: string | null) => o === "PROCEED" ? "green" : o === "DECLINE" ? "red" : o === "PENDING" || !o ? "orange" : "blue";
 
   return <section className={styles.root} aria-label={en ? "Weekly activity" : "Hoạt động theo tuần"}>
     <div className={styles.card}>
@@ -83,8 +82,8 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
         <div>
           <h3 className={styles.title}>{en ? "Weekly report" : "Báo cáo tuần"} · {weekName(start)}</h3>
           {cur && <p className={styles.lead}>{en
-            ? <>{isThisWeek ? "This week" : "That week"}: <b>{cur.newApplicants}</b> new, <b>{cur.interviewed}</b> interviewed, <b>{cur.offers}</b> offers, <b>{cur.hired}</b> hired · <b>{cur.rejected}</b> rejected, <b>{cur.withdrew}</b> withdrew.</>
-            : <>{isThisWeek ? "Tuần này" : "Tuần đó"}: <b>{cur.newApplicants}</b> hồ sơ mới, <b>{cur.interviewed}</b> phỏng vấn, <b>{cur.offers}</b> offer, <b>{cur.hired}</b> tuyển · <b>{cur.rejected}</b> bị loại, <b>{cur.withdrew}</b> rút.</>}</p>}
+            ? <>{isThisWeek ? "This week" : "That week"}: <b>{cur.newApplicants}</b> new, <b>{cur.interviewed}</b> interviewed ({cur.interviewSessions} interviews), <b>{cur.offers}</b> offers, <b>{cur.hired}</b> hired · <b>{cur.rejected}</b> rejected, <b>{cur.withdrew}</b> withdrew.</>
+            : <>{isThisWeek ? "Tuần này" : "Tuần đó"}: <b>{cur.newApplicants}</b> hồ sơ mới, <b>{cur.interviewed}</b> ứng viên phỏng vấn ({cur.interviewSessions} buổi), <b>{cur.offers}</b> offer, <b>{cur.hired}</b> tuyển · <b>{cur.rejected}</b> bị loại, <b>{cur.withdrew}</b> rút.</>}</p>}
           <p className={styles.sub}>{en ? "Vietnam time · counted by the date each event happened · each candidate once per metric" : "Giờ Việt Nam · đếm theo ngày xảy ra · mỗi ứng viên tính 1 lần cho mỗi chỉ số"}</p>
         </div>
         <div className={styles.nav}>
@@ -98,7 +97,7 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
         const d = t.v - t.p;
         const tone = d === 0 ? styles.eq : (d > 0) !== Boolean(t.bad) ? styles.up : styles.dn;
         return <div key={t.key} className={`${styles.tile} ${styles[`k_${t.tone}`] ?? ""}`}>
-          <span>{t.label}</span><b>{t.v}</b>
+          <span>{t.label}</span><b>{t.v}{"note" in t && t.note && <small className={styles.tileNote}> {t.note}</small>}</b>
           <i className={tone}>{d === 0 ? (en ? "= last week" : "= tuần trước") : `${d > 0 ? "▲" : "▼"} ${Math.abs(d)} ${en ? "vs last week" : "so với tuần trước"}`}</i>
         </div>;
       })}</div>}
@@ -113,7 +112,7 @@ export default function PipelineWeekly({ jobId, en }: { jobId: string; en: boole
           <tbody>{ivRows.map((e, i) => <tr key={`${e.application_id}:${e.at}:${i}`}>
             <td className={styles.when}>{dayTime(e.at)}</td><td><b className={styles.who}>{e.candidate_name}</b></td>
             <td>{en ? `Round ${e.round ?? 1}` : `Vòng ${e.round ?? 1}`}</td>
-            <td><span className={`${styles.pill} ${styles[`t_${ivTone(e.outcome)}`] ?? ""}`}>{ivResult(e.outcome)}</span></td></tr>)}</tbody>
+            <td>{(() => { const o = interviewResult(e.outcome, e.detail, en); return <span className={`${styles.pill} ${styles[`t_${o.tone}`] ?? ""}`}>{o.label}</span>; })()}</td></tr>)}</tbody>
         </table> : <p className={styles.empty}>{en ? "No interviews this week." : "Tuần này không có buổi phỏng vấn nào."}</p>}
         {nowInRound.length > 0 && <p className={styles.foot}>{en ? "Still in interview:" : "Đang trong vòng phỏng vấn:"} {nowInRound.map(([n, c]) => `${en ? "Round" : "Vòng"} ${n}: ${c} ${en ? "candidate(s)" : "người"}`).join(" · ")}</p>}
       </div>

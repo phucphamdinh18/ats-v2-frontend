@@ -206,3 +206,9 @@ Lần chạy gần nhất (06/12): toàn bộ test web đạt, build OK.
 - Trước đây `confirm_offer_onboarding` chỉ nhận ngày onboard <= hôm nay (GMT+7), nên TA không chốt được ngày onboard đã hẹn (ví dụ 04/01/2027) khi ứng viên vừa nhận offer.
 - Nay cho chọn tối đa 365 ngày tới; ứng viên chuyển Hired ngay khi xác nhận, `actual_onboarding_date` = ngày đã chọn.
 - SQL: docs/migrations/20261208_confirm_onboarding_future_date.sql (TEST). PROD cần chạy giống vậy.
+
+### 09/12 – "Chờ feedback" phải tính cả feedback đã gửi
+- Lỗi: `ats_job_activity` và `ats_application_states` chỉ xem `interview_decisions` (quyết định chính thức), bỏ qua `interview_feedback`. Buổi PV đã có feedback nhưng chưa có quyết định vẫn hiện "Chờ feedback" (Báo cáo tuần, Pipeline Theo tuần, chip trạng thái ứng viên, KPI "Chờ feedback quá 3 ngày" và Job rủi ro trong Recruitment report).
+- Quy tắc chung (giống panel ứng viên và báo cáo feedback PV): có quyết định → dùng quyết định; không có quyết định nhưng có feedback → chỉ YES = Đạt, chỉ NO = Không đạt, cả hai = Ý kiến khác nhau (`detail = 'FEEDBACK'`, UI ghi "Đã có feedback · …"); không có cả hai và buổi đã kết thúc → Chờ feedback. `awaiting_feedback` chỉ đúng với ứng viên ACTIVE.
+- UI dùng một hàm chung `interviewResult()` trong `web/lib/application-outcomes.ts`. KPI "Đã phỏng vấn" đếm ứng viên (mỗi người 1 lần), kèm số buổi.
+- SQL: docs/migrations/20261209_interview_feedback_status.sql (TEST). PROD cần chạy giống vậy.

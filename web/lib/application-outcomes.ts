@@ -163,7 +163,9 @@ export function weekLabel(start: Date): string {
 
 export type RoundStats = { held: number; passed: number; failed: number; pending: number; hold: number };
 export type WeekStats = {
-  start: Date; newApplicants: number; screened: number; interviewed: number; offers: number; hired: number; stopped: number;
+  start: Date; newApplicants: number; screened: number;
+  /** Unique candidates interviewed vs. number of interview sessions held. */
+  interviewed: number; interviewSessions: number; offers: number; hired: number; stopped: number;
   /** Rejected by us vs. candidate withdrew (incl. declined offer). */
   rejected: number; withdrew: number; rejectReasons: Map<string, number>; withdrawReasons: Map<string, number>;
   rounds: Map<number, RoundStats>; stops: Map<string, number>; events: ActivityEvent[];
@@ -183,7 +185,7 @@ export function summarizeRange(events: ActivityEvent[], start: Date, end: Date):
     const n = e.round ?? 1;
     const r = rounds.get(n) ?? { held: 0, passed: 0, failed: 0, pending: 0, hold: 0 };
     r.held += 1;
-    if (e.outcome === "PROCEED") r.passed += 1; else if (e.outcome === "DECLINE") r.failed += 1; else if (e.outcome === "HOLD") r.hold += 1; else r.pending += 1;
+    if (e.outcome === "PROCEED") r.passed += 1; else if (e.outcome === "DECLINE") r.failed += 1; else if (e.outcome === "HOLD" || e.outcome === "MIXED") r.hold += 1; else r.pending += 1;
     rounds.set(n, r);
   }
   const stops = new Map<string, number>();
@@ -199,7 +201,7 @@ export function summarizeRange(events: ActivityEvent[], start: Date, end: Date):
   }
   return {
     rejected: uniq(of("REJECTED")), withdrew: uniq(of("WITHDRAWN", "OFFER_DECLINED")), rejectReasons, withdrawReasons,
-    start, newApplicants: uniq(of("NEW")), screened: uniq(of("MOVED_SCREEN")), interviewed: uniq(of("INTERVIEW_HELD")),
+    start, newApplicants: uniq(of("NEW")), screened: uniq(of("MOVED_SCREEN")), interviewed: uniq(of("INTERVIEW_HELD")), interviewSessions: of("INTERVIEW_HELD").length,
     offers: uniq(of("OFFER").filter((e) => e.outcome !== "WITHDRAWN")), hired: uniq(of("HIRED")), stopped: uniq(stopEvents),
     rounds, stops, events: inWeek,
   };
@@ -222,6 +224,23 @@ export function offerStep(outcome: string | null, en: boolean): string {
   const x = outcome ? m[outcome] : undefined;
   return x ? x[en ? 1 : 0] : (outcome ?? "");
 }
+/**
+ * Result of one held interview, shared by every view (weekly report, activity feed).
+ * ats_job_activity (TEST SQL interview_feedback_status_20261209): a formal decision wins; otherwise submitted
+ * feedback decides (detail = "FEEDBACK"); only an ended interview with neither is "Awaiting feedback".
+ */
+export function interviewResult(outcome: string | null, detail: string | null, en: boolean): { label: string; tone: StatusTone } {
+  const fb = detail === "FEEDBACK";
+  const withFb = (vi: string, enText: string) => fb ? (en ? `Feedback in · ${enText}` : `Đã có feedback · ${vi}`) : (en ? enText : vi);
+  switch (outcome) {
+    case "PROCEED": return { label: withFb("Đạt", "Passed"), tone: "green" };
+    case "DECLINE": return { label: withFb("Không đạt", "Not passed"), tone: "red" };
+    case "MIXED": return { label: en ? "Feedback in · Mixed views" : "Đã có feedback · Ý kiến khác nhau", tone: "blue" };
+    case "HOLD": return { label: en ? "On hold" : "Giữ lại", tone: "blue" };
+    case "UPCOMING": return { label: en ? "In progress" : "Đang diễn ra", tone: "blue" };
+    default: return { label: en ? "Awaiting feedback" : "Chờ feedback", tone: "orange" };
+  }
+}
 export function eventText(e: ActivityEvent, en: boolean): { label: string; detail: string; tone: StatusTone } {
   const r = e.round ? (en ? `Round ${e.round}` : `Vòng ${e.round}`) : "";
   switch (e.kind) {
@@ -230,8 +249,8 @@ export function eventText(e: ActivityEvent, en: boolean): { label: string; detai
     case "MOVED_INTERVIEW": return { label: en ? "To interview" : "Vào phỏng vấn", detail: en ? "Moved to Interview" : "Chuyển sang Phỏng vấn", tone: "blue" };
     case "INTERVIEW_SCHEDULED": return { label: en ? "Scheduled" : "Lên lịch PV", detail: r, tone: "blue" };
     case "INTERVIEW_HELD": {
-      const o = e.outcome === "PROCEED" ? (en ? "Passed" : "Đạt") : e.outcome === "DECLINE" ? (en ? "Not passed" : "Không đạt") : e.outcome === "HOLD" ? (en ? "On hold" : "Giữ lại") : e.outcome === "UPCOMING" ? (en ? "In progress" : "Đang diễn ra") : (en ? "Awaiting feedback" : "Chờ feedback");
-      return { label: en ? "Interview" : "Phỏng vấn", detail: [r, o].filter(Boolean).join(" · "), tone: e.outcome === "PROCEED" ? "green" : e.outcome === "DECLINE" ? "red" : e.outcome === "PENDING" ? "orange" : "blue" };
+      const o = interviewResult(e.outcome, e.detail, en);
+      return { label: en ? "Interview" : "Phỏng vấn", detail: [r, o.label].filter(Boolean).join(" · "), tone: o.tone };
     }
     case "OFFER_READY": return { label: "Offer", detail: en ? "Moved to Offer" : "Chuyển sang Offer", tone: "purple" };
     case "OFFER": return { label: "Offer", detail: offerStep(e.outcome, en), tone: e.outcome === "ACCEPTED" ? "green" : e.outcome === "WITHDRAWN" || e.outcome === "EXPIRED" ? "grey" : "purple" };
