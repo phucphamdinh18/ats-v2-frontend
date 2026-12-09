@@ -201,7 +201,8 @@ export default function RecruitmentReport({ jobs, onRefresh, admin = false }: { 
     ? [...new Set(overview.job_people.flatMap(ids))].map((id) => ({ id, name: overview.people[id] || id })).sort((a, b) => a.name.localeCompare(b.name))
     : [];
 
-  const units = useMemo(() => [...new Set(jobs.filter((j) => ACTIVE_JOB.has(j.status)).map(unitOf))].sort(), [jobs]);
+  /** Every department with a Job in this report, closed Jobs too (Peter, 2026-12-09). */
+  const units = useMemo(() => [...new Set(scope.map(unitOf))].sort(), [scope]);
   const label = (k: string) => (k === UNSET ? t.unset : k);
   const report = useMemo(() => (data ? buildReport(data.filter((d) => (unit === "ALL" || unitOf(d.job) === unit) && (!keep || keep.has(d.job.id))), now, period) : null), [data, unit, keep, now, period]);
   const ps = useMemo(() => (report ? problems(report) : []), [report]);

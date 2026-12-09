@@ -117,8 +117,23 @@ it("shows the Admin section and filters the report by TA only for Admin", async 
   render(<LanguageProvider><RecruitmentReport jobs={data.map((d) => d.job)} admin/></LanguageProvider>);
   const section = await screen.findByRole("region", { name: "Theo người phụ trách" });
   expect(within(section).getByText("TA One")).toBeTruthy();
-  expect(screen.getByText(/TB 4.5 ngày/)).toBeTruthy();
+  expect(screen.queryByText("Thời gian chờ duyệt")).toBeNull();
   expect(screen.getByRole("button", { name: "Xuất PDF" })).toBeTruthy();
   fireEvent.change(screen.getByLabelText("TA"), { target: { value: "t2" } });
   await waitFor(() => expect(within(screen.getByRole("region", { name: "Theo người phụ trách" })).queryByText("TA One")).toBeNull());
+});
+
+it("lists every department in the report, closed Jobs included", async () => {
+  vi.resetModules();
+  vi.doMock("../lib/application-outcomes", async (orig) => ({
+    ...(await orig<typeof import("../lib/application-outcomes")>()),
+    listApplicationStates: vi.fn(async () => []),
+    listJobActivity: vi.fn(async () => []),
+  }));
+  const { default: RecruitmentReport } = await import("../components/recruitment-report");
+  const { LanguageProvider } = await import("../components/language");
+  const closed = job("c", { status: "CLOSED", business_unit: "OPS", closed_date: new Date().toISOString().slice(0, 10) });
+  render(<LanguageProvider><RecruitmentReport jobs={[job("a"), closed]}/></LanguageProvider>);
+  await waitFor(() => expect(screen.getByRole("option", { name: "OPS" })).toBeTruthy());
+  expect(screen.getByRole("option", { name: "ENG" })).toBeTruthy();
 });
