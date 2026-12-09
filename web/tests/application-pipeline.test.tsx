@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import ApplicationPipeline from "../components/application-pipeline";
+import ApplicationPipeline, { resetPipelineReloadRestore } from "../components/application-pipeline";
 import { ApiError } from "../lib/supabase";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn(), detail: vi.fn(), screen: vi.fn(), interview: vi.fn(), back: vi.fn(), rounds: vi.fn(), worklist: vi.fn(), feedback: vi.fn(), invoke: vi.fn(), overview: vi.fn(), profile: vi.fn(), saveProfile: vi.fn(), notes: vi.fn(), addNote: vi.fn(), editNote: vi.fn(), deleteNote: vi.fn() }));
@@ -668,6 +668,7 @@ describe("Bosch list-only hiring pipeline", () => {
   });
 
   it("restores a selection stored on the retired Activity view to Overview", async () => {
+    resetPipelineReloadRestore();
     window.sessionStorage.setItem(`ats-v2:pipeline-view:${job.id}`, JSON.stringify({ applicationId: "Ada", tab: "activity" }));
     api.list.mockResolvedValue({ applications: [application("Ada")], limit: 25, offset: 0 });
     api.detail.mockResolvedValue({

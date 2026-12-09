@@ -233,7 +233,13 @@ export default function HomeWorkDialog({
     }
   }
   const modal = (
-    <div className={styles.backdrop}>
+    <div className={styles.backdrop} onPointerDown={(event) => {
+      // Peter 2026-12-09: click outside closes, unless something was typed or a save is running.
+      if (event.target !== event.currentTarget || saving) return;
+      const typed = Array.from(dialog.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea, input[type=text], input:not([type]), [contenteditable='true']") || [])
+        .some((field) => (field.isContentEditable ? field.textContent : field.value)?.trim());
+      if (!typed) onClose();
+    }}>
       <div
         ref={dialog}
         role="dialog"

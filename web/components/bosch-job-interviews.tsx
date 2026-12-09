@@ -1,5 +1,6 @@
 "use client";
 
+import { useDismiss } from "@/lib/use-dismiss";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { listApplications, type Application } from "@/lib/applications";
 import { cancelInterview, completeInterview, createInterview, rescheduleInterview, listInterviewAvailability, listInterviewDecisions, listInterviewFeedback, listInterviewRoster, listInterviewWorklist, submitInterviewDecision, submitInterviewFeedback, syncInterviewGoogleCalendar, type InterviewBusySlot, type InterviewDecision, type InterviewFeedback, type InterviewGoogleCalendarStatus, type InterviewRosterMember, type InterviewStatus, type InterviewWorklistItem } from "@/lib/interviews";
@@ -72,6 +73,7 @@ export function InterviewLifecycleActions({ item, en, onChanged, onAccessLost }:
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [rescheduleStart, setRescheduleStart] = useState(localInputValue(new Date(item.starts_at)));
   const [rescheduleEnd, setRescheduleEnd] = useState(localInputValue(new Date(item.ends_at)));
+  useDismiss(rescheduleOpen && !busy, [], () => setRescheduleOpen(false), { outside: false });
   useEffect(() => { setRescheduleOpen(false); setRescheduleStart(localInputValue(new Date(item.starts_at))); setRescheduleEnd(localInputValue(new Date(item.ends_at))); }, [item.id, item.starts_at, item.ends_at]);
   const mayReadFeedback = item.is_participant || item.can_decide || item.can_manage;
   useEffect(() => {

@@ -1,4 +1,5 @@
 "use client";
+import { useDismiss } from "@/lib/use-dismiss";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, getClient } from "@/lib/supabase";
 import { authRedirect, canManageApplicationStages, canReview, RequestGate, type Job, type JobMembership } from "@/lib/policy";
@@ -402,6 +403,9 @@ export default function Workspace() {
   const canViewSelectedJobOffers = adminAllowed || selectedJobMemberships.some(
     (membership) => membership.role === "TA_RECRUITER" || membership.role === "OFFER_APPROVER",
   );
+  useDismiss(guideOpen, [], () => setGuideOpen(false), { outside: false });
+  // The guide lives on the Jobs tab: leaving the tab closes it.
+  useEffect(() => { if (tab !== "jobs") setGuideOpen(false); }, [tab]);
   useEffect(() => {
     if (!globalSearchOpen) return;
     const frame = window.requestAnimationFrame(() => globalSearchRef.current?.focus());

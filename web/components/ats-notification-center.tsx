@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Check, ChevronDown } from "lucide-react";
 import { getClient } from "@/lib/supabase";
+import { useDismiss } from "@/lib/use-dismiss";
 import styles from "./ats-notification-center.module.css";
 
 type Notification = { id: string; kind: string; title_vi: string; body_vi: string; title_en: string; body_en: string; created_at: string; read_at: string | null };
@@ -19,16 +20,7 @@ export default function AtsNotificationCenter({ locale }: { locale: "vi" | "en" 
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load notifications."); }
   }, []);
   useEffect(() => { void load(); const onFocus = () => void load(); window.addEventListener("focus",onFocus); return () => window.removeEventListener("focus",onFocus); },[load]);
-  useEffect(() => {
-    if (!open) return;
-    const handleOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", handleOutsidePointer);
-    return () => document.removeEventListener("pointerdown", handleOutsidePointer);
-  }, [open]);
+  useDismiss(open, [rootRef], () => setOpen(false));
   const unread = items.filter((item) => !item.read_at).length;
   async function markRead(item: Notification) {
     if (item.read_at) return;

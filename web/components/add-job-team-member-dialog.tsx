@@ -126,7 +126,14 @@ export default function AddJobTeamMemberDialog({
       event.stopPropagation();
       if (!busy) onClose();
     }}
-    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
+    onPointerDown={event => {
+      // Click on the backdrop (outside the form box) closes the dialog.
+      if (event.target !== event.currentTarget || busy) return;
+      const box = event.currentTarget.getBoundingClientRect();
+      const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+      if (!inside) onClose();
+    }}>
     <form className={styles.addForm} onSubmit={submit} aria-busy={busy}>
       <header className={styles.addHeader}>
         <div>

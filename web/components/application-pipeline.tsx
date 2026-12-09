@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Maximize2 } from "lucide-react";
 import { readViewState, writeViewState } from "@/lib/view-state";
+import { useDismiss } from "@/lib/use-dismiss";
 import type { Job } from "@/lib/policy";
 import {
   applicationDetail,
@@ -52,6 +53,10 @@ function message(error: unknown, en = false) {
   return error instanceof Error ? error.message : en ? "Could not load the data. Please try again." : "Chưa tải được dữ liệu. Bạn thử lại nhé.";
 }
 
+let pageLoadRestoreUsed = false;
+/** Test helper: behave like a fresh page load. */
+export function resetPipelineReloadRestore() { pageLoadRestoreUsed = false; }
+
 export default function ApplicationPipeline({ job, viewerId, onSessionLost, canViewOffers = false, canManageApplications = false, onSelectionChange, onInviteInterview }: { job: Job; viewerId?: string; onSessionLost: () => void; canViewOffers?: boolean; canManageApplications?: boolean; onSelectionChange?: (application: Application | null) => void; onInviteInterview?: (application: Application) => void }) {
   const { locale } = useLanguage();
   const en = locale === "en";
@@ -98,12 +103,27 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const [detailLoading, setDetailLoading] = useState(false);
   const [candidateTab, setCandidateTab] = useState<CandidateTab>("overview");
   const [applicationDetailsOpen, setApplicationDetailsOpen] = useState(false);
+  const [addCandidateOpen, setAddCandidateOpen] = useState(false);
+  const addCandidateRef = useRef<HTMLDetailsElement>(null);
+  // Peter 2026-12-09: "Add candidate" closes on Esc, and on an outside click while the form is still empty.
+  useDismiss(addCandidateOpen, [addCandidateRef], () => {
+    const form = addCandidateRef.current;
+    const typed = Array.from(form?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea") || [])
+      .some((field) => field.value.trim() !== "");
+    if (form && !typed) form.open = false;
+  }, { escape: false });
+  useDismiss(addCandidateOpen, [addCandidateRef], () => { if (addCandidateRef.current) addCandidateRef.current.open = false; }, { outside: false });
   const applicationDetails = applicationDetailsOpen && !!selected;
   const expandButton = useRef<HTMLButtonElement>(null);
   const applicationHeading = useRef<HTMLHeadingElement>(null);
   const pipelinePosition = useRef<{ left: number; top: number; snapshotTop: number } | null>(null);
   const snapshotBodyId = useId();
-  const restoreCandidateView = useRef(readViewState<{ applicationId: string | null; tab: CandidateTab | "interview" }>(`ats-v2:pipeline-view:${job.id}`, { applicationId: null, tab: "overview" }));
+  // Only a page reload brings back the last open candidate; opening the Job again from the app starts on the clean pipeline (Peter 2026-12-09).
+  const [restoreFromReload] = useState(() => pageLoadRestoreUsed
+    ? { applicationId: null as string | null, tab: "overview" as CandidateTab | "interview" }
+    : readViewState<{ applicationId: string | null; tab: CandidateTab | "interview" }>(`ats-v2:pipeline-view:${job.id}`, { applicationId: null, tab: "overview" }));
+  const restoreCandidateView = useRef(restoreFromReload);
+  useEffect(() => { pageLoadRestoreUsed = true; }, []);
   const candidateViewRestored = useRef(false);
   const [editingCandidate, setEditingCandidate] = useState(false);
   const [savedCandidate, setSavedCandidate] = useState(false);
@@ -471,6 +491,20 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     : pipelineMetrics?.total_candidates;
   const MatchHeading = applicationDetails ? "h2" : "h3";
 
+  // Esc closes the candidate snapshot (and steps back from full Application Details), unless typing.
+  useEffect(() => {
+    if (!selected || editingCandidate) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], dialog, [role='dialog'], [role='menu']")) return;
+      if (document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+      if (applicationDetailsOpen) { setApplicationDetailsOpen(false); return; }
+      detailTicket.current += 1; selectedId.current = null; setSelected(null); onSelectionChange?.(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selected, editingCandidate, applicationDetailsOpen, onSelectionChange]);
   const moveStage = selected && canManageApplications && !editingCandidate && <CandidateActionsMenu
       key={selected.application_id + selected.stage + selected.status}
       application={{ ...selected, offer_status: stateById.get(selected.application_id)?.offer_status ?? null }} en={en} busy={transitionBusy} jobLocked={jobLocked}
@@ -525,7 +559,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     <div className={styles.toolbar}>
       <h2 className={styles.tableHeading}>{copy.candidates} ({filteredStageUnavailable || (stageFilter && filteredTotal == null) ? "—" : filteredTotal ?? visibleCandidateCount})</h2>
       {stageFilter && <><span className={styles.filterStatus} role="status">{copy.filteredBy(copy.stageLabel(stageFilter))}</span><button type="button" className={styles.actionSecondary} onClick={() => setStageFilter(null)}>{copy.clearFilter}</button></>}
-      {canManageApplications && (state === "ready" || state === "empty" || state === "error") && <details className={styles.disclosure}><summary><span aria-hidden="true">＋</span> {copy.addCandidate}</summary><ManualCandidateForm job={job} onCreated={refreshAfterCandidateCreated} onSessionLost={onSessionLost} /></details>}
+      {canManageApplications && (state === "ready" || state === "empty" || state === "error") && <details ref={addCandidateRef} className={styles.disclosure} onToggle={(event) => setAddCandidateOpen(event.currentTarget.open)}><summary><span aria-hidden="true">＋</span> {copy.addCandidate}</summary><ManualCandidateForm job={job} onCreated={refreshAfterCandidateCreated} onSessionLost={onSessionLost} /></details>}
       <label className={styles.search}><span aria-hidden="true">⌕</span><input aria-label={copy.candidatesLabel} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={en ? "Search candidates…" : "Tìm ứng viên…"} /></label>
       {state === "ready" && !filteredStageUnavailable && <span className={styles.muted}>{stageFilter === "OFFER" ? copy.offerCount(visibleCandidateCount) : copy.pageCount(visibleCandidateCount)}</span>}
     </div>

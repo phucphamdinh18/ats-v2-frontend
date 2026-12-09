@@ -44,7 +44,6 @@ const tabs = [
   { id: "activity", en: "Activity", vi: "Hoạt động" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
-const savedTabs = [...tabs.map(({ id }) => id), "templates", "analysis"] as const;
 const NOOP_ACCESS = () => {};
 function readableDate(value: string | null | undefined, locale: "vi" | "en") {
   if (!value) return "—";
@@ -58,14 +57,10 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   const en = locale === "en";
   const canViewAnalysis = canAdmin || canManageApplications;
   const canReadTeam = canManageApplications || roles.some(role => ["TA_RECRUITER", "HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"].includes(role));
-  const [pipelineView, setPipelineView] = useState<"overview" | "weekly">(() => {
-    const saved = readViewState<string>(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
-    return saved === "analysis" && canViewAnalysis ? "weekly" : readViewState<"overview" | "weekly">(`ats-v2:job-pipeline-view:${job.id}`, "overview", ["overview", "weekly"]);
-  });
-  const [requestedTab, setTab] = useState<Tab>(() => {
-    const saved = readViewState<Tab | "templates" | "analysis">(`ats-v2:job-detail-tab:${job.id}`, "pipeline", savedTabs);
-    return saved === "templates" ? "interviews" : saved === "analysis" ? "pipeline" : saved;
-  });
+  // Peter 2026-12-09: opening a Job (again) always lands on Pipeline › Hiring pipeline,
+  // not on the tab used last time.
+  const [pipelineView, setPipelineView] = useState<"overview" | "weekly">("overview");
+  const [requestedTab, setTab] = useState<Tab>("pipeline");
   const tab = requestedTab === "offers" && !canViewOffers ? "pipeline" : requestedTab;
   const showWeekly = pipelineView === "weekly" && canViewAnalysis;
   const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
@@ -76,9 +71,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   };
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
   const [initialBookingApplicationId, setInitialBookingApplicationId] = useState<string | undefined>();
-  useEffect(() => { writeViewState(`ats-v2:job-detail-tab:${job.id}`, tab); }, [job.id, tab]);
   useEffect(() => { writeViewState(`ats-v2:job-interview-view:${job.id}`, interviewView); }, [job.id, interviewView]);
-  useEffect(() => { writeViewState(`ats-v2:job-pipeline-view:${job.id}`, pipelineView); }, [job.id, pipelineView]);
   const rootRef = useRef<HTMLElement | null>(null);
   const onPipelineSelection = useCallback((application: Application | null) => setSelectedApplication(application), []);
   const pipelineChildren = isValidElement(children)

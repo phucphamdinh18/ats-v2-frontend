@@ -1,6 +1,6 @@
 # ATS V2 — Ghi chú bàn giao chung cho Claude và ChatGPT
 
-**Cập nhật:** 07/12/2026
+**Cập nhật:** 09/12/2026
 **Đọc file này trước khi sửa bất cứ thứ gì.** Thông tin dịch vụ chi tiết hơn (service map, secrets, workflow) xem thêm [CLAUDE_PROJECT_HANDOFF.md](CLAUDE_PROJECT_HANDOFF.md); nếu hai file mâu thuẫn về nhánh làm việc thì **file này đúng hơn**.
 
 ## 1. Quy tắc bắt buộc
@@ -60,6 +60,10 @@
 - Quy tắc: HC đã lấp = Hired + offer ACCEPTED (Chờ onboard), tối đa Số HC. Thời gian tuyển = ngày HIRED − ngày duyệt Job. Phễu = số lượt bước sau ÷ bước trước. Lý do dừng gom theo reason; "lương/offer khác" = SALARY_MISMATCH, COMPENSATION, ACCEPTED_OTHER_OFFER, OFFER_DECLINED.
 - Job rủi ro (chỉ Job OPEN còn HC): chờ feedback > 3 ngày; 14 ngày không có ứng viên mới; offer SENT hết hạn trong 3 ngày; có ứng viên ở Phỏng vấn mà không có lịch trong 7 ngày tới. Tiêu đề, SCR, tiêu đề từng biểu đồ và 3 việc tiếp theo được sinh tự động theo ngưỡng trong `recruitment-report.ts` (ứng viên mới giảm ≥ 20%, tỷ lệ bước giảm ≥ 10 điểm, lương/offer khác ≥ 30% lý do dừng).
 - Màu theo IBCS: đậm = kỳ hiện tại, xám = kỳ so sánh, xanh/đỏ chỉ cho chênh lệch.
+
+### Điều hướng và đóng menu — 09/12 (Peter yêu cầu)
+- Mở một Job (từ danh sách, Home, tìm nhanh, Talent Pool) **luôn vào Pipeline › Hiring pipeline**, không nhớ tab cũ (Phỏng vấn, Hoạt động, Báo cáo tuần…). Ứng viên đang mở chỉ được khôi phục khi tải lại trang (F5), không khi quay lại Job trong app.
+- Menu/popup đóng khi click ra ngoài hoặc nhấn Esc: dùng hook `web/lib/use-dismiss.ts` cho mọi popup mới. Đã áp dụng: chuông thông báo (thêm Esc), "＋ Thêm ứng viên" (Esc; click ngoài khi form còn trống), snapshot ứng viên (Esc), form Đổi lịch phỏng vấn (Esc), Hướng dẫn (Esc, tự đóng khi rời tab Job), hộp thoại Home và Thêm thành viên (click nền tối để đóng, trừ khi đã gõ nội dung hoặc đang lưu).
 
 ### Báo cáo tuyển dụng theo Excel — 06/12 (ĐÃ THAY bằng bản ATS ở trên)
 - Menu **"Báo cáo tuyển dụng / Recruitment report"** (tab `reports`) giờ chỉ còn **một** báo cáo, dựng theo file Excel "2026 Weekly Recruitment Report" của Peter. Báo cáo cũ (`bosch-recruitment-report.tsx`) đã xoá (commit `0667173`).

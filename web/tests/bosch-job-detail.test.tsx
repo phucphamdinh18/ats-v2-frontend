@@ -90,14 +90,16 @@ it("returns to Pipeline when the session used the removed Sourcing tab", () => {
  expect(screen.queryByRole("button", { name: "Nguồn tuyển" })).toBeNull();
 });
 
-it("opens Pipeline › Theo tuần when restoring an old Analysis session", () => {
- const tabKey = "ats-v2:job-detail-tab:job-1";
- sessionStorage.setItem(tabKey, JSON.stringify("analysis"));
+it("always reopens a Job on Pipeline › Hiring pipeline, whatever tab was used last", () => {
+ sessionStorage.setItem("ats-v2:job-detail-tab:job-1", JSON.stringify("activity"));
+ sessionStorage.setItem("ats-v2:job-pipeline-view:job-1", JSON.stringify("weekly"));
+ const first = render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications><span>Pipeline fixture</span></BoschJobDetail>);
+ fireEvent.click(screen.getByRole("button", { name: "Hoạt động" }));
+ first.unmount();
  render(<BoschJobDetail job={job} onBack={vi.fn()} canViewOffers={false} canAdmin={false} canManageApplications><span>Pipeline fixture</span></BoschJobDetail>);
  expect(screen.getByRole("button", { name: "Pipeline" }).getAttribute("aria-current")).toBe("page");
- expect(screen.getByRole("tab", { name: "Báo cáo tuần" }).getAttribute("aria-selected")).toBe("true");
- expect(screen.getByRole("region", { name: "Hoạt động theo tuần" })).toBeTruthy();
- expect(screen.queryByRole("button", { name: "Phân tích tuyển dụng" })).toBeNull();
+ expect(screen.getByRole("tab", { name: "Hiring pipeline" }).getAttribute("aria-selected")).toBe("true");
+ expect(screen.getByText("Pipeline fixture")).toBeTruthy();
 });
 it.each(["HIRING_MANAGER", "INTERVIEWER", "OFFER_APPROVER"])("shows %s the recruiting roster while keeping Analysis data restricted", async (role) => {
  sessionStorage.setItem("ats-v2:job-detail-tab:job-1", JSON.stringify("analysis"));
