@@ -9,7 +9,7 @@ type Props = {
   jobs: Job[];
   en: boolean;
   version?: number;
-  onOpenJob: (job: Job) => void;
+  onOpenJob: (job: Job, tab?: "team") => void;
   onOpenReport?: () => void;
   onOpenUsers?: () => void;
 };
@@ -43,7 +43,7 @@ export default function AdminHome({ jobs, en, version = 0, onOpenJob, onOpenRepo
   const holders = useMemo(() => (data ? groupNudges(data.nudges, tr("Chưa rõ tên", "Unknown")) : []), [data, en]);
   const lateTotal = holders.reduce((n, h) => n + h.count, 0);
   const byId = useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]);
-  const openJob = (id: string) => { const job = byId.get(id); if (job) onOpenJob(job); };
+  const openJob = (id: string, tab?: "team") => { const job = byId.get(id); if (job) { if (tab) onOpenJob(job, tab); else onOpenJob(job); } };
   const progress = jobs
     .filter((j) => j.status === "OPEN" || j.status === "ON_HOLD")
     .map((j) => ({ job: j, ...jobProgress(j) }))
@@ -76,7 +76,7 @@ export default function AdminHome({ jobs, en, version = 0, onOpenJob, onOpenRepo
     for (const j of a.no_primary_ta) mine.push({ key: `ta-${j.job_id}`, tone: styles.dotAmber,
       title: tr(`${j.title} chưa có TA chính`, `${j.title} has no Primary TA`),
       ctx: tr(`${j.status === "DRAFT" ? "Draft" : j.status === "ON_HOLD" ? "Tạm dừng" : "Đang tuyển"} · ${j.tas} TA hỗ trợ`, `${j.status} · ${j.tas} support TA`),
-      cta: tr("Mở Job để gán", "Open Job to assign"), act: () => openJob(j.job_id) });
+      cta: tr("Mở Job để gán", "Open Job to assign"), act: () => openJob(j.job_id, "team") });
     for (const j of a.drafts_not_sent) mine.push({ key: `draft-${j.job_id}`, tone: styles.dotAmber,
       title: tr(`Job Draft chưa gửi duyệt: ${j.title}`, `Draft Job not sent for approval: ${j.title}`),
       ctx: tr(`Tạo ${j.age_days} ngày trước`, `Created ${j.age_days} days ago`),

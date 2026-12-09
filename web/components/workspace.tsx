@@ -83,6 +83,8 @@ export default function Workspace() {
   const [status, setStatus] = useState("ALL");
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [jobView, setJobView] = useState<"master" | "pipeline" | "create" | "edit">("master");
+  // Tab to open a Job on, when a shortcut needs one (e.g. Home "Open Job to assign" -> Team & Access). Default: Pipeline.
+  const [jobDetailTab, setJobDetailTab] = useState<"team" | undefined>();
   const gate = useRef(new RequestGate());
   const loginStarted = useRef(false);
   const globalSearchRef = useRef<HTMLInputElement>(null);
@@ -404,6 +406,9 @@ export default function Workspace() {
     (membership) => membership.role === "TA_RECRUITER" || membership.role === "OFFER_APPROVER",
   );
   useDismiss(guideOpen, [], () => setGuideOpen(false), { outside: false });
+  useEffect(() => { if (tab !== "jobs" || jobView !== "pipeline") setJobDetailTab(undefined); }, [tab, jobView]);
+  // A new screen starts at the top, not at the scroll position of the previous one.
+  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); }, [tab, jobView, selectedJob?.id]);
   // The guide lives on the Jobs tab: leaving the tab closes it.
   useEffect(() => { if (tab !== "jobs") setGuideOpen(false); }, [tab]);
   useEffect(() => {
@@ -751,7 +756,7 @@ export default function Workspace() {
                 <JobApprovalInbox jobs={access.jobs} onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }}/>
                 <BoschHomeDashboard key={access.userId} userId={access.userId} jobs={access.jobs} sourceVersion={homeSourceVersion} onSyncSources={syncHomeSources} roles={access.roles} userName={access.email.split("@")[0].split(/[._-]/)[0]}
                   onAccessLost={invalidate}
-                  onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }}
+                  onOpenJob={(job, openTab) => { setSelectedJob(job); setJobDetailTab(openTab); setTab("jobs"); setJobView("pipeline"); }}
                   onOpenJobs={() => { setTab("jobs"); setJobView("master"); }}
                   onOpenInterviews={() => { setTab("jobs"); setJobView("master"); }}
                   onOpenReport={() => setTab("reports")}
@@ -839,6 +844,7 @@ export default function Workspace() {
                   /> : selectedJob ? <BoschJobDetail
                     key={selectedJob.id}
                     job={selectedJob}
+                    initialTab={jobDetailTab}
                     viewerId={access.userId}
                     onBack={() => setJobView("master")}
                     onEdit={adminAllowed ? job=>{setSelectedJob(job);setJobView("edit");} : undefined}

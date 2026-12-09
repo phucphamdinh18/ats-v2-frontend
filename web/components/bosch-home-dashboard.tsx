@@ -46,7 +46,7 @@ type Props = {
   roles: string[];
   userName: string;
   userId?: string;
-  onOpenJob: (job: Job) => void;
+  onOpenJob: (job: Job, tab?: "team") => void;
   onOpenJobs: () => void;
   onOpenInterviews: () => void;
   onAccessLost: () => void;

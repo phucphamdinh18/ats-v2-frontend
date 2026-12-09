@@ -28,6 +28,8 @@ type Props = {
   canViewOffers: boolean;
   canAdmin: boolean;
   children: ReactNode;
+  /** Tab to open on; Pipeline when not given. */
+  initialTab?: "team";
   onAccessLost?: () => void;
   roles?: string[];
   membershipLoadFailed?: boolean;
@@ -52,7 +54,7 @@ function readableDate(value: string | null | undefined, locale: "vi" | "en") {
 }
 
 /** New composition only; no API/stage/role changes. */
-export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, onApprovalChanged, children }: Props) {
+export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewOffers, canAdmin, onAccessLost, roles = [], membershipLoadFailed = false, canManageApplications = false, onApprovalChanged, initialTab, children }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
   const canViewAnalysis = canAdmin || canManageApplications;
@@ -60,7 +62,7 @@ export default function BoschJobDetail({ job, viewerId, onBack, onEdit, canViewO
   // Peter 2026-12-09: opening a Job (again) always lands on Pipeline › Hiring pipeline,
   // not on the tab used last time.
   const [pipelineView, setPipelineView] = useState<"overview" | "weekly">("overview");
-  const [requestedTab, setTab] = useState<Tab>("pipeline");
+  const [requestedTab, setTab] = useState<Tab>(initialTab || "pipeline");
   const tab = requestedTab === "offers" && !canViewOffers ? "pipeline" : requestedTab;
   const showWeekly = pipelineView === "weekly" && canViewAnalysis;
   const [interviewView, setInterviewView] = useState<InterviewView>(() => readViewState<InterviewView>(`ats-v2:job-interview-view:${job.id}`, "calendar", ["calendar", "candidate-email", "feedback"]));
