@@ -212,3 +212,10 @@ Lần chạy gần nhất (06/12): toàn bộ test web đạt, build OK.
 - Quy tắc chung (giống panel ứng viên và báo cáo feedback PV): có quyết định → dùng quyết định; không có quyết định nhưng có feedback → chỉ YES = Đạt, chỉ NO = Không đạt, cả hai = Ý kiến khác nhau (`detail = 'FEEDBACK'`, UI ghi "Đã có feedback · …"); không có cả hai và buổi đã kết thúc → Chờ feedback. `awaiting_feedback` chỉ đúng với ứng viên ACTIVE.
 - UI dùng một hàm chung `interviewResult()` trong `web/lib/application-outcomes.ts`. KPI "Đã phỏng vấn" đếm ứng viên (mỗi người 1 lần), kèm số buổi.
 - SQL: docs/migrations/20261209_interview_feedback_status.sql (TEST). PROD cần chạy giống vậy.
+
+### 09/12 – Thêm ứng viên: lưu Nguồn, báo lỗi từng ô, tự điền từ PDF
+- Lỗi 1: link CV là link THƯ MỤC Drive (`/drive/folders/...`) và ô "Tên tệp CV" bị dán link → Edge fn `candidates` trả lỗi chung "Thông tin Candidate hoặc liên kết CV không hợp lệ.".
+- Lỗi 2 (TEST): Edge fn `candidates`/`applications` đã gửi `p_sub_source` nhưng `create_manual_candidate_application` và `create_application` không nhận tham số này → mọi lần thêm ứng viên lỗi 503; nguồn chưa bao giờ được lưu (applications.source = 'Manual Drive').
+- Sửa: SQL docs/migrations/20261209_candidate_source_fix.sql (nhận `p_sub_source`, kiểm tra theo `hiring_source_catalog`, lưu source/sub_source/source_ownership; tách lỗi trùng thành CANDIDATE_DUPLICATE_EMAIL/PHONE/CV). Edge fn `candidates` v6 (TEST) trả `{ error, field }` để form tô đỏ đúng ô. PROD cần cả hai.
+- Form "Thêm ứng viên": kiểm tra từng ô trước khi gửi; nhận link docs.google.com và tự đổi về `drive.google.com/file/d/<id>/view`.
+- Tự điền từ CV (Peter chọn 09/12): chọn file PDF → `web/lib/cv-autofill.ts` đọc bằng pdf.js NGAY TRÊN TRÌNH DUYỆT (không tải lên, không AI), đoán họ tên, email, SĐT, chức danh, tên tệp. TA vẫn dán link Drive và chọn Nguồn. PDF scan (ảnh) không đọc được.

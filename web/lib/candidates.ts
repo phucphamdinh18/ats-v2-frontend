@@ -56,11 +56,13 @@ async function candidateCall<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await getClient().functions.invoke("candidates", { body });
   if (error) {
     let message = "Không tải được hồ sơ ứng viên. Vui lòng thử lại.";
+    let field: string | undefined;
     try {
       const payload = await error.context?.json();
       if (typeof payload?.error === "string") message = payload.error;
+      if (typeof payload?.field === "string") field = payload.field;
     } catch { /* Network errors may have no response body. */ }
-    throw new ApiError(message, error.context?.status);
+    throw new ApiError(message, error.context?.status, field);
   }
   if (data?.error) throw new ApiError(data.error, data.status);
   return data as T;

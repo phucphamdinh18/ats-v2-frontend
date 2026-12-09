@@ -12,6 +12,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status?: number,
+    /** Form field the server says is wrong (e.g. "driveUrl"), when it names one. */
+    public field?: string,
   ) {
     super(message);
   }
