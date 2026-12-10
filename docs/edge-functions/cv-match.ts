@@ -70,6 +70,8 @@ const TA_RECS = ['STRONG_HM_REVIEW', 'FURTHER_SCREENING', 'ALTERNATIVE_POSITION'
 type Requirement = { requirement: string; priority: 'MUST' | 'NICE'; status: typeof REQ_STATUS[number]; candidate: string; evidence: string };
 type Details = {
   version: 3;
+  lang?: 'vi' | 'en';
+  translations?: Partial<Record<'vi' | 'en', { summary: string; strengths: string[]; gaps: string[]; details: Details }>>;
   level: 'STRONG' | 'GOOD' | 'POTENTIAL' | 'PARTIAL' | 'LOW';
   overview: { current_company: string; current_title: string; total_years: number | null; relevant_years: number | null; technical_domain: string; recommended_position: string; primary_role?: string; seniority?: string; location?: string };
   categories: { key: string; label: string; weight: number; max: number; points: number; score: number; note: string }[];
@@ -190,7 +192,7 @@ function parseMatch(raw: string, english = false): Match | null {
   const rec = (TA_RECS as readonly string[]).includes(String(value.ta_recommendation)) ? value.ta_recommendation as Details['ta_recommendation']
     : score >= 80 && !mustUnproven.length ? 'STRONG_HM_REVIEW' : score >= 50 ? 'FURTHER_SCREENING' : 'INSUFFICIENT_EVIDENCE';
   const details: Details = {
-    version: 3, level,
+    version: 3, lang: english ? 'en' : 'vi', level,
     overview: { current_company: clip(ov.current_company, 120), current_title: clip(ov.current_title, 120), total_years: years(ov.total_years), relevant_years: years(ov.relevant_years), technical_domain: clip(ov.technical_domain, 160), recommended_position: clip(ov.recommended_position, 160), primary_role: clip(ov.primary_role, 120), seniority: SENIORITY.includes(String(ov.seniority)) ? String(ov.seniority) : '', location: clip(ov.location, 80) },
     categories, requirements, must_unproven: mustUnproven, strengths, gaps,
     alternatives: objs(value.alternatives, 5).map(x => ({ position: clip(x.position, 160), score: pct(x.score), reason: clip(x.reason, 300) })).filter(x => x.position),
@@ -201,6 +203,52 @@ function parseMatch(raw: string, english = false): Match | null {
   const verdict = score >= 90 ? 'STRONG' : score >= 80 ? 'GOOD' : score >= 50 ? 'PARTIAL' : 'WEAK';
   return { score, verdict, summary, strengths: strengths.map(x => x.point), gaps: gaps.map(x => x.point), details };
 }
+
+// Translate a saved assessment into the other UI language (Peter 2026-12-10). Only the result text is sent:
+// it was produced from an anonymised CV, so it holds no personal details.
+const TRANSLATE_SYSTEM = `You translate a recruiting assessment written for recruiters. The input is a JSON object of texts.
+Translate every string value into LANGUAGE. Keep the JSON keys, the structure and every array length exactly the same; translate item by item in the same order.
+Keep important technical terms, tool names, company names and job titles in English. Use plain, professional language. Never add, drop or change facts. If a value is already in LANGUAGE, keep it.
+Reply with ONLY the JSON object.`;
+type TranslateIn = { summary: string; technical_domain: string; category_notes: string[]; requirements: { requirement: string; candidate: string; evidence: string }[]; must_unproven: string[]; strengths: { point: string; why: string }[]; gaps: string[]; alternatives: string[]; screening_questions: { question: string; purpose: string }[]; ta_reason: string };
+function translateInput(summary: string, d: Details): TranslateIn {
+  return { summary, technical_domain: d.overview.technical_domain, category_notes: d.categories.map(c => c.note), requirements: d.requirements.map(r => ({ requirement: r.requirement, candidate: r.candidate, evidence: r.evidence })),
+    must_unproven: d.must_unproven, strengths: d.strengths, gaps: d.gaps.map(g => g.point), alternatives: d.alternatives.map(a => a.reason), screening_questions: d.screening_questions, ta_reason: d.ta_reason };
+}
+function parseTranslation(raw: string, src: TranslateIn): TranslateIn | null {
+  const start = raw.indexOf('{'), end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  let v: Record<string, unknown>;
+  try { v = JSON.parse(raw.slice(start, end + 1)); } catch { return null; }
+  const str = (x: unknown, fallback: string, n = 1200) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, n) : fallback);
+  const arr = (x: unknown, len: number) => (Array.isArray(x) && x.length === len ? x : null);
+  const summary = str(v.summary, '');
+  if (!summary) return null;
+  const notes = arr(v.category_notes, src.category_notes.length), reqs = arr(v.requirements, src.requirements.length), must = arr(v.must_unproven, src.must_unproven.length);
+  const strengths = arr(v.strengths, src.strengths.length), gaps = arr(v.gaps, src.gaps.length), alts = arr(v.alternatives, src.alternatives.length), qs = arr(v.screening_questions, src.screening_questions.length);
+  if (!notes || !reqs || !must || !strengths || !gaps || !alts || !qs) return null;
+  const o = (x: unknown) => (x && typeof x === 'object' ? x as Record<string, unknown> : {});
+  return {
+    summary, technical_domain: str(v.technical_domain, src.technical_domain, 160),
+    category_notes: notes.map((x, i) => str(x, src.category_notes[i], 400)),
+    requirements: reqs.map((x, i) => ({ requirement: str(o(x).requirement, src.requirements[i].requirement, 200), candidate: str(o(x).candidate, src.requirements[i].candidate, 300), evidence: str(o(x).evidence, src.requirements[i].evidence, 300) })),
+    must_unproven: must.map((x, i) => str(x, src.must_unproven[i], 200)),
+    strengths: strengths.map((x, i) => ({ point: str(o(x).point, src.strengths[i].point, 300), why: str(o(x).why, src.strengths[i].why, 300) })),
+    gaps: gaps.map((x, i) => str(x, src.gaps[i], 300)), alternatives: alts.map((x, i) => str(x, src.alternatives[i], 300)),
+    screening_questions: qs.map((x, i) => ({ question: str(o(x).question, src.screening_questions[i].question, 300), purpose: str(o(x).purpose, src.screening_questions[i].purpose, 240) })),
+    ta_reason: str(v.ta_reason, src.ta_reason, 500),
+  };
+}
+function applyTranslation(d: Details, t: TranslateIn, lang: 'vi' | 'en'): Details {
+  const { translations: _drop, ...base } = d;
+  return { ...base, lang,
+    overview: { ...d.overview, technical_domain: t.technical_domain },
+    categories: d.categories.map((c, i) => { const def = CATEGORIES.find(x => x.key === c.key); return { ...c, label: def ? (lang === 'en' ? def.en : def.vi) : c.label, note: t.category_notes[i] }; }),
+    requirements: d.requirements.map((r, i) => ({ ...r, ...t.requirements[i] })), must_unproven: t.must_unproven, strengths: t.strengths,
+    gaps: d.gaps.map((g, i) => ({ ...g, point: t.gaps[i] })), alternatives: d.alternatives.map((a, i) => ({ ...a, reason: t.alternatives[i] })),
+    screening_questions: t.screening_questions, ta_reason: t.ta_reason };
+}
+const VI_CHARS = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
 
 type Attempt<T = Match> = { provider: string; model: string; status: 'ok' | 'quota' | 'error' | 'skipped'; match?: T; http?: number };
 // Each provider has several free models with SEPARATE quotas (Peter 2026-12-10: use them all).
@@ -534,6 +582,27 @@ Deno.serve(async req => {
     const p = run.ok.match;
     const filled = await fillCandidateProfile(db, input.application_id as string, { ...p }, input.overwrite === true);
     return respond({ filled, profile: p, model: `${run.ok.provider}/${run.ok.model}` });
+  }
+
+  if (input.action === 'translate') {
+    const lang = input.language === 'en' ? 'en' : 'vi';
+    const prior = context.match as Record<string, unknown> | null;
+    const d = prior?.details as Details | null | undefined;
+    if (!prior || !d || d.version !== 3) return respond({ error: 'Bản đánh giá này là dạng cũ, hãy đánh giá lại để dịch được.' }, 409);
+    const from = d.lang ?? (VI_CHARS.test(String(prior.summary ?? '')) ? 'vi' : 'en');
+    if (from === lang || d.translations?.[lang]) return respond(view());
+    if (!providers.length) return respond({ error: 'Chưa cấu hình API key AI trên Supabase.' }, 503);
+    const src = translateInput(String(prior.summary ?? ''), d);
+    const run = await runModels(TRANSLATE_SYSTEM.replace('LANGUAGE', lang === 'en' ? 'English' : 'Vietnamese'), JSON.stringify(src), raw => parseTranslation(raw, src), 9000);
+    if (!run.ok?.match) return noAnswer(run.attempts);
+    const tr = run.ok.match;
+    const translated = applyTranslation(d, tr, lang);
+    const next: Details = { ...d, lang: from, translations: { ...(d.translations ?? {}), [lang]: { summary: tr.summary, strengths: tr.strengths.map(x => x.point), gaps: tr.gaps, details: translated } } };
+    const { error } = await db.from('application_ai_matches').update({ details: next }).eq('application_id', input.application_id as string).eq('cv_hash', String(prior.cv_hash ?? ''));
+    if (error) { console.error('translation save failed', error.code); return respond({ error: 'Chưa lưu được bản dịch. Hãy thử lại.' }, 503); }
+    const { data: fresh } = await db.rpc('ai_match_context', { p_actor: user.id, p_application_id: input.application_id });
+    if (fresh) Object.assign(context, fresh);
+    return respond(view());
   }
 
   if (input.action === 'evaluate') {

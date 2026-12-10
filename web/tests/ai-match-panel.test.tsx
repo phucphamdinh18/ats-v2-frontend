@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import AiMatchPanel from "../components/ai-match-panel";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), importJd: vi.fn(), evaluate: vi.fn(), saveJd: vi.fn(), lines: vi.fn(), driveCv: vi.fn() }));
-vi.mock("../lib/ai-match", () => ({ getAiMatch: api.get, importSrJd: api.importJd, evaluateAiMatch: api.evaluate, saveJobJd: api.saveJd, readDriveCv: api.driveCv }));
+vi.mock("../lib/ai-match", async (original) => ({ localizeAiMatch: (await original<typeof import("../lib/ai-match")>()).localizeAiMatch, getAiMatch: api.get, importSrJd: api.importJd, evaluateAiMatch: api.evaluate, saveJobJd: api.saveJd, readDriveCv: api.driveCv, translateAiMatch: () => new Promise(() => {}) }));
 vi.mock("../lib/cv-autofill", async (original) => ({ ...(await original<typeof import("../lib/cv-autofill")>()), extractPdfLines: api.lines }));
 vi.mock("../lib/supabase", () => ({ ApiError: class ApiError extends Error { constructor(message: string, public status?: number, public field?: string) { super(message); } } }));
 const ctx = { job_id: "j", job_title: "Embedded Engineer", can_run: true, has_jd: true, jd_text: "JD", jd_hash: "h", providers_ready: 1 };

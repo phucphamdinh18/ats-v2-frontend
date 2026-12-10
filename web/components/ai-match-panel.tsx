@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ElementType } from "react";
 import { ApiError } from "@/lib/supabase";
-import { evaluateAiMatch, getAiMatch, importSrJd, readDriveCv, saveJobJd, type AiMatchDetails, type AiMatchDetailsV3, type AiMatchView } from "@/lib/ai-match";
+import { evaluateAiMatch, getAiMatch, importSrJd, localizeAiMatch, readDriveCv, saveJobJd, translateAiMatch, type AiMatchDetails, type AiMatchDetailsV3, type AiMatchView } from "@/lib/ai-match";
 import { CvReadError, extractPdfLines } from "@/lib/cv-autofill";
 import { redactCvText } from "@/lib/cv-redact";
 import detailsStyles from "./application-details.module.css";
@@ -27,6 +27,9 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
   const [jdDraft, setJdDraft] = useState("");
   const [imported, setImported] = useState(false);
   const autoImport = useRef("");
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState("");
+  const autoTranslate = useRef("");
   const ticket = useRef(0);
 
   const handle = useCallback((cause: unknown) => {
@@ -128,8 +131,32 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
     } catch (cause) { if (current === ticket.current) handle(cause); } finally { if (current === ticket.current) setBusy(""); }
   }
 
+  const lang = en ? "en" : "vi";
+  const localized = view?.match ? localizeAiMatch(view.match, lang) : null;
+  const match = localized?.match ?? null;
+  const needsTranslation = !!localized?.needsTranslation;
+  // Peter 2026-12-10: the AI result follows the ATS language. Translated once, then saved.
+  async function translate() {
+    const current = ticket.current;
+    setTranslating(true); setTranslateError("");
+    try {
+      const result = await translateAiMatch(applicationId, lang);
+      if (current === ticket.current) setView(result);
+    } catch (cause) {
+      if (current !== ticket.current) return;
+      if (cause instanceof ApiError && cause.status === 401) onSessionLost();
+      setTranslateError(cause instanceof Error ? cause.message : "");
+    } finally { if (current === ticket.current) setTranslating(false); }
+  }
+  const translateKey = needsTranslation && view?.match ? `${applicationId}:${lang}:${view.match.created_at}` : "";
+  useEffect(() => {
+    if (!translateKey || autoTranslate.current === translateKey) return;
+    autoTranslate.current = translateKey;
+    void translate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [translateKey]);
+
   const ctx = view?.context;
-  const match = view?.match ?? null;
   const verdictLabel = (v: string) => ({ STRONG: t("Rất phù hợp", "Strong match"), GOOD: t("Phù hợp", "Good match"), PARTIAL: t("Phù hợp một phần", "Partial match"), WEAK: t("Ít phù hợp", "Weak match") } as Record<string, string>)[v] ?? v;
   const v3 = match?.details?.version === 3 ? match.details as AiMatchDetailsV3 : null;
   const tone = v3 ? levelLook[v3.level].color : match ? verdictTone[match.verdict] : "#5b6b80";
@@ -147,6 +174,11 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
     {loadError && <p role="alert" style={{ color: "#922139" }}>{loadError}</p>}
 
     {match && <div style={box} aria-label={t("Kết quả đánh giá AI", "AI assessment result")}>
+      {needsTranslation && <p role="status" style={{ margin: "0 0 10px", fontSize: 13, color: translateError ? "#922139" : "#526277" }}>
+        {translating ? t("Đang dịch kết quả sang tiếng Việt…", "Translating the result into English…")
+          : translateError ? <>{translateError} <button type="button" style={linkButton} onClick={() => void translate()}>{t("Thử dịch lại", "Try again")}</button></>
+          : t("Kết quả đang ở ngôn ngữ gốc.", "This result is in its original language.")}
+      </p>}
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
         <div aria-label={t(`Độ phù hợp ${match.score}%`, `Match ${match.score}%`)} style={{ width: 64, height: 64, borderRadius: "50%", border: `5px solid ${tone}`, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, color: tone, flex: "0 0 auto" }}>{match.score}%</div>
         <div><strong style={{ color: tone }}>{v3 ? (en ? levelLook[v3.level].en : levelLook[v3.level].vi) : verdictLabel(match.verdict)}</strong><p style={{ margin: "4px 0 0" }}>{match.summary}</p></div>
