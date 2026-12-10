@@ -21,6 +21,12 @@ vi.mock("../lib/applications", () => ({
   interviewApplication: api.interview,
   moveApplicationBack: api.back,
 }));
+// The rich note editor (Tiptap) is replaced by a textarea: jsdom cannot type into contenteditable.
+vi.mock("../components/rich-note", async (original) => {
+  const real = await original<typeof import("../components/rich-note")>();
+  return { ...real, RichNoteEditor: ({ initial, label, disabled, onChange }: { initial: string; label: string; disabled?: boolean; onChange: (v: string, n: number) => void }) =>
+    <label>{label}<textarea defaultValue={initial} disabled={disabled} onChange={(e) => onChange(e.target.value.trim(), e.target.value.trim().length)}/></label> };
+});
 vi.mock("../lib/interviews", () => ({ listInterviewWorklist: api.worklist, listInterviewFeedback: api.feedback }));
 vi.mock("../lib/candidates", () => ({ candidateProfile: api.profile, updateCandidateProfile: api.saveProfile }));
 vi.mock("../lib/ai-match", () => ({ listJobAiScores: async () => ({ scores: [] }), getAiMatch: async () => ({ context: { job_id: "", job_title: "", can_run: false, has_jd: false, jd_text: "", jd_hash: "", providers_ready: 0 }, match: null }), saveJobJd: async () => ({}), evaluateAiMatch: async () => ({}) }));

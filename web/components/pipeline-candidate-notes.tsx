@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { addApplicationNote, APPLICATION_NOTE_LIMIT, deleteApplicationNote, editApplicationNote, listApplicationNotes, type ApplicationNote, type ApplicationNoteScope } from "@/lib/applications";
+import { addApplicationNote, deleteApplicationNote, editApplicationNote, listApplicationNotes, type ApplicationNote, type ApplicationNoteScope } from "@/lib/applications";
 import { ApiError } from "@/lib/supabase";
 import styles from "./bosch-v2-pipeline.module.css";
 import details from "./application-details.module.css";
+import { NOTE_STORED_LIMIT, NOTE_TEXT_LIMIT, RichNoteEditor, RichNoteView, noteText } from "./rich-note";
 
 const phoneScreenPrefix = "Phone Screen\n\n";
 
@@ -25,6 +26,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   const [notes, setNotes] = useState<ApplicationNote[] | null>(null);
   const [nextBeforeId, setNextBeforeId] = useState<string>();
   const [draft, setDraft] = useState("");
+  const [draftLength, setDraftLength] = useState(0);
   const [action, setAction] = useState<NoteAction | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -80,6 +82,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   function resetAction() {
     setAction(null);
     setDraft("");
+    setDraftLength(0);
     setConflict(false);
     setError(null);
     request.current = null;
@@ -89,7 +92,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
     event.preventDefault();
     if (!action || saving || loading || conflict || !notes) return;
     const body = preservedPrefix + draft.trim();
-    if (action.type !== "delete" && (!draft.trim() || body.length > APPLICATION_NOTE_LIMIT)) return;
+    if (action.type !== "delete" && (!draft.trim() || draftLength > NOTE_TEXT_LIMIT || body.length > NOTE_STORED_LIMIT)) return;
     const current = ticket.current;
     setSaving(true);
     setError(null);
@@ -136,7 +139,9 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   function startNote(next: NoteAction) {
     if (saving || loading || action) return;
     resetAction();
-    setDraft(next.type === "edit" ? displayedBody(next.note) : "");
+    const initial = next.type === "edit" ? displayedBody(next.note) : "";
+    setDraft(initial);
+    setDraftLength(noteText(initial).length);
     setResult(null);
     setAction(next);
   }
@@ -144,15 +149,21 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
   const form = action && <form className={styles.noteForm} onSubmit={(event) => void save(event)}>
     {action.type === "delete"
       ? <p className={styles.noteConfirmation}>{en ? "Delete this note?" : "Xóa ghi chú này?"}</p>
-      : <label>{action.type === "add" ? (en ? "New note" : "Ghi chú mới") : (en ? "Edit note" : "Sửa ghi chú")}
-          <textarea rows={4} maxLength={APPLICATION_NOTE_LIMIT - preservedPrefix.length} value={draft} disabled={saving}
-            onChange={(event) => setDraft(event.target.value)}/>
-        </label>}
+      : <>
+          <RichNoteEditor key={action.type === "edit" ? action.note.id : "new"} initial={draft} en={en} disabled={saving}
+            label={action.type === "add" ? (en ? "New note" : "Ghi chú mới") : (en ? "Edit note" : "Sửa ghi chú")}
+            onChange={(stored, length) => { setDraft(stored); setDraftLength(length); }}/>
+          {(draftLength > NOTE_TEXT_LIMIT || preservedPrefix.length + draft.length > NOTE_STORED_LIMIT)
+            ? <small role="alert" style={{ color: "#a61b1b" }}>{draftLength > NOTE_TEXT_LIMIT
+              ? (en ? `The note is too long (${draftLength}/${NOTE_TEXT_LIMIT} characters).` : `Ghi chú quá dài (${draftLength}/${NOTE_TEXT_LIMIT} ký tự).`)
+              : (en ? "Too much formatting. Remove some colours or styles." : "Định dạng quá nhiều. Hãy bớt màu hoặc kiểu chữ.")}</small>
+            : <small style={{ color: "#64748b" }}>{draftLength}/{NOTE_TEXT_LIMIT}</small>}
+        </>}
     <div className={styles.noteHeader}>
       <button type="button" className={styles.actionSecondary} disabled={saving} onClick={resetAction}>
         {en ? "Cancel" : "Hủy"}
       </button>
-      <button type="submit" className={styles.actionPrimary} disabled={loading || saving || conflict || (action.type !== "delete" && !draft.trim())}>
+      <button type="submit" className={styles.actionPrimary} disabled={loading || saving || conflict || (action.type !== "delete" && (!draft.trim() || draftLength > NOTE_TEXT_LIMIT || preservedPrefix.length + draft.length > NOTE_STORED_LIMIT))}>
         {action.type === "delete"
           ? (saving ? (en ? "Deleting…" : "Đang xóa…") : (en ? "Delete note" : "Xóa ghi chú"))
           : (saving ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save note" : "Lưu ghi chú"))}
@@ -184,7 +195,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       {notes.map((note) => <li key={note.id}>
         <div className={styles.noteRow}>
           <div className={styles.noteContent}>
-            <p>{displayedBody(note)}</p>
+            <RichNoteView body={displayedBody(note)}/>
             <small>{note.author_name || (en ? "ATS user" : "Người dùng ATS")} · <time dateTime={note.created_at}>{new Date(note.created_at).toLocaleString(en ? "en-GB" : "vi-VN")}</time></small>
           </div>
           {note.can_manage && <div className={styles.noteActions}>
