@@ -309,13 +309,15 @@ it("Jobs Overview keeps the original table and requisition details in Job Snapsh
   expect(screen.getByText("Target level").nextElementSibling?.textContent).toBe("L52");
   expect(screen.getByText("Ưu tiên").nextElementSibling?.textContent).toBe("Cao");
   expect(screen.getAllByText("ATS-101").length).toBeGreaterThan(0);
-  expect(screen.getByText("Nguồn chính").nextElementSibling?.textContent).toBe("—");
+  // Peter 2026-12-10: no source on Jobs (source belongs to candidates).
+  expect(screen.queryByText("Nguồn chính")).toBeNull();
+  expect(screen.queryByText("Referral")).toBeNull();
   // Snapshot shows the Excel report fields instead of SLA (Peter, 2026-12-06).
   const snapshot = screen.getByRole("complementary", { name: "Tóm tắt Job" });
   expect(snapshot.textContent).not.toContain("SLA");
   expect(within(snapshot).getByText("Hồ sơ kỹ năng")).toBeTruthy();
   expect(within(snapshot).getByText("Số HC")).toBeTruthy();
-  // Job-level metrics show only Top source; the hiring pipeline already shows the counts.
+  // No Job-level metrics block; the hiring pipeline already shows the counts.
   expect(within(snapshot).queryByText("Phỏng vấn")).toBeNull();
   fireEvent.change(screen.getByRole("combobox", { name: "Ưu tiên Job" }), { target: { value: "HIGH" } });
   expect(screen.queryByRole("button", { name: "Mở pipeline ATS Draft Role" })).toBeNull();

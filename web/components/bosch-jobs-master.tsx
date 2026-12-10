@@ -181,8 +181,7 @@ export default function BoschJobsMaster({
                 <td><div className={styles.departmentCell}><b className={job.business_unit ? styles.department : styles.departmentEmpty}>{job.business_unit || dash}</b></div></td>
                 <td><div className={styles.departmentCell} title={job.function_group || undefined}>{job.function_group ? job.function_group.split("/").map((part, i) => <span key={i}>{i ? <>/<wbr/></> : null}{part}</span>) : dash}</div></td>
                 <td><span className={`${styles.state} ${job.status === "OPEN" ? styles.open : job.status === "DRAFT" ? styles.draft : ""}`}>{job.status === "OPEN" ? labels.open : job.status === "DRAFT" ? labels.draft : job.status}</span></td>
-                <td><div className={styles.applicationCell}><div><b>{job.metrics?.total_candidates ?? dash}</b> {labels.applications}</div>
-                  <div className={styles.dim} title={sourceOf(job)}>{sourceOf(job)}</div></div></td>
+                <td><div className={styles.applicationCell}><div><b>{job.metrics?.total_candidates ?? dash}</b> {labels.applications}</div></div></td>
                 <td><button className={styles.action} type="button"
                   aria-label={en ? `Open pipeline for ${job.title}` : `Mở pipeline ${job.title}`}
                   onClick={() => onOpen(job)}>{en ? "View detail" : "Chi tiết"} <ChevronRight size={14}/></button></td>
@@ -245,11 +244,9 @@ export default function BoschJobsMaster({
               <dt>{labels.recruited}</dt><dd>{factValue(selected.status === "DRAFT" ? dash : `${snapshotFill.filled} / ${snapshotFill.hc}`)}</dd>
             </dl>
           </div>
-          <div className={styles.snapshotSection}><h3>{labels.metrics}</h3>
-            <dl className={styles.facts}>
-              <dt>{labels.topSource}</dt><dd>{factValue(sourceOf(selected))}</dd>
-              {selected.remarks && <><dt>{labels.remarks}</dt><dd>{selected.remarks}</dd></>}
-            </dl>
+          {/* Peter 2026-12-10: source belongs to candidates, not to a Job, so the Job shows no "Top source". */}
+          <div className={styles.snapshotSection}>
+            {selected.remarks && <dl className={styles.facts}><dt>{labels.remarks}</dt><dd>{selected.remarks}</dd></dl>}
             <button className={styles.primary} type="button" onClick={() => onOpen(selected)}>{labels.openDetail} <ChevronRight size={14}/></button>
           </div>
         </> : <div className={styles.empty}>{en ? "No Job selected" : "Chưa chọn Job"}</div>}
