@@ -198,8 +198,9 @@ type Attempt<T = Match> = { provider: string; model: string; status: 'ok' | 'quo
 // Order = preference. Override with secrets GROQ_MODELS / GEMINI_MODELS / OPENROUTER_MODELS (comma separated).
 // A model that no longer exists (404/400) is skipped automatically.
 const DEFAULT_MODELS: Record<string, string[]> = {
-  groq: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3-32b'],
-  gemini: ['gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'],
+  // Checked 2026-12-10 with "Kiểm tra kết nối AI": gpt-oss-120b, gpt-oss-20b, gemini-3-flash-preview work; llama-3.3/llama-4-scout/qwen3/gemini-2.x were gone (404).
+  groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'moonshotai/kimi-k2-instruct-0905', 'meta-llama/llama-4-maverick-17b-128e-instruct', 'llama-3.1-8b-instant'],
+  gemini: ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.1-flash-lite-preview', 'gemini-flash-lite-latest'],
   openrouter: ['openrouter/free'],
 };
 function modelChain() {
