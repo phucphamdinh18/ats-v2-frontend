@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowUpRight, BriefcaseBusiness, Building2, FileText, Mail, MapPin, Phone, UserRound } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, Building2, FileText, Mail, MapPin, Phone, Sparkles, TrendingUp, UserRound } from "lucide-react";
+import { fillProfileFromCv } from "@/lib/ai-match";
 import { candidateProfile, type CandidateProfile } from "@/lib/candidates";
 import { driveLink } from "@/lib/policy";
 import { ApiError } from "@/lib/supabase";
@@ -20,8 +21,11 @@ function drivePreviewUrl(link: string | null) {
   return preview.href;
 }
 
-export default function PipelineCandidateProfile({ candidateId, jobId, en, onSessionLost, fullPage = false }: {
+export default function PipelineCandidateProfile({ candidateId, jobId, en, onSessionLost, fullPage = false, applicationId, canFillWithAi = false }: {
   candidateId: string;
+  /** With canFillWithAi (Admin / TA of the Job): button that fills the profile from the stored CV with AI. */
+  applicationId?: string;
+  canFillWithAi?: boolean;
   jobId: string;
   en: boolean;
   onSessionLost: () => void;
@@ -31,6 +35,22 @@ export default function PipelineCandidateProfile({ candidateId, jobId, en, onSes
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [selectedPreview, setSelectedPreview] = useState<string>();
+  const [fill, setFill] = useState<{ busy: boolean; text: string; ok: boolean }>({ busy: false, text: "", ok: true });
+  async function fillWithAi() {
+    if (!applicationId || fill.busy) return;
+    if (!window.confirm(en
+      ? "AI reads the CV stored in ATS (name, email, phone removed) and overwrites current role, company, experience, seniority and location. Continue?"
+      : "AI đọc CV đã lưu trong ATS (đã xoá họ tên, email, SĐT) và ghi đè Vị trí hiện tại, Công ty, Kinh nghiệm, Cấp bậc, Địa điểm. Tiếp tục?")) return;
+    setFill({ busy: true, text: en ? "AI is reading the CV…" : "AI đang đọc CV…", ok: true });
+    try {
+      const { filled } = await fillProfileFromCv(applicationId, undefined, true);
+      setFill({ busy: false, ok: true, text: filled.length ? (en ? "Profile filled from the CV." : "Đã điền hồ sơ từ CV.") : (en ? "The CV has no new profile details." : "CV không có thêm thông tin hồ sơ.") });
+      setAttempt((value) => value + 1);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onSessionLost();
+      setFill({ busy: false, ok: false, text: cause instanceof Error ? cause.message : (en ? "Could not fill the profile." : "Chưa điền được hồ sơ.") });
+    }
+  }
   useEffect(() => {
     let active = true;
     void candidateProfile(candidateId, jobId).then((result) => {
@@ -57,6 +77,7 @@ export default function PipelineCandidateProfile({ candidateId, jobId, en, onSes
     { icon: MapPin, label: en ? "Location" : "Địa điểm", value: candidate?.location },
     { icon: BriefcaseBusiness, label: en ? "Current role" : "Vị trí hiện tại", value: candidate?.current_title || candidate?.primary_role },
     { icon: Building2, label: en ? "Current company" : "Công ty hiện tại", value: candidate?.current_company },
+    { icon: TrendingUp, label: en ? "Seniority" : "Cấp bậc", value: candidate?.seniority },
     { icon: UserRound, label: en ? "Experience" : "Kinh nghiệm", value: candidate?.total_experience_years == null ? null : `${candidate.total_experience_years} ${en ? "yrs" : "năm"}` },
   ];
 
@@ -71,6 +92,12 @@ export default function PipelineCandidateProfile({ candidateId, jobId, en, onSes
     <div>
     <section className={styles.profileCard}>
       <h3>{en ? "Candidate information" : "Thông tin ứng viên"}</h3>
+      {canFillWithAi && applicationId && <p style={{ margin: "0 0 8px" }}>
+        <button type="button" className={styles.actionSecondary} onClick={() => void fillWithAi()} disabled={fill.busy}>
+          <Sparkles size={14} aria-hidden="true"/> {fill.busy ? (en ? "Filling…" : "Đang điền…") : (en ? "Fill profile from CV with AI" : "Điền hồ sơ từ CV bằng AI")}
+        </button>
+        {fill.text && <span role={fill.ok ? "status" : "alert"} style={{ display: "block", marginTop: 4, fontSize: 13, color: fill.ok ? "#206a36" : "#922139" }}>{fill.text}</span>}
+      </p>}
       <dl className={styles.professionalFacts} aria-label={en ? "Candidate information" : "Thông tin ứng viên"}>
         {facts.map(({ icon: Icon, label, value }) => <div key={label} className={styles.fact}>
           <dt><Icon aria-hidden="true" size={17}/><span>{label}</span></dt><dd>{value || "—"}</dd>

@@ -686,6 +686,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           onSave={(name) => candidateSaved(detail.application, name)} />
           : <PipelineCandidateProfile key={detail.application.application_id}
             candidateId={detail.application.candidate_id} jobId={job.id}
+            applicationId={detail.application.application_id} canFillWithAi={canManageApplications}
             fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />
       )}
       {detail && candidateTab === "overview" && <AiMatchPanel key={detail.application.application_id}

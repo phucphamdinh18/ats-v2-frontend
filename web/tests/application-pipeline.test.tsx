@@ -262,7 +262,7 @@ describe("Bosch list-only hiring pipeline", () => {
     expect(screen.getByText("0 năm")).toBeTruthy();
     expect(screen.getByText("HCMC")).toBeTruthy();
     expect(overview.getAllByRole("term").map((item) => item.textContent)).toEqual([
-      "Email", "Số điện thoại", "Địa điểm", "Vị trí hiện tại", "Công ty hiện tại", "Kinh nghiệm",
+      "Email", "Số điện thoại", "Địa điểm", "Vị trí hiện tại", "Công ty hiện tại", "Cấp bậc", "Kinh nghiệm",
     ]);
     expect(screen.getByRole("link", { name: "Xem CV: Test CV.pdf" }).getAttribute("href")).toBe("https://drive.google.com/file/d/test_cv_file/view");
     expect(screen.queryByRole("heading", { name: "Các vòng phỏng vấn" })).toBeNull();

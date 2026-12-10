@@ -60,3 +60,7 @@ export const evaluateAiMatch = (applicationId: string, cvText: string, language:
   call<AiMatchView>({ action: "evaluate", application_id: applicationId, cv_text: cvText, language, force });
 export const listJobAiScores = (jobId: string) =>
   call<{ scores: { application_id: string; score: number; verdict: string }[] }>({ action: "job_scores", job_id: jobId });
+/** Fills the candidate's ATS profile (title, company, years, seniority, role, city) from the CV. No scoring.
+ *  Without cvText the server reads the CV stored in ATS (Drive). overwrite=false only fills empty fields. */
+export const fillProfileFromCv = (applicationId: string, cvText?: string, overwrite = false) =>
+  call<{ filled: string[] }>({ action: "fill_profile", application_id: applicationId, ...(cvText ? { cv_text: cvText } : {}), overwrite });
