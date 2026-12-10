@@ -98,7 +98,14 @@ Assessment rules:
 - Never use age, gender, nationality or other personal traits; never guess or mention personal details. The CV is anonymised on purpose.
 - The matching score is evidence fit from the CV, not the chance of passing a technical interview or being hired.
 
-Scoring (each category 0-100 on evidence only; the server applies the weights):
+Scoring (each category on evidence only; the server applies the weights). Use ONLY these anchor scores, pick the highest level the CV clearly proves:
+- 0 = no evidence at all for this category.
+- 20 = only mentioned (keywords, tools or courses) with no real work shown.
+- 40 = some related work, but clearly below the JD (shallow, short or only partly relevant).
+- 60 = meets part of the JD with concrete work; key parts missing or unclear.
+- 80 = meets the JD with concrete project/work evidence.
+- 100 = clearly exceeds the JD (more depth, scale or leadership than asked) with strong evidence.
+When unsure between two levels, choose the lower one. Be consistent: the same CV and JD must get the same scores.
 - core_skills (40%): the core technical skills of the JD, with depth.
 - relevant_experience (25%): years and roles directly relevant to this position.
 - project_complexity (15%): complexity and scale of projects.
@@ -114,7 +121,7 @@ If <OTHER_OPEN_JOBS> is given, rate the candidate against those positions too (a
 Reply with ONLY a JSON object, no markdown, exactly these keys:
 {"overview": {"current_company": "<or ''>", "current_title": "<or ''>", "total_years": <number or null>, "relevant_years": <number or null>, "technical_domain": "<short>", "recommended_position": "<best fitting position title>", "primary_role": "<role family in English, e.g. Embedded Software Engineer>", "seniority": "Intern"|"Fresher"|"Junior"|"Middle"|"Senior"|"Lead"|"Manager"|"", "location": "<city/country only if the CV states it, else ''>"},
  "summary": "<3-4 sentences for the recruiter: overall fit, strongest evidence, main risk>",
- "categories": {"core_skills": {"score": <0-100>, "note": "<evidence & reason, 1-2 sentences>"}, "relevant_experience": {...}, "project_complexity": {...}, "seniority_ownership": {...}, "domain_preferred": {...}},
+ "categories": {"core_skills": {"score": 0|20|40|60|80|100, "note": "<evidence & reason, 1-2 sentences>"}, "relevant_experience": {...}, "project_complexity": {...}, "seniority_ownership": {...}, "domain_preferred": {...}},
  "requirements": [{"requirement": "<short JD requirement>", "priority": "MUST"|"NICE", "candidate": "<candidate's related experience>", "evidence": "<what the CV shows, quoted or paraphrased; or 'CV không đề cập'>", "status": "EXCEED"|"MATCH"|"PARTIAL"|"CLARIFY"|"GAP"}],
  "must_unproven": ["<MUST requirements the CV does not prove>"],
  "strengths": [{"point": "<3-5 key strengths with evidence>", "why": "<why it matters for this role>"}],
@@ -162,7 +169,9 @@ function parseMatch(raw: string, english = false): Match | null {
   const summary = clip(value.summary, 1200);
   if (!summary) return null;
   const cats = (value.categories && typeof value.categories === 'object' ? value.categories : {}) as Record<string, { score?: unknown; note?: unknown }>;
-  const scored = CATEGORIES.map(c => ({ c, score: pct(cats[c.key]?.score), note: clip(cats[c.key]?.note, 400) }));
+  // Snap to the 6 anchor levels so re-runs do not drift by a few points (Peter 2026-12-10).
+  const anchor = (v: number | null) => v === null ? null : Math.round(v / 20) * 20;
+  const scored = CATEGORIES.map(c => ({ c, score: anchor(pct(cats[c.key]?.score)), note: clip(cats[c.key]?.note, 400) }));
   if (scored.some(x => x.score === null)) return null;
   const categories = scored.map(({ c, score, note }) => ({ key: c.key, label: english ? c.en : c.vi, weight: c.weight, max: c.weight, points: Math.round(c.weight * (score as number) / 10) / 10, score: score as number, note }));
   // % = weighted average of the 5 categories (computed here, not by the AI). No cap: unproven must-haves are highlighted instead.
@@ -242,7 +251,7 @@ async function callProvider<T = Match>(provider: string, model: string, system: 
       if (!key) return { provider, model, status: 'skipped' };
       const url = provider === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
       const res = await fetch(url, { method: 'POST', signal: timeout, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(provider === 'openrouter' ? { 'X-Title': 'ATS' } : {}) },
-        body: JSON.stringify({ model, temperature: 0.1, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+        body: JSON.stringify({ model, temperature: 0, seed: 7, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
       if (res.status === 429 || res.status === 402) { coolDown.set(`${provider}:${model}`, Date.now() + retryAfterMs(res)); return { provider, model, status: 'quota', http: res.status }; }
       if (!res.ok) { console.error('ai provider http', provider, model, res.status); if (res.status === 404) coolDown.set(`${provider}:${model}`, Date.now() + 3600_000); return { provider, model, status: 'error', http: res.status }; }
       const body = await res.json();
@@ -254,7 +263,7 @@ async function callProvider<T = Match>(provider: string, model: string, system: 
       if (!key) return { provider, model, status: 'skipped' };
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST', signal: timeout, headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens, responseMimeType: 'application/json' } }) });
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0, seed: 7, maxOutputTokens: maxTokens, responseMimeType: 'application/json' } }) });
       if (res.status === 429) { coolDown.set(`${provider}:${model}`, Date.now() + retryAfterMs(res)); return { provider, model, status: 'quota', http: res.status }; }
       if (!res.ok) { console.error('ai provider http', provider, model, res.status); if (res.status === 404) coolDown.set(`${provider}:${model}`, Date.now() + 3600_000); return { provider, model, status: 'error', http: res.status }; }
       const body = await res.json();
@@ -540,7 +549,7 @@ Deno.serve(async req => {
     const language = input.language === 'en' ? 'English' : 'Vietnamese';
     const system = SYSTEM.replace('LANGUAGE', language);
     // Other open Jobs (title + short JD) so the AI can suggest an alternative position. JDs are not personal data.
-    const { data: others } = await db.from('jobs').select('title, jd_text').eq('status', 'OPEN').neq('id', context.job_id).not('jd_text', 'is', null).limit(4);
+    const { data: others } = await db.from('jobs').select('title, jd_text').eq('status', 'OPEN').neq('id', context.job_id).not('jd_text', 'is', null).order('title').limit(4);
     const otherBlock = (others ?? []).map(j => `### ${String(j.title ?? '').slice(0, 120)}\n${String(j.jd_text ?? '').trim().slice(0, 1500)}`).join('\n\n');
     const userPrompt = `<JD>\n${jdBlock(context).slice(0, 12000)}\n</JD>\n\n<CV>\n${cv}\n</CV>${otherBlock ? `\n\n<OTHER_OPEN_JOBS>\n${otherBlock}\n</OTHER_OPEN_JOBS>` : ''}`;
     const run = await runModels(system, userPrompt, raw => parseMatch(raw, language === 'English'), 9000);
