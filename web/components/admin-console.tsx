@@ -340,19 +340,7 @@ export default function AdminConsole({
               {tr("Yêu cầu tuyển dụng", "Hiring requirements")}
             </legend>
             <div className={styles.fields}>
-              <label>
-                Level
-                <select
-                  value={form.level}
-                  onChange={(e) => change("level", Number(e.target.value))}
-                >
-                  {Array.from({ length: 16 }, (_, i) => 15 - i).map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {/* Peter 2026-12-10: no SLA "Level" field; Target level is the only level. The backend still needs jobs.level, so new Jobs keep the default (3). */}
               <label>
                 {tr("Nhóm chức năng", "Function group")}
                 <select

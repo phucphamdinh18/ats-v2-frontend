@@ -75,7 +75,7 @@ export default function JobEdit({jobId,onSaved,onCancel,onAccessLost}:{jobId:str
     <label>{tr("Địa điểm","Location")}<input maxLength={120} list="ats-edit-locations" value={form.location||""} onChange={e=>set("location",e.target.value||null)}/><OptionList id="ats-edit-locations" values={options.location}/></label>
     <label>Target level<select value={form.target_level||""} onChange={e=>set("target_level",e.target.value||null)} disabled={internIntake}>{!internIntake&&<option value="">{unset}</option>}{targetLevels.map(v=><option key={v}>{v}</option>)}</select>
      {internIntake&&<small>{tr("Intern Intake bắt buộc level Intern.","Intern Intake requires level Intern.")}</small>}</label>
-    <label>Level (SLA)<select value={form.level??""} onChange={e=>set("level",e.target.value===""?null:Number(e.target.value))}><option value="">{unset}</option>{Array.from({length:16},(_,i)=>15-i).map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+    {/* Peter 2026-12-10: no "Level (SLA)" field; Target level is the only level. jobs.level stays as stored (backend SLA rules still need it). */}
    </div></fieldset>
    <fieldset disabled={frozen}><legend>{tr("Yêu cầu tuyển dụng","Hiring request")}</legend><div className={styles.fields}>
     <label>{tr("Số HC","Headcount")}<input type="number" min={1} max={500} step={1} required value={form.headcount} onChange={e=>set("headcount",Math.max(1,Math.min(500,Math.trunc(Number(e.target.value)||1))))}/></label>

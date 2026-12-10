@@ -11,7 +11,7 @@ it("loads an open Job, keeps the code read-only, offers a status dropdown and se
  render(<JobEdit {...props}/>);await screen.findByDisplayValue(job.title);
  expect((screen.getByLabelText("Mã Job") as HTMLInputElement).readOnly).toBe(true);
  expect((screen.getByLabelText("Trạng thái Job") as HTMLSelectElement).value).toBe("OPEN");
- expect((screen.getByLabelText("Level (SLA)") as HTMLSelectElement).value).toBe("");
+ expect(screen.queryByLabelText("Level (SLA)")).toBeNull();
  expect(screen.getByRole("button",{name:"Lưu thay đổi"}).hasAttribute("disabled")).toBe(true);
  fireEvent.change(screen.getByLabelText("Tên vị trí"),{target:{value:"Updated engineer"}});
  fireEvent.click(screen.getByRole("button",{name:"Lưu thay đổi"}));
