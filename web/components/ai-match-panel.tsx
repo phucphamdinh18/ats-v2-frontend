@@ -7,6 +7,7 @@ import { evaluateAiMatch, getAiMatch, importSrJd, readDriveCv, saveJobJd, type A
 import { CvReadError, extractPdfLines } from "@/lib/cv-autofill";
 import { redactCvText } from "@/lib/cv-redact";
 import detailsStyles from "./application-details.module.css";
+import AiConnectionCheck from "./ai-connection-check";
 import AiMatchDetailsView, { AiMatchDetailsV3View, AiRecommendation, levelLook } from "./ai-match-details";
 
 type Props = { applicationId: string; candidateName: string; jobTitle: string; en: boolean; heading: ElementType; onSessionLost: () => void; onScored?: (applicationId: string, score: number) => void };
@@ -195,5 +196,6 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
       {busy === "reading" && <p role="status" style={{ margin: "8px 0 0" }}>{t("Đang đọc PDF trên máy…", "Reading the PDF on this computer…")}</p>}
       {error && <p role="alert" style={{ margin: "8px 0 0", color: "#922139", fontWeight: 600 }}>{error}</p>}
     </div>}
+    {ctx?.can_run && <AiConnectionCheck en={en} />}
   </section>;
 }

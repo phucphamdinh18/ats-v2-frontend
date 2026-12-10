@@ -64,3 +64,6 @@ export const listJobAiScores = (jobId: string) =>
  *  Without cvText the server reads the CV stored in ATS (Drive). overwrite=false only fills empty fields. */
 export const fillProfileFromCv = (applicationId: string, cvText?: string, overwrite = false) =>
   call<{ filled: string[] }>({ action: "fill_profile", application_id: applicationId, ...(cvText ? { cv_text: cvText } : {}), overwrite });
+export type AiProviderTest = { keys: Record<string, boolean>; results: { provider: string; model: string; status: "ok" | "quota" | "error" | "skipped"; http: number | null }[] };
+/** Admin only: pings every configured AI model with a tiny prompt (no candidate data). */
+export const testAiProviders = () => call<AiProviderTest>({ action: "test_providers" });

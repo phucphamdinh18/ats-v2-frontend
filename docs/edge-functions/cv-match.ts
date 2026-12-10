@@ -193,7 +193,7 @@ function parseMatch(raw: string, english = false): Match | null {
   return { score, verdict, summary, strengths: strengths.map(x => x.point), gaps: gaps.map(x => x.point), details };
 }
 
-type Attempt<T = Match> = { provider: string; model: string; status: 'ok' | 'quota' | 'error' | 'skipped'; match?: T };
+type Attempt<T = Match> = { provider: string; model: string; status: 'ok' | 'quota' | 'error' | 'skipped'; match?: T; http?: number };
 // Each provider has several free models with SEPARATE quotas (Peter 2026-12-10: use them all).
 // Order = preference. Override with secrets GROQ_MODELS / GEMINI_MODELS / OPENROUTER_MODELS (comma separated).
 // A model that no longer exists (404/400) is skipped automatically.
@@ -242,8 +242,8 @@ async function callProvider<T = Match>(provider: string, model: string, system: 
       const url = provider === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
       const res = await fetch(url, { method: 'POST', signal: timeout, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(provider === 'openrouter' ? { 'X-Title': 'ATS' } : {}) },
         body: JSON.stringify({ model, temperature: 0.1, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
-      if (res.status === 429 || res.status === 402) { coolDown.set(`${provider}:${model}`, Date.now() + retryAfterMs(res)); return { provider, model, status: 'quota' }; }
-      if (!res.ok) { console.error('ai provider http', provider, model, res.status); if (res.status === 404) coolDown.set(`${provider}:${model}`, Date.now() + 3600_000); return { provider, model, status: 'error' }; }
+      if (res.status === 429 || res.status === 402) { coolDown.set(`${provider}:${model}`, Date.now() + retryAfterMs(res)); return { provider, model, status: 'quota', http: res.status }; }
+      if (!res.ok) { console.error('ai provider http', provider, model, res.status); if (res.status === 404) coolDown.set(`${provider}:${model}`, Date.now() + 3600_000); return { provider, model, status: 'error', http: res.status }; }
       const body = await res.json();
       const match = parse(String(body?.choices?.[0]?.message?.content ?? ''));
       return match ? { provider, model: String(body?.model || model).slice(0, 120), status: 'ok', match } : { provider, model, status: 'error' };
@@ -254,8 +254,8 @@ async function callProvider<T = Match>(provider: string, model: string, system: 
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST', signal: timeout, headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens, responseMimeType: 'application/json' } }) });
-      if (res.status === 429) { coolDown.set(`${provider}:${model}`, Date.now() + retryAfterMs(res)); return { provider, model, status: 'quota' }; }
-      if (!res.ok) { console.error('ai provider http', provider, model, res.status); if (res.status === 404) coolDown.set(`${provider}:${model}`, Date.now() + 3600_000); return { provider, model, status: 'error' }; }
+      if (res.status === 429) { coolDown.set(`${provider}:${model}`, Date.now() + retryAfterMs(res)); return { provider, model, status: 'quota', http: res.status }; }
+      if (!res.ok) { console.error('ai provider http', provider, model, res.status); if (res.status === 404) coolDown.set(`${provider}:${model}`, Date.now() + 3600_000); return { provider, model, status: 'error', http: res.status }; }
       const body = await res.json();
       const text = (body?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
       const match = parse(text);
@@ -437,6 +437,17 @@ Deno.serve(async req => {
     const { data, error } = await db.rpc('list_job_ai_scores', { p_actor: user.id, p_job_id: input.job_id });
     if (error) return fail(error);
     return respond({ scores: data ?? [] });
+  }
+  if (input.action === 'test_providers') {
+    // Admin only: sends a tiny prompt (no candidate data) to every configured model and reports which ones answer.
+    const { data: me } = await db.from('app_users').select('is_admin, is_active').eq('id', user.id).maybeSingle();
+    if (!me?.is_admin || !me?.is_active) return respond({ error: 'Chỉ Admin mới kiểm tra được kết nối AI.' }, 403);
+    const keys = Object.fromEntries(['groq', 'gemini', 'openrouter'].map(p => [p, !!Deno.env.get(`${p.toUpperCase()}_API_KEY`)]));
+    const ping = (raw: string) => (/"ok"\s*:\s*true/.test(raw) || raw.trim().length > 0 ? true : null);
+    const results = await Promise.all(modelChain().map(({ provider, model }) =>
+      callProvider(provider, model, 'Reply with ONLY this JSON: {"ok": true}', 'ping', ping, 400, 25000)
+        .then(a => ({ provider, model, status: a.status, http: a.http ?? null }))));
+    return respond({ keys, results });
   }
   if (typeof input.application_id !== 'string' || !uuid.test(input.application_id)) return respond({ error: 'Hồ sơ không hợp lệ.' }, 400);
   const { data: ctx, error: ctxError } = await db.rpc('ai_match_context', { p_actor: user.id, p_application_id: input.application_id });
