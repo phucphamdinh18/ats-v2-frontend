@@ -71,7 +71,7 @@ type Requirement = { requirement: string; priority: 'MUST' | 'NICE'; status: typ
 type Details = {
   version: 3;
   level: 'STRONG' | 'GOOD' | 'POTENTIAL' | 'PARTIAL' | 'LOW';
-  overview: { current_company: string; current_title: string; total_years: number | null; relevant_years: number | null; technical_domain: string; recommended_position: string };
+  overview: { current_company: string; current_title: string; total_years: number | null; relevant_years: number | null; technical_domain: string; recommended_position: string; primary_role?: string; seniority?: string; location?: string };
   categories: { key: string; label: string; weight: number; max: number; points: number; score: number; note: string }[];
   requirements: Requirement[];
   must_unproven: string[];
@@ -112,7 +112,7 @@ TA recommendation: STRONG_HM_REVIEW (Strongly Recommended for HM Review), FURTHE
 If <OTHER_OPEN_JOBS> is given, rate the candidate against those positions too (alternatives); otherwise return an empty list.
 
 Reply with ONLY a JSON object, no markdown, exactly these keys:
-{"overview": {"current_company": "<or ''>", "current_title": "<or ''>", "total_years": <number or null>, "relevant_years": <number or null>, "technical_domain": "<short>", "recommended_position": "<best fitting position title>"},
+{"overview": {"current_company": "<or ''>", "current_title": "<or ''>", "total_years": <number or null>, "relevant_years": <number or null>, "technical_domain": "<short>", "recommended_position": "<best fitting position title>", "primary_role": "<role family in English, e.g. Embedded Software Engineer>", "seniority": "Intern"|"Fresher"|"Junior"|"Middle"|"Senior"|"Lead"|"Manager"|"", "location": "<city/country only if the CV states it, else ''>"},
  "summary": "<3-4 sentences for the recruiter: overall fit, strongest evidence, main risk>",
  "categories": {"core_skills": {"score": <0-100>, "note": "<evidence & reason, 1-2 sentences>"}, "relevant_experience": {...}, "project_complexity": {...}, "seniority_ownership": {...}, "domain_preferred": {...}},
  "requirements": [{"requirement": "<short JD requirement>", "priority": "MUST"|"NICE", "candidate": "<candidate's related experience>", "evidence": "<what the CV shows, quoted or paraphrased; or 'CV không đề cập'>", "status": "EXCEED"|"MATCH"|"PARTIAL"|"CLARIFY"|"GAP"}],
@@ -126,6 +126,7 @@ Reply with ONLY a JSON object, no markdown, exactly these keys:
  "english_summary": "<80-120 words, professional English, for the Hiring Manager or the ATS: relevant experience, core skills, strengths, points to verify>"}
 Write every text value in LANGUAGE (except english_summary, always English). Use plain language a non-technical recruiter understands; keep important technical terms in English and briefly explain hard terms in brackets. List at most 12 requirements; keep each item under 40 words.`;
 
+const SENIORITY = ['Intern', 'Fresher', 'Junior', 'Middle', 'Senior', 'Lead', 'Manager'];
 const clip = (v: unknown, n: number) => typeof v === 'string' ? v.trim().slice(0, n) : '';
 const list = (v: unknown, max: number, n = 240) => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string' && x.trim()).slice(0, max).map(x => String(x).trim().slice(0, n));
 const objs = (v: unknown, max: number) => (Array.isArray(v) ? v : []).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').slice(0, max);
@@ -160,7 +161,7 @@ function parseMatch(raw: string, english = false): Match | null {
     : score >= 80 && !mustUnproven.length ? 'STRONG_HM_REVIEW' : score >= 50 ? 'FURTHER_SCREENING' : 'INSUFFICIENT_EVIDENCE';
   const details: Details = {
     version: 3, level,
-    overview: { current_company: clip(ov.current_company, 120), current_title: clip(ov.current_title, 120), total_years: years(ov.total_years), relevant_years: years(ov.relevant_years), technical_domain: clip(ov.technical_domain, 160), recommended_position: clip(ov.recommended_position, 160) },
+    overview: { current_company: clip(ov.current_company, 120), current_title: clip(ov.current_title, 120), total_years: years(ov.total_years), relevant_years: years(ov.relevant_years), technical_domain: clip(ov.technical_domain, 160), recommended_position: clip(ov.recommended_position, 160), primary_role: clip(ov.primary_role, 120), seniority: SENIORITY.includes(String(ov.seniority)) ? String(ov.seniority) : '', location: clip(ov.location, 80) },
     categories, requirements, must_unproven: mustUnproven, strengths, gaps,
     alternatives: objs(value.alternatives, 5).map(x => ({ position: clip(x.position, 160), score: pct(x.score), reason: clip(x.reason, 300) })).filter(x => x.position),
     screening_questions: objs(value.screening_questions, 5).map(x => ({ question: clip(x.question, 300), purpose: clip(x.purpose, 240) })).filter(x => x.question),
@@ -316,6 +317,26 @@ async function candidateCvLink(db: ReturnType<typeof createClient>, applicationI
   return old ? { link: old.drive_url || `https://drive.google.com/file/d/${old.drive_file_id}/view`, name: 'CV' } : null;
 }
 
+// After a successful assessment, fill the candidate's EMPTY profile fields from the AI overview
+// (never overwrites what a recruiter typed). Personal details are never sent to AI, so none come back.
+async function fillCandidateProfile(db: ReturnType<typeof createClient>, applicationId: string, ov: Details['overview']) {
+  try {
+    const { data: app } = await db.from('applications').select('candidate_id').eq('id', applicationId).maybeSingle();
+    if (!app?.candidate_id) return;
+    const { data: c } = await db.from('candidates').select('current_title, current_company, total_experience_years, seniority, primary_role, location').eq('id', app.candidate_id).maybeSingle();
+    if (!c) return;
+    const empty = (v: unknown) => v === null || v === undefined || String(v).trim() === '';
+    const patch: Record<string, unknown> = {};
+    if (empty(c.current_title) && ov.current_title) patch.current_title = ov.current_title;
+    if (empty(c.current_company) && ov.current_company) patch.current_company = ov.current_company;
+    if (empty(c.total_experience_years) && ov.total_years !== null && ov.total_years >= 0 && ov.total_years <= 70) patch.total_experience_years = ov.total_years;
+    if (empty(c.seniority) && ov.seniority) patch.seniority = ov.seniority;
+    if (empty(c.primary_role) && ov.primary_role) patch.primary_role = ov.primary_role;
+    if (empty(c.location) && ov.location && !/\[(?:name|email|phone|link)\]/.test(ov.location)) patch.location = ov.location;
+    if (Object.keys(patch).length) await db.from('candidates').update(patch).eq('id', app.candidate_id);
+  } catch (e) { console.error('profile fill failed', e instanceof Error ? e.name : 'error'); }
+}
+
 function jdBlock(ctx: Record<string, unknown>) {
   const facts = [['Job title', ctx.job_title], ['Level', ctx.target_level ?? ctx.level], ['Years of experience', ctx.years_of_experience], ['Domain', ctx.domain], ['Key skill', ctx.skill_name], ['Skill group', ctx.skill_classification], ['Location', ctx.location]]
     .filter(([, v]) => v !== null && v !== undefined && String(v).trim()).map(([k, v]) => `${k}: ${String(v).trim()}`).join('\n');
@@ -439,6 +460,7 @@ Deno.serve(async req => {
         // Before ai_match_details_20261209.sql is run the RPC has no p_details: save the short result only.
         if (error && (error.code === 'PGRST202' || /p_details|function .* does not exist/i.test(error.message))) ({ error } = await db.rpc('save_application_ai_match', base));
         if (error) return fail(error);
+        if (m.details) await fillCandidateProfile(db, input.application_id as string, m.details.overview);
         const { data: fresh } = await db.rpc('ai_match_context', { p_actor: user.id, p_application_id: input.application_id });
         if (fresh) Object.assign(context, fresh);
         return respond({ ...view(), cached: false });

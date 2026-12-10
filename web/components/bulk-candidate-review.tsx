@@ -5,6 +5,7 @@ import type { Job } from "@/lib/policy";
 import { ApiError } from "@/lib/supabase";
 import { createManualCandidateApplication } from "@/lib/candidates";
 import { CvReadError, driveLinkProblem, readCvPdf } from "@/lib/cv-autofill";
+import { autoAssessCandidate } from "@/lib/auto-assess";
 import { CANDIDATE_FIELDS, batchDuplicateErrors, blankCandidate, candidateErrors, validateCandidate } from "@/lib/candidate-form-rules";
 import type { CandidateField, CandidateFieldErrors, CandidateForm } from "@/lib/candidate-form-rules";
 import styles from "./bosch-v2-candidate-intake.module.css";
@@ -15,10 +16,10 @@ type Row = { key: string; fileName: string; form: CandidateForm; status: RowStat
 
 const copyFor = (en: boolean) => en ? {
   heading: (n: number) => `Review ${n} CVs before saving`,
-  help: "Each CV was read on this computer (not uploaded, not sent to AI). Check every card, paste the Drive link of that CV file and choose a source, then save one card or save all.",
+  help: "Each CV was read on this computer (not uploaded). After saving, ATS sends the CV text without name, email, phone, links or address to AI to assess fit and complete the profile. Check every card, paste the Drive link of that CV file and choose a source, then save one card or save all.",
   sourceAll: "Source for all cards without one", apply: "Apply", saveAll: (n: number) => `Save all (${n})`, saveOne: "Save this candidate", retryOne: "Retry saving", saving: "Saving…", remove: "Remove", cancel: "Close list",
-  reading: "Reading CV…", saved: "Saved to the New stage.", check: "Check this card",
-  confirmAll: (n: number, title: string) => `Save ${n} candidate(s) to the New stage of ${title}? CVs are stored only as Drive links and are not sent to AI.`,
+  reading: "Reading CV…", saved: "Saved to the New stage.", assessing: "Saved · AI is assessing the CV…", assessed: "Saved · AI assessed the CV and completed the profile.", assessNoJd: "Saved · AI not run: the Job has no JD yet.", assessQuota: "Saved · AI not run: free AI quota used up today.", assessFail: "Saved · AI could not assess this CV; run it from the candidate.", check: "Check this card",
+  confirmAll: (n: number, title: string) => `Save ${n} candidate(s) to the New stage of ${title}? CVs are stored only as Drive links; AI then assesses each CV (personal details removed).`,
   summary: (ok: number, bad: number) => `Saved ${ok} candidate(s).${bad ? ` ${bad} card(s) still need fixing (marked in red).` : ""}`,
   nothingToSave: "No card is ready to save. Fix the fields marked in red.",
   cvErr: { NOT_PDF: "Not a PDF: type the details in.", TOO_LARGE: "PDF larger than 15 MB: type the details in.", NO_TEXT: "Scanned PDF with no text: type the details in.", UNREADABLE: "Could not read this PDF: type the details in." },
@@ -26,10 +27,10 @@ const copyFor = (en: boolean) => en ? {
   name: "Full name", email: "Email", phone: "Phone number", currentTitle: "Current job title", source: "Candidate source", choose: "Choose a source", drive: "Google Drive CV link", fileName: "CV file name", addError: "Could not add the candidate.",
 } : {
   heading: (n: number) => `Kiểm tra ${n} CV trước khi lưu`,
-  help: "Mỗi CV được đọc ngay trên máy (không tải lên, không gửi AI). Kiểm tra từng thẻ, dán link Drive của đúng file CV đó và chọn Nguồn, rồi lưu từng thẻ hoặc Lưu tất cả.",
+  help: "Mỗi CV được đọc ngay trên máy (không tải lên). Sau khi lưu, ATS gửi nội dung CV đã xoá họ tên, email, SĐT, link, địa chỉ cho AI để đánh giá độ phù hợp và điền thêm hồ sơ. Kiểm tra từng thẻ, dán link Drive của đúng file CV đó và chọn Nguồn, rồi lưu từng thẻ hoặc Lưu tất cả.",
   sourceAll: "Nguồn cho các thẻ chưa chọn", apply: "Áp dụng", saveAll: (n: number) => `Lưu tất cả (${n})`, saveOne: "Lưu ứng viên này", retryOne: "Thử lưu lại", saving: "Đang lưu…", remove: "Bỏ thẻ này", cancel: "Đóng danh sách",
-  reading: "Đang đọc CV…", saved: "Đã lưu vào vòng Mới ứng tuyển.", check: "Cần kiểm tra thẻ này",
-  confirmAll: (n: number, title: string) => `Lưu ${n} ứng viên vào vòng Mới ứng tuyển của vị trí ${title}? CV chỉ lưu dưới dạng link Drive, không gửi sang AI.`,
+  reading: "Đang đọc CV…", saved: "Đã lưu vào vòng Mới ứng tuyển.", assessing: "Đã lưu · AI đang đánh giá CV…", assessed: "Đã lưu · AI đã đánh giá CV và điền thêm hồ sơ.", assessNoJd: "Đã lưu · Chưa chạy AI: Job chưa có JD.", assessQuota: "Đã lưu · Chưa chạy AI: hết lượt AI miễn phí hôm nay.", assessFail: "Đã lưu · AI chưa đánh giá được CV này, hãy chạy lại trong hồ sơ ứng viên.", check: "Cần kiểm tra thẻ này",
+  confirmAll: (n: number, title: string) => `Lưu ${n} ứng viên vào vòng Mới ứng tuyển của vị trí ${title}? CV chỉ lưu dưới dạng link Drive; sau đó AI đánh giá từng CV (đã xoá thông tin cá nhân).`,
   summary: (ok: number, bad: number) => `Đã lưu ${ok} ứng viên.${bad ? ` Còn ${bad} thẻ cần sửa (đánh dấu đỏ).` : ""}`,
   nothingToSave: "Chưa có thẻ nào đủ thông tin để lưu. Sửa các ô đánh dấu đỏ.",
   cvErr: { NOT_PDF: "Không phải PDF: vui lòng nhập tay.", TOO_LARGE: "PDF lớn hơn 15 MB: vui lòng nhập tay.", NO_TEXT: "PDF scan dạng ảnh, không có chữ: vui lòng nhập tay.", UNREADABLE: "Không đọc được PDF này: vui lòng nhập tay." },
@@ -50,6 +51,7 @@ export default function BulkCandidateReview({ job, files, en, sourceOptions, def
   const [summary, setSummary] = useState("");
   const [savingAll, setSavingAll] = useState(false);
   const alive = useRef(true);
+  const cvTexts = useRef(new Map<string, string>());
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const open = job.status === "OPEN";
@@ -67,6 +69,7 @@ export default function BulkCandidateReview({ job, files, en, sourceOptions, def
           if (guess.email) filled.email = guess.email.slice(0, 254);
           if (guess.phone) filled.phone = guess.phone.slice(0, 40);
           if (guess.currentTitle) filled.currentTitle = guess.currentTitle.slice(0, 160);
+          if (guess.cvText) cvTexts.current.set(keys[index], guess.cvText);
           const found = Object.keys(filled).length > 0;
           patch = { status: "ready", note: found ? copy.filled : copy.nothingFound };
           if (!alive.current) return;
@@ -110,8 +113,18 @@ export default function BulkCandidateReview({ job, files, en, sourceOptions, def
     const id = row.payload === payload && row.requestId ? row.requestId : crypto.randomUUID();
     patchRow(row.key, { status: "saving", error: "", requestId: id, payload });
     try {
-      await createManualCandidateApplication({ requestId: id, jobId: job.id, ...values });
-      if (alive.current) patchRow(row.key, { status: "saved", note: copy.saved, error: "", fieldErrors: {}, requestId: null, payload: null });
+      const result = await createManualCandidateApplication({ requestId: id, jobId: job.id, ...values });
+      const cvText = cvTexts.current.get(row.key);
+      const assess = !!result?.application_id && !!cvText;
+      if (alive.current) patchRow(row.key, { status: "saved", note: assess ? copy.assessing : copy.saved, error: "", fieldErrors: {}, requestId: null, payload: null });
+      if (assess) {
+        cvTexts.current.delete(row.key);
+        void autoAssessCandidate(result.application_id, cvText, values.fullName, en ? "en" : "vi").then((outcome) => {
+          const note = { done: copy.assessed, skipped: copy.saved, no_jd: copy.assessNoJd, quota: copy.assessQuota, error: copy.assessFail }[outcome];
+          if (alive.current) patchRow(row.key, { note });
+          if (outcome === "done") void onCreated();
+        });
+      }
       return true;
     } catch (cause) {
       const apiError = cause instanceof ApiError ? cause : undefined;

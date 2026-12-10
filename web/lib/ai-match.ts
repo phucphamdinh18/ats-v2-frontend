@@ -17,7 +17,7 @@ export type AiMatchDetails = {
 export type AiMatchDetailsV3 = {
   version: 3;
   level: "STRONG" | "GOOD" | "POTENTIAL" | "PARTIAL" | "LOW";
-  overview: { current_company: string; current_title: string; total_years: number | null; relevant_years: number | null; technical_domain: string; recommended_position: string };
+  overview: { current_company: string; current_title: string; total_years: number | null; relevant_years: number | null; technical_domain: string; recommended_position: string; primary_role?: string; seniority?: string; location?: string };
   categories: { key: string; label: string; weight: number; max: number; points: number; score: number; note: string }[];
   requirements: { requirement: string; priority: "MUST" | "NICE"; status: "EXCEED" | "MATCH" | "PARTIAL" | "CLARIFY" | "GAP"; candidate: string; evidence: string }[];
   must_unproven: string[];

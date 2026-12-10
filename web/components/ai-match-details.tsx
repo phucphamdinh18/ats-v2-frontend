@@ -114,6 +114,7 @@ export function AiMatchDetailsV3View({ details: d, en, candidateName }: { detail
     [t("Chức danh hiện tại", "Current job title"), ov.current_title || "—"],
     [t("Tổng số năm kinh nghiệm", "Total years of experience"), yrs(ov.total_years)],
     [t("Số năm kinh nghiệm liên quan", "Relevant years of experience"), yrs(ov.relevant_years)],
+    [t("Cấp bậc", "Seniority"), ov.seniority || "—"],
     [t("Lĩnh vực kỹ thuật", "Technical domain"), ov.technical_domain || "—"],
     [t("Vị trí đề xuất", "Recommended position"), ov.recommended_position || "—"],
   ];

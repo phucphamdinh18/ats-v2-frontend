@@ -8,6 +8,9 @@ export type CvGuess = {
   phone?: string;
   currentTitle?: string;
   documentName: string;
+  /** Raw CV text (first pages), kept in memory only so ATS can run the AI assessment
+   *  right after the candidate is added. It is redacted before it is sent. */
+  cvText?: string;
 };
 
 const MAX_PDF_BYTES = 15 * 1024 * 1024;
@@ -126,7 +129,8 @@ export function guessCandidateFields(lines: string[], fileName: string): CvGuess
 }
 
 export async function readCvPdf(file: File): Promise<CvGuess> {
-  return guessCandidateFields(await extractPdfLines(file), file.name);
+  const lines = await extractPdfLines(file, 6);
+  return { ...guessCandidateFields(lines, file.name), cvText: lines.join("\n") };
 }
 
 /** Accepts Google Drive / Docs file links and returns the canonical Drive file link. */
