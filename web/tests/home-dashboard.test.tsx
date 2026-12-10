@@ -180,9 +180,8 @@ it("filters the priority queue and renders only sourced Job attention fields", a
  render(<Home {...props} roles={["TA_RECRUITER"]} jobs={[job]}/>);
  await screen.findAllByText("Xem 2 hồ sơ mới");
  expect(screen.getByRole("heading", {name:"Việc của tôi"})).toBeTruthy();
- expect(screen.getByRole("columnheader", {name:"HC còn lại"})).toBeTruthy();
- expect(screen.getByRole("columnheader", {name:"Lý do"})).toBeTruthy();
- expect(screen.getByText("Còn 3/3 HC cần tuyển")).toBeTruthy();
+ // Hiring progress moved to Dashboard tuyển dụng (Peter, 2026-12-10): Home has no Job progress table.
+ expect(screen.queryByRole("heading", {name:"Tiến độ tuyển dụng"})).toBeNull();
  expect(screen.queryByText(/SLA/)).toBeNull();
  expect(screen.queryByText("Open applications")).toBeNull();
  fireEvent.click(screen.getByRole("button", {name:"Đánh giá hồ sơ (1)"}));
@@ -198,7 +197,6 @@ it("shows a real empty state when the task queue and jobs needing attention are 
  mock.interviews.mockResolvedValue([]);
  render(<Home {...props} roles={["TA_RECRUITER"]} jobs={[]}/>);
  await screen.findByText("Bạn đã xử lý hết việc cần chú ý.");
- expect(screen.getByText("Hiện không có Job cần chú ý.")).toBeTruthy();
 });
 
 it("puts the most urgent task in the Next step card and groups the queue by due date", async () => {
@@ -212,19 +210,13 @@ it("puts the most urgent task in the Next step card and groups the queue by due 
  expect(screen.queryByText("Số HC: 1")).toBeNull();
 });
 
-it("keeps draft Jobs out of the hiring progress table and lists late onboard Jobs first", async () => {
+it("Home is the task hub only: no hiring progress table (moved to Dashboard tuyển dụng)", async () => {
  mock.tasks.mockResolvedValue([]); mock.interviews.mockResolvedValue([]);
  const m = {total_candidates:0,new_count:0,screening_count:0,interview_count:0,hired_count:0,rejected_count:0,source_summary:[]};
- render(<Home {...props} roles={["TA_RECRUITER"]} jobs={[
-  {id:"d",title:"Draft Job",job_code:"D",status:"DRAFT",metrics:m},
-  {id:"a",title:"Big Job",job_code:"A",status:"OPEN",headcount:5,metrics:m},
-  {id:"b",title:"Late Job",job_code:"B",status:"OPEN",headcount:1,expected_onboard_date:"2020-01-01",metrics:m},
- ]}/>);
- const table = await screen.findByRole("table");
- const rows = within(table).getAllByRole("row").slice(1).map(r => r.textContent || "");
- expect(rows[0]).toContain("Late Job");
- expect(rows[1]).toContain("Big Job");
- expect(rows.join(" ")).not.toContain("Draft Job");
+ render(<Home {...props} roles={["TA_RECRUITER"]} jobs={[{id:"a",title:"Big Job",job_code:"A",status:"OPEN",headcount:5,metrics:m}]}/>);
+ await screen.findByText("Bạn đã xử lý hết việc cần chú ý.");
+ expect(screen.queryByRole("table")).toBeNull();
+ expect(screen.queryByText("Tiến độ tuyển dụng")).toBeNull();
 });
 
 it("Admin Home shows organization numbers, Admin-only work and who to nudge, without approve buttons", async () => {

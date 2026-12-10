@@ -265,10 +265,6 @@ export default function BoschHomeDashboard({
   const lateCount = attention.filter(lateOnboard).length,
     draftCount = jobs.filter((j) => j.status === "DRAFT").length,
     upcomingCount = agenda.filter((i) => i.status === "SCHEDULED" && Date.parse(i.starts_at) > now).length;
-  const jp = Math.min(
-    jobPage,
-    Math.max(0, Math.ceil(attention.length / SIZE) - 1),
-  );
   const pending = mine.filter((o) => o.status === "PENDING" && o.can_approve),
     approved = mine.filter((o) => o.status === "APPROVED"),
     rejected = mine.filter((o) => o.status === "REJECTED");
@@ -957,76 +953,7 @@ export default function BoschHomeDashboard({
             </p>
           )}
         </section>
-      ) : (
-        perspective !== "INTERVIEWER" && (
-          <section className={styles.jobsCard}>
-            <div className={styles.cardHeading}>
-              <h2>{tr("Tiến độ tuyển dụng", "Hiring progress")}</h2>
-              <button
-                type="button"
-                className={styles.textAction}
-                onClick={onOpenJobs}
-              >
-                {tr("Xem tất cả Job", "View all jobs")}
-                <ArrowRight size={15} />
-              </button>
-            </div>
-            {attention.length ? <div className={styles.jobsTableWrap}>
-              <table className={styles.jobsTable}>
-                <thead><tr>
-                  <th>{tr("Job", "Job")}</th>
-                  <th>{tr("Trạng thái", "Status")}</th>
-                  <th>{tr("Lý do", "Reason")}</th>
-                  <th>{tr("HC còn lại", "Remaining HC")}</th>
-                  <th>{tr("Thao tác", "Action")}</th>
-                </tr></thead>
-                <tbody>{attention.slice(jp * SIZE, (jp + 1) * SIZE).map(j => <tr key={j.id}>
-                  <td><span className={styles.jobBrief}>
-                    <strong>{j.title}</strong>
-                    <small>{[j.job_code, j.business_unit].filter(Boolean).join(" · ") || "—"}</small>
-                  </span></td>
-                  <td><span className={styles.jobState}>{tr("Đang tuyển", "Open")}</span></td>
-                  <td className={lateOnboard(j) ? styles.overdue : ""}>{lateOnboard(j)
-                    ? tr(`Trễ ngày onboard dự kiến (${shortDate(j.expected_onboard_date!)})`, `Past expected onboard date (${shortDate(j.expected_onboard_date!)})`)
-                    : j.expected_onboard_date
-                      ? tr(`Onboard dự kiến ${shortDate(j.expected_onboard_date)}`, `Expected onboard ${shortDate(j.expected_onboard_date)}`)
-                      : tr(`Còn ${remainingHc(j)}/${j.headcount ?? 1} HC cần tuyển`, `${remainingHc(j)} of ${j.headcount ?? 1} HC still open`)}</td>
-                  <td>{remainingHc(j)}</td>
-                  <td><button type="button" className={styles.outlineAction} onClick={() => onOpenJob(j)}>
-                    {tr("Mở Job", "Open job")}
-                  </button></td>
-                </tr>)}</tbody>
-              </table>
-            </div> : <div className={styles.emptyState}>
-              <CheckCircle2 size={22}/><p>{tr("Hiện không có Job cần chú ý.", "No jobs need attention right now.")}</p>
-            </div>}
-            {attention.length > SIZE && (
-              <div className={styles.pager}>
-                <span>
-                  {jp * SIZE + 1}–{Math.min((jp + 1) * SIZE, attention.length)}{" "}
-                  / {attention.length}
-                </span>
-                <button
-                  type="button"
-                  className={styles.outlineAction}
-                  disabled={jp === 0}
-                  onClick={() => setJobPage(jp - 1)}
-                >
-                  {tr("Trước", "Previous")}
-                </button>
-                <button
-                  type="button"
-                  className={styles.outlineAction}
-                  disabled={(jp + 1) * SIZE >= attention.length}
-                  onClick={() => setJobPage(jp + 1)}
-                >
-                  {tr("Tiếp", "Next")}
-                </button>
-              </div>
-            )}
-          </section>
-        )
-      )}
+      ) : null /* "Tiến độ tuyển dụng" moved to Dashboard tuyển dụng (Peter, 2026-12-10): Home is the task hub only. */}
       </>}
       {chosen && (
         <HomeWorkDialog

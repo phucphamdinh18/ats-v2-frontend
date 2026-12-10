@@ -17,7 +17,7 @@ import BoschModuleLayout from "./bosch-module-layout";
 import { jobOverview } from "@/lib/applications";
 import TalentPool from "./talent-pool";
 import RecruitmentOperations from "./recruitment-operations";
-import RecruitmentReport from "./recruitment-report";
+import HiringDashboard from "./hiring-dashboard";
 import AdminConsole from "./admin-console";
 import AdminUserAccess from "./admin-user-access";
 import AtsNotificationCenter from "./ats-notification-center";
@@ -453,7 +453,7 @@ export default function Workspace() {
   const globalNavMatches = [
     { label: "Home", description: locale === "en" ? "Recruitment overview" : "Tổng quan tuyển dụng", destination: "home" as const },
     { label: t.jobs, description: "Job Master & Hiring Pipeline", destination: "jobs" as const },
-    { label: locale === "en" ? "Reports" : "Báo cáo tuyển dụng", description: locale === "en" ? "All-job recruitment report" : "Báo cáo tổng hợp tất cả Job", destination: "reports" as const },
+    { label: locale === "en" ? "Hiring dashboard" : "Dashboard tuyển dụng", description: locale === "en" ? "Hiring overview for CEO, Section Head, HRM" : "Tổng quan tuyển dụng cho CEO, Section Head, HRM", destination: "reports" as const },
     ...(reviewAllowed ? [
       { label: "Talent Pool", description: "Kho ứng viên đã duyệt", destination: "talent" as const },
     ] : []),
@@ -624,7 +624,7 @@ export default function Workspace() {
         <nav className={styles.nav} aria-label={t.navigation}>
           <button type="button" className={`${styles.navButton} ${tab === "home" ? styles.active : ""}`} aria-current={tab === "home" ? "page" : undefined} onClick={() => setTab("home")}><Icon name="dashboard"/><span className={styles.navLabel}>Home</span></button>
           <button type="button" className={`${styles.navButton} ${tab === "jobs" ? styles.active : ""}`} aria-current={tab === "jobs" ? "page" : undefined} onClick={() => { setTab("jobs"); setJobView("master"); }}><Icon name="jobs"/><span className={styles.navLabel}>{t.jobs}</span></button>
-          <button type="button" className={`${styles.navButton} ${tab === "reports" ? styles.active : ""}`} aria-current={tab === "reports" ? "page" : undefined} onClick={() => setTab("reports")}><Icon name="review"/><span className={styles.navLabel}>{locale === "en" ? "Recruitment report" : "Báo cáo tuyển dụng"}</span></button>
+          <button type="button" className={`${styles.navButton} ${tab === "reports" ? styles.active : ""}`} aria-current={tab === "reports" ? "page" : undefined} onClick={() => setTab("reports")}><Icon name="review"/><span className={styles.navLabel}>{locale === "en" ? "Hiring dashboard" : "Dashboard tuyển dụng"}</span></button>
           {reviewAllowed && <button type="button" className={`${styles.navButton} ${tab === "talent" ? styles.active : ""}`} aria-current={tab === "talent" ? "page" : undefined} onClick={() => setTab("talent")}><Icon name="team"/><span className={styles.navLabel}>{locale === "en" ? "Candidates / Talent Pool" : "Ứng viên / Talent Pool"}</span></button>}
           {adminAllowed && <button type="button" className={`${styles.navButton} ${tab === "users" ? styles.active : ""}`} aria-current={tab === "users" ? "page" : undefined} onClick={() => setTab("users")}><Icon name="shield"/><span className={styles.navLabel}>{locale === "en" ? "ATS accounts" : "Tài khoản ATS"}</span></button>}
         </nav>
@@ -766,7 +766,7 @@ export default function Workspace() {
                   onOpenUsers={adminAllowed ? () => setTab("users") : undefined}/>
                 </>
               ) : tab === "reports" ? (
-                <RecruitmentReport key={access.userId} jobs={access.jobs} onRefresh={() => refresh(true)} admin={adminAllowed} />
+                <HiringDashboard key={access.userId} jobs={access.jobs} onRefresh={() => refresh(true)} admin={adminAllowed} onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }} />
               ) : tab === "talent" && reviewAllowed ? (
                 <BoschModuleLayout module="candidates"><TalentPool key={access.userId} jobs={access.jobs} onAccessLost={invalidate} onOpenJob={(job) => { setSelectedJob(job); setTab("jobs"); setJobView("pipeline"); }} /></BoschModuleLayout>
               ) : tab === "users" && adminAllowed ? (

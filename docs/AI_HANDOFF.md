@@ -1,6 +1,6 @@
 # ATS V2 — Ghi chú bàn giao chung cho Claude và ChatGPT
 
-**Cập nhật:** 09/12/2026
+**Cập nhật:** 10/12/2026
 **Đọc file này trước khi sửa bất cứ thứ gì.** Thông tin dịch vụ chi tiết hơn (service map, secrets, workflow) xem thêm [CLAUDE_PROJECT_HANDOFF.md](CLAUDE_PROJECT_HANDOFF.md); nếu hai file mâu thuẫn về nhánh làm việc thì **file này đúng hơn**.
 
 ## 1. Quy tắc bắt buộc
@@ -167,6 +167,13 @@ Ba cách đếm Offer là có chủ đích: Pipeline = đang ở Offer, tab Offe
 - Hàm đọc mới `ats_admin_overview(p_from, p_to)` (chỉ Admin gọi được, không ghi gì): `docs/migrations/20261209_admin_overview.sql`. Peter chạy trên TEST; PROD cần chạy sau.
 - Home, góc nhìn Admin (`components/admin-home.tsx`): 5 ô số toàn tổ chức, "Việc của tôi" (yêu cầu cấp quyền, Job chưa có TA chính, Draft chưa gửi duyệt, email Offer lỗi), "Cần nhắc ai" (hồ sơ mới > 3 ngày, vòng PV chưa có lịch > 3 ngày, feedback > 2 ngày, chờ duyệt > 3 ngày; gom theo người giữ việc), tiến độ HC theo Job, mục đang chờ duyệt. Admin KHÔNG duyệt thay (Peter chọn 09/12).
 - Báo cáo: Peter 09/12 "Head cần tổng quan tuyển dụng của các department theo năm/quý/tháng và so sánh kỳ" → KHÔNG có bảng theo TA/HM, KHÔNG có thời gian chờ duyệt. Có bảng "Theo Department: kỳ này so với cùng kỳ trước" (`departmentCompare` trong `lib/recruitment-report.ts`, cùng cách đếm với báo cáo) cho mọi role, trong phạm vi Job họ được xem. Admin có nút Xuất PDF (CSS in trong `app/globals.css`). Bộ lọc Department lấy mọi BU có Job trong kỳ, kể cả Job đã đóng. Hàm `ats_admin_overview` giờ chỉ dùng cho Home Admin. Thêm bảng "Kênh tuyển dụng" (`sourceCompare`): ứng viên mới, tỷ trọng, hired theo nguồn ghi trên hồ sơ (`applications.source`, lấy từ sự kiện NEW), so với cùng kỳ trước. Bảng Department (IBCS, Peter duyệt 09/12): Hired Kỳ này / Kỳ trước / Δ, Ứng viên mới + Δ, Kế hoạch (HC duyệt trong kỳ, Hoàn thành = hired/HC duyệt), Offer (đã gửi, Nhận offer = nhận / đã trả lời), Nhu cầu còn lại (HC còn thiếu, Time to fill, Aging TB), dòng Tổng; tiêu đề là câu kết luận. Đã bỏ ô "HC theo đơn vị" (trùng). Kênh tuyển dụng: top 5 nguồn + "Khác / chưa ghi nguồn" (`topSources`). Đã bỏ bảng "Job cần xử lý tuần này" khỏi báo cáo (Peter 09/12): việc theo từng Job xem ở Home Admin "Cần nhắc ai"; ô Giải pháp trong SCR vẫn giữ. Ô "Lý do dừng" đã thay bằng bảng "Độ khan hiếm" (Peter 09/12, `scarcityCompare`): nhóm Job theo `jobs.talent_scarcity` (Niche, Common, "Chưa phân loại" cuối), cột Job, HC, Còn thiếu, Hired + Δ, Time to fill, Aging, cùng cách đếm với bảng Department; tiêu đề so time to fill Niche với Common. Dữ liệu lý do dừng vẫn dùng cho SCR/headline.
+
+### 10/12 – Dashboard tuyển dụng thay "Báo cáo tuyển dụng" (Peter duyệt mockup)
+- Mockup: https://claude.ai/artifact/7gCktMEe2dF1LPvjkxnvGL. Menu trái "Dashboard tuyển dụng" (tab `reports`) render `components/hiring-dashboard.tsx`; tính toán thuần ở `lib/hiring-dashboard.ts` (test `tests/hiring-dashboard.test.tsx`). Không cần SQL mới: dùng cùng dữ liệu `ats_application_states` + `ats_job_activity` và cách đếm của báo cáo.
+- Phân vai: Home = việc cần làm (đã bỏ bảng "Tiến độ tuyển dụng" ở Home và "Tiến độ HC theo Job" ở Home Admin); Pipeline › Theo tuần = báo cáo tuần cho TA; Dashboard = tổng quan cho CEO / Section Head / HRM.
+- Bộ lọc Tháng / Quý (mặc định) / Năm, Department, Section; so với cùng số ngày của kỳ trước. Tab "Chi tiết theo Department" giữ nguyên báo cáo cũ (`RecruitmentReport`: bảng Department, kênh tuyển, độ khan hiếm, PDF).
+- Bố cục: ô Kết luận (SCR, sinh theo quy tắc; sau này AI viết lời, số vẫn do code tính), 4 KPI (HC Fill Rate = HC đã lấp/HC của Job đang sống trong kỳ, đã lấp = hired + nhận offer; Avg Time-to-Fill; Active Pipeline; Offer Accept Rate), Phễu (số ứng viên tới từng bước + % chuyển đổi), HC mở mới (theo ngày duyệt Job) vs Hired theo tháng, Job kẹt lâu nhất (Job OPEN còn HC, xếp theo số ngày không có sự kiện nào; "Kẹt ở" suy từ trạng thái: chờ feedback, chờ duyệt/gửi offer, chờ ứng viên trả lời, PV chưa có lịch, sơ loại, thiếu ứng viên; đỏ từ 14 ngày), Lý do dừng (tỷ trọng + Δ điểm).
+- Highlight liên kết: rê chuột/bấm giữ một khối (KPI, bước phễu, Job, lý do dừng) thì các khối cùng tag sáng lên, khối khác mờ; tag = bước (new/screen/interview/offer/hire), `r:<lý do>`, `job:<id>`. Lý do dừng gắn bước theo `REASON_STAGE`.
 
 ## 4. Nên làm tiếp
 

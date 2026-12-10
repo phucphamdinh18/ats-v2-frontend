@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import type { Job } from "@/lib/policy";
-import { adminOverview, groupNudges, jobProgress, orgTiles, type AdminOverview, type Nudge } from "@/lib/admin-overview";
+import { adminOverview, groupNudges, orgTiles, type AdminOverview, type Nudge } from "@/lib/admin-overview";
 import { isMissingFunction } from "@/lib/application-outcomes";
 import styles from "./admin-home.module.css";
 
@@ -44,10 +44,6 @@ export default function AdminHome({ jobs, en, version = 0, onOpenJob, onOpenRepo
   const lateTotal = holders.reduce((n, h) => n + h.count, 0);
   const byId = useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]);
   const openJob = (id: string, tab?: "team") => { const job = byId.get(id); if (job) { if (tab) onOpenJob(job, tab); else onOpenJob(job); } };
-  const progress = jobs
-    .filter((j) => j.status === "OPEN" || j.status === "ON_HOLD")
-    .map((j) => ({ job: j, ...jobProgress(j) }))
-    .sort((a, b) => b.remaining - a.remaining || a.job.title.localeCompare(b.job.title));
   const pendingApprovals = (data?.approvers ?? []).filter((a) => a.pending > 0)
     .sort((a, b) => (b.oldest_pending_days ?? 0) - (a.oldest_pending_days ?? 0));
 
@@ -145,22 +141,7 @@ export default function AdminHome({ jobs, en, version = 0, onOpenJob, onOpenRepo
       </div>
 
       <aside className={styles.col}>
-        <section className={styles.card} aria-label={tr("Tiến độ HC theo Job", "HC progress by Job")}>
-          <div className={styles.head}><h2>{tr("Tiến độ HC theo Job", "HC progress by Job")}</h2></div>
-          {!progress.length && <p className={styles.empty}>{tr("Không có Job đang tuyển.", "No live Jobs.")}</p>}
-          {progress.map((p) => <div key={p.job.id} className={styles.prog}>
-            <div className={styles.progTop}>
-              <button type="button" onClick={() => onOpenJob(p.job)}>{p.job.title}</button>
-              <span>{tr(`${p.hired + p.waiting}/${p.hc} HC`, `${p.hired + p.waiting}/${p.hc} HC`)}{p.waiting ? tr(` · ${p.waiting} chờ onboard`, ` · ${p.waiting} waiting`) : ""}</span>
-            </div>
-            <div className={styles.bar} role="img" aria-label={tr(`${p.hired} hired, ${p.waiting} chờ onboard, còn thiếu ${p.remaining}`, `${p.hired} hired, ${p.waiting} waiting, ${p.remaining} open`)}>
-              <i className={styles.hired} style={{ width: `${(p.hired / p.hc) * 100}%` }}/>
-              <i className={styles.waiting} style={{ width: `${(p.waiting / p.hc) * 100}%` }}/>
-            </div>
-          </div>)}
-          <div className={styles.legend}><span><i className={styles.hired}/>Hired</span><span><i className={styles.waiting}/>{tr("Chờ onboard", "Waiting")}</span><span><i/>{tr("Còn thiếu", "Open")}</span></div>
-        </section>
-
+        {/* "Tiến độ HC theo Job" moved to Dashboard tuyển dụng (Peter, 2026-12-10). */}
         <section className={styles.card} aria-label={tr("Đang chờ duyệt", "Awaiting approval")}>
           <div className={styles.head}><h2>{tr("Đang chờ duyệt", "Awaiting approval")}</h2></div>
           <p className={styles.note}>{tr("Admin theo dõi và nhắc. Chỉ người duyệt được chọn mới bấm Duyệt.", "Admin follows up. Only the chosen approver can approve.")}</p>

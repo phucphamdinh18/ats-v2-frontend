@@ -371,8 +371,9 @@ it("Home only shows actual authorized metrics, without fabricating Offer/SLA or 
   await screen.findByText("Hôm nay chưa có lịch phỏng vấn.");
   expect(home.textContent).not.toContain("Nguồn chính");
   expect(home.textContent).toContain("Authorized A");
-  fireEvent.click(within(screen.getByRole("row", { name: /Authorized A/ })).getByRole("button", { name: "Mở Job" }));
-  expect(await screen.findByRole("region", { name: "Tiến độ tuyển dụng Authorized A" })).toBeTruthy();
+  // Job progress left Home for Dashboard tuyển dụng (Peter, 2026-12-10).
+  expect(screen.queryByRole("row", { name: /Authorized A/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Dashboard tuyển dụng" })).toBeTruthy();
 });
 
 

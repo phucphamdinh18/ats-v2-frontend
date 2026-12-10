@@ -141,7 +141,7 @@ function copy(en: boolean, period: Period) {
   }
 }
 
-async function loadAll(jobs: Job[], from: Date, to: Date, alive: () => boolean): Promise<JobData[]> {
+export async function loadAll(jobs: Job[], from: Date, to: Date, alive: () => boolean): Promise<JobData[]> {
   const out: JobData[] = [];
   let i = 0;
   const worker = async () => {
