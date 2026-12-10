@@ -1,4 +1,4 @@
-.root{display:grid;gap:16px;max-width:1500px;margin:0 auto;padding:28px 32px;color:#17243b}
+.root{display:grid;gap:16px;max-width:none;margin:0;padding:28px 32px;color:#17243b}
 .header{display:flex;align-items:center;gap:16px;padding-bottom:18px;border-bottom:1px solid #d7e0eb}
 .icon{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:9px;background:#eaf4fb;color:#007bc0}
 .header h1{margin:2px 0 4px;font-size:28px;line-height:1.2;font-weight:750;color:#10233f}

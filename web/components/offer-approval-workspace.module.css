@@ -3,8 +3,8 @@
   --muted: #5b6d82;
   --line: #dae2eb;
   --red: #e20015;
-  max-width: 1640px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 30px;
   color: var(--ink);
   background: #fff;

@@ -3170,3 +3170,7 @@ th { padding: 11px 18px; }
   outline: 0;
   box-shadow: none;
 }
+
+/* Peter 2026-12-10: at any browser zoom the layout keeps filling the window; only the text/UI scale changes.
+   The old max-width caps (1800/1900px) made zoomed-out pages shrink into a centred column. */
+main, .shell main:not(.auth-screen) { max-width: none; }
