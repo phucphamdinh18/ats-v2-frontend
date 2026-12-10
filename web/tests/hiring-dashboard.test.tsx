@@ -38,6 +38,16 @@ it("fills HC from hires and accepted offers and finds the stuck Job", () => {
   expect(weakestStep(d.funnel)?.key).toBe("screen"); // later steps have < 3 candidates, so no rate
 });
 
+it("leaves 'position filled' and missing reasons out of the stop analysis, and times closed Jobs", () => {
+  const closed = { job: job("c", { status: "CLOSED", headcount: 1, approved_date: ago(50), closed_date: ago(10) }), states: [state("9", { stage: "HIRED" })],
+    events: [ev("9", "NEW", 45), ev("9", "HIRED", 12), ev("7", "NEW", 40), ev("7", "REJECTED", 11, "POSITION_FILLED"), ev("8", "NEW", 40), ev("8", "WITHDRAWN", 11, null)] };
+  const d = buildDashboard([...data, closed], NOW, "quarter");
+  expect(d.stops.map((s) => s.key)).toEqual(["SALARY_MISMATCH"]);
+  expect(d.stopInfo).toMatchObject({ analysed: 1, filled: 1, noReason: 1 });
+  expect(d.timeToClose).toMatchObject({ now: 40, jobs: 1 });
+  expect(d.channels.length).toBeGreaterThan(0);
+});
+
 it("filters by department and section and links blocks by shared tags", () => {
   expect(filterJobs(data, "FIN", "ALL").map((d) => d.job.id)).toEqual(["b"]);
   expect(filterJobs(data, "ALL", "S1").map((d) => d.job.id)).toEqual(["a"]);

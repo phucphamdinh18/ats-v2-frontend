@@ -1,5 +1,6 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+// The report screen was replaced by Dashboard tuyển dụng (2026-12-10); these tests cover the shared calculations it still uses.
+import { afterEach, expect, it } from "vitest";
+import { cleanup } from "@testing-library/react";
 import type { Job } from "../lib/policy";
 import type { ActivityEvent, ApplicationState } from "../lib/application-outcomes";
 import { actions, buildReport, chunks, departmentCompare, periodRange, scarcityCompare, problems, reportCsv, sourceCompare, topSources, OTHER_SOURCE, UNSET } from "../lib/recruitment-report";
@@ -74,44 +75,6 @@ it("neutralises formulas in the CSV", () => {
   expect(reportCsv(r, false)).toContain("'=HYPERLINK()");
 });
 
-it("renders a conclusion-first report", async () => {
-  vi.resetModules();
-  vi.doMock("../lib/application-outcomes", async (orig) => ({
-    ...(await orig<typeof import("../lib/application-outcomes")>()),
-    listApplicationStates: vi.fn(async (id: string) => data.find((d) => d.job.id === id)?.states ?? []),
-    listJobActivity: vi.fn(async (id: string) => data.find((d) => d.job.id === id)?.events ?? []),
-  }));
-  const { default: RecruitmentReport } = await import("../components/recruitment-report");
-  const { LanguageProvider } = await import("../components/language");
-  render(<LanguageProvider><RecruitmentReport jobs={data.map((d) => d.job)}/></LanguageProvider>);
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/HC trên 2 Job đang tuyển/));
-  expect(screen.getByText("Bối cảnh")).toBeTruthy();
-  expect(screen.queryByText(/Excel/)).toBeNull();
-});
-
-it("compares every department with the same days of the previous period, without TA tables", async () => {
-  vi.resetModules();
-  vi.doMock("../lib/application-outcomes", async (orig) => ({
-    ...(await orig<typeof import("../lib/application-outcomes")>()),
-    listApplicationStates: vi.fn(async (id: string) => data.find((d) => d.job.id === id)?.states ?? []),
-    listJobActivity: vi.fn(async (id: string) => data.find((d) => d.job.id === id)?.events ?? []),
-  }));
-  const { default: RecruitmentReport } = await import("../components/recruitment-report");
-  const { LanguageProvider } = await import("../components/language");
-  const { within } = await import("@testing-library/react");
-  render(<LanguageProvider><RecruitmentReport jobs={data.map((d) => d.job)} admin/></LanguageProvider>);
-  const panel = (await screen.findByText(/^Theo Department: kỳ này so với cùng kỳ trước/)).closest("section")!;
-  const rows = within(panel as HTMLElement).getAllByRole("row").slice(2).map((r) => r.textContent || "");
-  expect(rows[rows.length - 1]).toContain("Tổng");
-  expect(within(panel as HTMLElement).getByRole("columnheader", { name: "Kỳ trước" })).toBeTruthy();
-  expect(rows[0]).toContain("ENG");
-  expect(rows.join(" ")).toContain("FIN");
-  expect(screen.queryByText("Theo người phụ trách")).toBeNull();
-  expect(screen.queryByText(/Job cần xử lý tuần này$/)).toBeNull();
-  expect(screen.queryByLabelText("TA")).toBeNull();
-  expect(screen.getByRole("button", { name: "Xuất PDF" })).toBeTruthy();
-});
-
 it("departmentCompare counts each department's period against the previous one", () => {
   const rows = departmentCompare(data, NOW, "year");
   const eng = rows.find((r) => r.unit === "ENG")!;
@@ -119,21 +82,6 @@ it("departmentCompare counts each department's period against the previous one",
   expect(eng.newApplicants.now).toBeGreaterThan(0);
   expect(rows.find((r) => r.unit === "FIN")!.remaining).toBe(1);
   expect(eng.aging).toBe(Math.floor((NOW.getTime() - new Date("2026-10-01").getTime()) / DAY));
-});
-
-it("lists every department in the report, closed Jobs included", async () => {
-  vi.resetModules();
-  vi.doMock("../lib/application-outcomes", async (orig) => ({
-    ...(await orig<typeof import("../lib/application-outcomes")>()),
-    listApplicationStates: vi.fn(async () => []),
-    listJobActivity: vi.fn(async () => []),
-  }));
-  const { default: RecruitmentReport } = await import("../components/recruitment-report");
-  const { LanguageProvider } = await import("../components/language");
-  const closed = job("c", { status: "CLOSED", business_unit: "OPS", closed_date: new Date().toISOString().slice(0, 10) });
-  render(<LanguageProvider><RecruitmentReport jobs={[job("a"), closed]}/></LanguageProvider>);
-  await waitFor(() => expect(screen.getByRole("option", { name: "OPS" })).toBeTruthy());
-  expect(screen.getByRole("option", { name: "ENG" })).toBeTruthy();
 });
 
 it("sourceCompare counts new candidates and hires per source, with the previous period", () => {

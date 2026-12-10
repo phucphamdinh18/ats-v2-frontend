@@ -5,14 +5,30 @@
  * The current period is compared with the same elapsed days of the previous period (periodRange).
  */
 import type { Job } from "./policy";
-import { reasonLabel, summarizeRange, type ActivityEvent, type WeekStats } from "./application-outcomes";
-import { ACTIVE_JOB, buildReport, hcOf, periodRange, unitOf, UNSET, type JobData, type Period, type PeriodRange, type Report } from "./recruitment-report";
+import { listApplicationStates, listJobActivity, reasonLabel, summarizeRange, type ActivityEvent, type WeekStats } from "./application-outcomes";
+import { ACTIVE_JOB, buildReport, chunks, hcOf, OTHER_SOURCE, periodRange, sourceCompare, topSources, unitOf, UNSET, type JobData, type Period, type PeriodRange, type Report, type SourceRow } from "./recruitment-report";
+import { ApiError, getClient } from "./supabase";
 
 const DAY = 86_400_000;
 export type DashPeriod = Extract<Period, "month" | "quarter" | "year">;
 export const DASH_PERIODS: DashPeriod[] = ["month", "quarter", "year"];
 /** A Job is "stuck" when nothing moved for this many days. */
 export const STUCK_DAYS = 14;
+
+/** Loads states + activity for each Job, 4 Jobs at a time (ats_job_activity takes at most 400 days per call). */
+export async function loadAll(jobs: Job[], from: Date, to: Date, alive: () => boolean): Promise<JobData[]> {
+  const out: JobData[] = [];
+  let i = 0;
+  const worker = async () => {
+    while (i < jobs.length && alive()) {
+      const job = jobs[i++];
+      const [states, ...parts] = await Promise.all([listApplicationStates(job.id), ...chunks(from, to).map(([a, b]) => listJobActivity(job.id, a, b))]);
+      out.push({ job, states, events: (parts as ActivityEvent[][]).flat() });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, worker));
+  return out;
+}
 
 export const sectionOf = (job: Job) => job.section?.trim() || UNSET;
 export function filterJobs(data: JobData[], unit: string, section: string): JobData[] {
@@ -81,8 +97,17 @@ function stopCounts(s: WeekStats): Map<string, number> {
   }
   return m;
 }
+/** Not a reason to analyse: the seat was filled, or nobody recorded why (Peter 2026-12-10). */
+export const NOT_A_REASON = new Set(["POSITION_FILLED", "REJECTED", "WITHDRAWN", ""]);
+const realReasons = (m: Map<string, number>) => new Map([...m].filter(([k]) => !NOT_A_REASON.has(k)));
+export type StopInfo = { total: number; analysed: number; filled: number; noReason: number; rejected: number; withdrew: number };
+function stopInfo(s: WeekStats): StopInfo {
+  const all = stopCounts(s), sum = (m: Map<string, number>) => [...m.values()].reduce((x, y) => x + y, 0);
+  return { total: sum(all), analysed: sum(realReasons(all)), filled: all.get("POSITION_FILLED") ?? 0,
+    noReason: (all.get("REJECTED") ?? 0) + (all.get("WITHDRAWN") ?? 0) + (all.get("") ?? 0), rejected: s.rejected, withdrew: s.withdrew };
+}
 function stopShares(cur: WeekStats, prev: WeekStats): StopShare[] {
-  const a = stopCounts(cur), b = stopCounts(prev);
+  const a = realReasons(stopCounts(cur)), b = realReasons(stopCounts(prev));
   const ta = [...a.values()].reduce((x, y) => x + y, 0), tb = [...b.values()].reduce((x, y) => x + y, 0);
   return [...a].map(([key, count]) => ({
     key, count, share: ta ? Math.round((count / ta) * 100) : 0,
@@ -124,7 +149,7 @@ function stuckOf(d: JobData, now: Date): StuckJob | null {
     return ["sourcing", active.length];
   };
   const [kind, count] = pick();
-  const stops = stopCounts(summarizeRange(d.events, new Date(0), now));
+  const stops = realReasons(stopCounts(summarizeRange(d.events, new Date(0), now)));
   const topReason = [...stops].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const stage = KIND_STAGE[kind];
   return { job: d.job, idleDays, remaining, hc, kind, stage, count, topReason, tags: [stage, ...(topReason ? [reasonTag(topReason)] : []), `job:${d.job.id}`] };
@@ -140,8 +165,21 @@ export type Dashboard = {
   pipeline: { active: number; jobs: number; newNow: number; newBefore: number };
   offerAccept: { now: Rate; before: Rate };
   funnel: FunnelRow[]; trend: TrendBar[]; opened: { now: number; before: number }; backlog: number;
-  stuck: StuckJob[]; stops: StopShare[];
+  stuck: StuckJob[]; stops: StopShare[]; stopInfo: StopInfo;
+  /** Days from Job approval to closing (Jobs closed as filled in the period). */
+  timeToClose: { now: number | null; before: number | null; jobs: number };
+  channels: ChannelRow[];
 };
+export type ChannelRow = SourceRow & { conversion: number | null };
+
+const CLOSED_FILLED = new Set(["CLOSED", "FILLED"]);
+function closeDays(data: JobData[], a: Date, b: Date): number[] {
+  return data.filter((d) => CLOSED_FILLED.has(d.job.status) && d.job.closed_date && d.job.approved_date
+    && new Date(d.job.closed_date) >= a && new Date(d.job.closed_date) < b
+    && d.events.some((e) => e.kind === "HIRED" || (e.kind === "OFFER" && e.outcome === "ACCEPTED")))
+    .map((d) => Math.max(0, Math.round((new Date(d.job.closed_date as string).getTime() - new Date(d.job.approved_date as string).getTime()) / DAY)));
+}
+const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((x, y) => x + y, 0) / xs.length) : null);
 
 export function buildDashboard(data: JobData[], now: Date, period: DashPeriod): Dashboard {
   const report = buildReport(data, now, period);
@@ -169,7 +207,9 @@ export function buildDashboard(data: JobData[], now: Date, period: DashPeriod): 
     trend, opened: { now: openedIn(range.start, range.end), before: openedIn(range.prevStart, range.prevEnd) },
     backlog: report.progress.remaining,
     stuck: data.map((d) => stuckOf(d, now)).filter((s): s is StuckJob => s != null).sort((a, b) => b.idleDays - a.idleDays || b.remaining - a.remaining).slice(0, 5),
-    stops: stopShares(report.current, report.previous),
+    stops: stopShares(report.current, report.previous), stopInfo: stopInfo(report.current),
+    timeToClose: { now: mean(closeDays(data, range.start, range.end)), before: mean(closeDays(data, range.prevStart, range.prevEnd)), jobs: closeDays(data, range.start, range.end).length },
+    channels: topSources(sourceCompare(data, now, period)).map((r) => ({ ...r, conversion: r.newApplicants.now >= 3 ? Math.round((r.hires.now / r.newApplicants.now) * 100) : null })),
   };
 }
 
@@ -179,3 +219,45 @@ export function weakestStep(rows: FunnelRow[]): FunnelRow | null {
   return known.length ? known.reduce((a, b) => ((b.conv ?? 101) < (a.conv ?? 101) ? b : a)) : null;
 }
 
+
+/* ---------- AI / edited text (dashboard_narratives, Edge Function dashboard-ai) ---------- */
+export type NarrativeText = { conclusion: string; happening: string; why: string; next: string[]; jobs: { id: string; next: string }[] };
+export type Narrative = {
+  key: string; ai: NarrativeText | null; ai_model?: string | null; ai_at?: string | null;
+  edited: NarrativeText | null; edited_at?: string | null; edited_by_name?: string | null;
+  locked: boolean; locked_at?: string | null; locked_by_name?: string | null;
+};
+export const narrativeKey = (period: DashPeriod, start: Date, unit: string, section: string) => `dash:${period}:${start.toISOString().slice(0, 10)}:${unit}:${section}`;
+async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await getClient().rpc(name, args);
+  if (error) throw new ApiError(error.message, undefined);
+  return data as T;
+}
+export const getNarrative = (key: string) => rpc<Narrative | null>("ats_get_dashboard_narrative", { p_key: key });
+export const saveNarrative = (key: string, text: NarrativeText | null) => rpc<Narrative>("ats_save_dashboard_narrative", { p_key: key, p_text: text });
+export const lockNarrative = (key: string, locked: boolean, text: NarrativeText | null) => rpc<Narrative>("ats_lock_dashboard_narrative", { p_key: key, p_locked: locked, p_text: text });
+export async function generateNarrative(key: string, facts: Record<string, unknown>, language: "vi" | "en", force = false): Promise<Narrative | null> {
+  const { data, error } = await getClient().functions.invoke("dashboard-ai", { body: { key, facts, language, force } });
+  if (error) {
+    let message = "Chưa gọi được AI.";
+    try { const payload = await error.context?.json(); if (typeof payload?.error === "string") message = payload.error; } catch { /* network */ }
+    throw new ApiError(message, error.context?.status);
+  }
+  return (data as { narrative: Narrative | null }).narrative;
+}
+
+/** Aggregated numbers only (no candidate names or contact data) for the AI to write from. */
+export function narrativeFacts(d: Dashboard, labels: { period: string; previous: string; stage: (s: Stage) => string; reason: (k: string) => string; kind: (s: StuckJob) => string }) {
+  return {
+    period: labels.period, compared_with: labels.previous, has_previous_data: d.hasPrev,
+    hc_fill_rate: { now: d.fill.now, before: d.fill.before },
+    time_to_fill_days: d.timeToFill, time_to_close_job_days: { now: d.timeToClose.now, before: d.timeToClose.before, jobs_closed: d.timeToClose.jobs },
+    active_candidates: d.pipeline.active, live_jobs: d.pipeline.jobs, new_candidates: { now: d.pipeline.newNow, before: d.pipeline.newBefore },
+    offer_accept_rate: d.offerAccept, hc_opened: d.opened, hired: { now: d.report.hires.now, before: d.report.hires.before }, hc_still_open: d.backlog,
+    funnel: d.funnel.map((f) => ({ step: labels.stage(f.key), now: f.now, before: f.before, conversion_pct: f.conv, conversion_pct_before: f.convBefore })),
+    stop_reasons: d.stops.slice(0, 6).map((s) => ({ reason: labels.reason(s.key), count: s.count, share_pct: s.share, share_pct_before: s.before })),
+    stops_without_reason: d.stopInfo.noReason, stops_position_filled: d.stopInfo.filled,
+    channels: d.channels.map((c) => ({ source: c.source === UNSET || c.source === OTHER_SOURCE ? "Other / not recorded" : c.source, new_candidates: c.newApplicants.now, hired: c.hires.now, hired_before: c.hires.before, hired_per_new_pct: c.conversion })),
+    stuck_jobs: d.stuck.map((s) => ({ id: s.job.id, title: s.job.title, department: s.job.business_unit ?? null, stuck_at: labels.kind(s), idle_days: s.idleDays, candidates_concerned: s.count, hc_filled: s.hc - s.remaining, hc: s.hc, main_stop_reason: s.topReason ? labels.reason(s.topReason) : null })),
+  };
+}
