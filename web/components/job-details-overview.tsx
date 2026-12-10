@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Award, CalendarDays, CheckCircle2, CircleDot, ClipboardList, ExternalLink, UserRound, UsersRound } from "lucide-react";
-import { listRecruitingTeam, type RecruitingTeamMember } from "@/lib/admin-jobs";
+import { jobFilled, jobPriorityLabel, jobStatusLabel, useJobTeamNames } from "@/lib/job-facts";
 import { positionTypeLabel } from "@/lib/job-report-fields";
 import { talentSupplyLabel } from "@/lib/talent-supply";
 import type { Job } from "@/lib/policy";
@@ -38,42 +38,28 @@ function FactList({ facts }: { facts: Fact[] }) {
 export default function JobDetailsOverview({ job, en, onEdit, onOpen, approval }: {
   job: Job; en: boolean; canViewOffers?: boolean; onEdit?: () => void; onOpen: (tab: Target) => void; approval?: ReactNode;
 }) {
-  const m = job.metrics;
-  // HM and HRL-TA come from the Job's Team & Access; the stored names are only a fallback.
-  const [team, setTeam] = useState<RecruitingTeamMember[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    Promise.resolve().then(() => listRecruitingTeam(job.id)).then((result) => { if (live) setTeam(result?.members ?? []); }).catch(() => { if (live) setTeam([]); });
-    return () => { live = false; };
-  }, [job.id]);
-  const nameOf = (p: RecruitingTeamMember) => p.display_name?.trim() || p.email?.split("@")[0] || "—";
-  const managers = (team ?? []).filter((p) => p.role === "HIRING_MANAGER").map(nameOf);
-  const recruiters = (team ?? []).filter((p) => p.role === "TA_RECRUITER")
-    .sort((a, b) => (a.ta_assignment === "PRIMARY" ? 0 : 1) - (b.ta_assignment === "PRIMARY" ? 0 : 1)).map(nameOf);
-  const hmName = managers.join(", ") || job.hiring_manager_name || null;
-  const taName = recruiters[0] || job.hrl_ta_partner || null;
+  // HM and HRL-TA come from the Job's Team & Access (same helper as the Jobs snapshot).
+  const people = useJobTeamNames(job);
+  const team = people.loading ? null : true;
+  const hmName = people.hm, taName = people.ta;
   const assign = <span className={styles.notProvided}>{en ? "Assign in Team & Access" : "Gán ở Nhóm & Quyền"}</span>;
-  const hc = Math.max(1, job.headcount ?? 1);
-  const hiredOnly = m?.hired_count ?? 0;
-  const accepted = m?.accepted_count ?? 0;
-  const hired = hiredOnly + accepted;
-  const status = job.status === "OPEN" ? (en ? "Open" : "Đang tuyển") : job.status === "DRAFT" ? (en ? "Draft" : "Bản nháp")
-    : job.status === "ON_HOLD" ? (en ? "On hold" : "Tạm dừng") : job.status === "CLOSED" ? (en ? "Closed" : "Đã đóng") : job.status === "CANCELLED" ? (en ? "Cancelled" : "Đã hủy") : job.status;
+  const { hc, filled: hired, accepted } = jobFilled(job);
+  const status = jobStatusLabel(job.status, en);
   const none = <span className={styles.notProvided}>{en ? "Not set" : "Chưa có"}</span>;
   const cards: { label: string; value: ReactNode; sub?: ReactNode; to?: Target; icon: ReactNode; positive?: boolean }[] = [
     { label: en ? "Status" : "Trạng thái", value: status, sub: job.closed_date ? `${en ? "Closed" : "Đóng"} ${readable(job.closed_date, en)}` : undefined, icon: job.status === "OPEN" ? <CheckCircle2 aria-hidden="true"/> : <CircleDot aria-hidden="true"/>, positive: job.status === "OPEN" },
     { label: en ? "Headcount filled" : "HC đã tuyển", value: `${Math.min(hired, hc)} / ${hc}`, sub: `${hc - hired > 0 ? (en ? `${hc - hired} remaining` : `còn ${hc - hired}`) : (en ? "Fully hired" : "Đã đủ")}${accepted ? (en ? ` · ${accepted} awaiting onboarding` : ` · ${accepted} chờ onboard`) : ""} · Pipeline →`, to: "pipeline", icon: <UsersRound aria-hidden="true"/> },
     { label: "Hiring Manager", value: team === null ? "…" : hmName || assign, sub: en ? "Team & Access →" : "Nhóm & Quyền →", to: "team", icon: <UsersRound aria-hidden="true"/> },
-    { label: "HRL-TA", value: team === null ? "…" : taName || assign, sub: recruiters.length > 1 ? (en ? `+${recruiters.length - 1} support · Team & Access →` : `+${recruiters.length - 1} hỗ trợ · Nhóm & Quyền →`) : (en ? "Team & Access →" : "Nhóm & Quyền →"), to: "team", icon: <UserRound aria-hidden="true"/> },
+    { label: "HRL-TA", value: team === null ? "…" : taName || assign, sub: people.supportCount ? (en ? `+${people.supportCount} support · Team & Access →` : `+${people.supportCount} hỗ trợ · Nhóm & Quyền →`) : (en ? "Team & Access →" : "Nhóm & Quyền →"), to: "team", icon: <UserRound aria-hidden="true"/> },
     { label: en ? "Approved date" : "Ngày duyệt", value: readable(job.approved_date, en) || none, sub: en ? "Recorded on approval" : "Tự ghi khi duyệt", icon: <CalendarDays aria-hidden="true"/> },
     { label: en ? "Expected onboarding" : "Onboard dự kiến", value: readable(job.expected_onboard_date, en) || none, icon: <CalendarDays aria-hidden="true"/> },
   ];
   const code = job.job_code && job.job_code.length > 18 ? <span title={job.job_code}>{job.job_code.slice(0, 14)}…</span> : job.job_code;
   const request: Fact[] = [
-    [en ? "Position" : "Vị trí", job.title], [en ? "Job ID" : "Mã Job", code], [en ? "Department" : "Phòng ban", job.business_unit],
+    [en ? "Position" : "Vị trí", job.title], [en ? "Job ID" : "Mã Job", code], [en ? "Department" : "Đơn vị", job.business_unit],
     ["Section", job.section], ["Group", job.hiring_group], [en ? "Function" : "Chức năng", job.function_group], [en ? "Location" : "Địa điểm", job.location],
     ["Target level", job.target_level || (job.level == null ? null : `L${job.level}`)], [en ? "Position type" : "Loại yêu cầu", positionTypeLabel(job.request_type)], [en ? "Replacement for" : "Thay thế cho", job.replacement_for],
-    [en ? "Talent supply model" : "Mô hình nguồn", talentSupplyLabel(job.talent_supply_model)], [en ? "Priority" : "Ưu tiên", job.priority],
+    [en ? "Talent supply model" : "Mô hình nguồn", talentSupplyLabel(job.talent_supply_model)], [en ? "Priority" : "Ưu tiên", jobPriorityLabel(job.priority, en)],
     [en ? "Request date" : "Ngày yêu cầu", readable(job.req_date, en)], [en ? "Experience (years)" : "Kinh nghiệm (năm)", job.years_of_experience],
   ];
   const profile: Fact[] = [
