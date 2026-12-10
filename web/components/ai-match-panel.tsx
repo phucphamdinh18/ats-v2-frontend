@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ElementType } from "react";
 import { ApiError } from "@/lib/supabase";
-import { evaluateAiMatch, getAiMatch, importSrJd, readDriveCv, saveJobJd, type AiMatchView } from "@/lib/ai-match";
+import { evaluateAiMatch, getAiMatch, importSrJd, readDriveCv, saveJobJd, type AiMatchDetails, type AiMatchDetailsV3, type AiMatchView } from "@/lib/ai-match";
 import { CvReadError, extractPdfLines } from "@/lib/cv-autofill";
 import { redactCvText } from "@/lib/cv-redact";
 import detailsStyles from "./application-details.module.css";
-import AiMatchDetailsView, { AiRecommendation } from "./ai-match-details";
+import AiMatchDetailsView, { AiMatchDetailsV3View, AiRecommendation, levelLook } from "./ai-match-details";
 
 type Props = { applicationId: string; candidateName: string; jobTitle: string; en: boolean; heading: ElementType; onSessionLost: () => void; onScored?: (applicationId: string, score: number) => void };
 type Pending = { text: string; fileName: string };
@@ -130,6 +130,8 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
   const ctx = view?.context;
   const match = view?.match ?? null;
   const verdictLabel = (v: string) => ({ STRONG: t("Rất phù hợp", "Strong match"), GOOD: t("Phù hợp", "Good match"), PARTIAL: t("Phù hợp một phần", "Partial match"), WEAK: t("Ít phù hợp", "Weak match") } as Record<string, string>)[v] ?? v;
+  const v3 = match?.details?.version === 3 ? match.details as AiMatchDetailsV3 : null;
+  const tone = v3 ? levelLook[v3.level].color : match ? verdictTone[match.verdict] : "#5b6b80";
   const jdChanged = !!(match && ctx && match.jd_hash !== ctx.jd_hash);
   const box = { border: "1px solid #d7dee8", borderRadius: 7, padding: 12, margin: "12px 0", background: "#fff" } as const;
   const button = { border: "1px solid #c8102e", background: "#c8102e", color: "#fff", borderRadius: 5, padding: "7px 12px", fontWeight: 700, cursor: "pointer" } as const;
@@ -145,13 +147,14 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
 
     {match && <div style={box} aria-label={t("Kết quả đánh giá AI", "AI assessment result")}>
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <div aria-label={t(`Độ phù hợp ${match.score}%`, `Match ${match.score}%`)} style={{ width: 64, height: 64, borderRadius: "50%", border: `5px solid ${verdictTone[match.verdict]}`, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, color: verdictTone[match.verdict], flex: "0 0 auto" }}>{match.score}%</div>
-        <div><strong style={{ color: verdictTone[match.verdict] }}>{verdictLabel(match.verdict)}</strong><p style={{ margin: "4px 0 0" }}>{match.summary}</p></div>
+        <div aria-label={t(`Độ phù hợp ${match.score}%`, `Match ${match.score}%`)} style={{ width: 64, height: 64, borderRadius: "50%", border: `5px solid ${tone}`, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, color: tone, flex: "0 0 auto" }}>{match.score}%</div>
+        <div><strong style={{ color: tone }}>{v3 ? (en ? levelLook[v3.level].en : levelLook[v3.level].vi) : verdictLabel(match.verdict)}</strong><p style={{ margin: "4px 0 0" }}>{match.summary}</p></div>
       </div>
-      {match.details && <AiRecommendation details={match.details} en={en} />}
-      {match.details && <AiMatchDetailsView details={match.details} en={en} />}
-      {match.strengths.length > 0 && <><h4 style={{ margin: "14px 0 6px", fontSize: 14 }}>{t("Điểm mạnh", "Strengths")}</h4><ul style={{ margin: 0, paddingLeft: 18 }}>{match.strengths.map((item) => <li key={item}>{item}</li>)}</ul></>}
-      {match.gaps.length > 0 && <><h4 style={{ margin: "14px 0 6px", fontSize: 14 }}>{t("Còn thiếu so với JD", "Gaps against the JD")}</h4><ul style={{ margin: 0, paddingLeft: 18 }}>{match.gaps.map((item) => <li key={item}>{item}</li>)}</ul></>}
+      {v3 && <AiMatchDetailsV3View details={v3} en={en} candidateName={candidateName} />}
+      {match.details && !v3 && <AiRecommendation details={match.details as AiMatchDetails} en={en} />}
+      {match.details && !v3 && <AiMatchDetailsView details={match.details as AiMatchDetails} en={en} />}
+      {!v3 && match.strengths.length > 0 && <><h4 style={{ margin: "14px 0 6px", fontSize: 14 }}>{t("Điểm mạnh", "Strengths")}</h4><ul style={{ margin: 0, paddingLeft: 18 }}>{match.strengths.map((item) => <li key={item}>{item}</li>)}</ul></>}
+      {!v3 && match.gaps.length > 0 && <><h4 style={{ margin: "14px 0 6px", fontSize: 14 }}>{t("Còn thiếu so với JD", "Gaps against the JD")}</h4><ul style={{ margin: 0, paddingLeft: 18 }}>{match.gaps.map((item) => <li key={item}>{item}</li>)}</ul></>}
       <p style={{ margin: "10px 0 0", fontSize: 12, color: "#5b6b80" }}>{t("Đánh giá bởi", "Assessed by")} {match.provider} · {match.model} · {new Date(match.created_at).toLocaleString(en ? "en-GB" : "vi-VN")} · {match.created_by}. {t("AI chỉ để tham khảo, TA quyết định.", "AI is a guide only; the TA decides.")}</p>
       {!match.details && ctx?.can_run && <p style={{ margin: "8px 0 0", color: "#526277" }}>{t("Bản đánh giá này là dạng ngắn. Đánh giá lại để có phần chấm theo tiêu chí, đối chiếu từng yêu cầu JD và câu hỏi phỏng vấn.", "This is a short assessment. Re-assess to get criterion scores, a JD requirement check and interview questions.")}</p>}
       {jdChanged && <p style={{ margin: "8px 0 0", color: "#a36500", fontWeight: 600 }}>{t("JD đã thay đổi sau lần đánh giá này. Nên đánh giá lại.", "The JD changed after this assessment. Re-run it.")}</p>}

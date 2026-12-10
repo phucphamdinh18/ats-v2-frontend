@@ -1,5 +1,6 @@
 import { ApiError, getClient } from "./supabase";
 
+/** v2 assessment (saved before 2026-12-10). */
 export type AiMatchDetails = {
   version: number;
   categories: { key: string; label: string; weight: number; score: number; note: string }[];
@@ -12,9 +13,26 @@ export type AiMatchDetails = {
   must_missing: number;
   capped: boolean;
 };
+/** v3 assessment: Senior Technical Recruiter rubric (Peter 2026-12-10). */
+export type AiMatchDetailsV3 = {
+  version: 3;
+  level: "STRONG" | "GOOD" | "POTENTIAL" | "PARTIAL" | "LOW";
+  overview: { current_company: string; current_title: string; total_years: number | null; relevant_years: number | null; technical_domain: string; recommended_position: string };
+  categories: { key: string; label: string; weight: number; max: number; points: number; score: number; note: string }[];
+  requirements: { requirement: string; priority: "MUST" | "NICE"; status: "EXCEED" | "MATCH" | "PARTIAL" | "CLARIFY" | "GAP"; candidate: string; evidence: string }[];
+  must_unproven: string[];
+  strengths: { point: string; why: string }[];
+  gaps: { type: "TECHNICAL" | "SENIORITY" | "DOMAIN" | "MISSING_EVIDENCE"; point: string }[];
+  alternatives: { position: string; score: number | null; reason: string }[];
+  screening_questions: { question: string; purpose: string }[];
+  ta_recommendation: "STRONG_HM_REVIEW" | "FURTHER_SCREENING" | "ALTERNATIVE_POSITION" | "LOWER_LEVEL" | "INSUFFICIENT_EVIDENCE";
+  ta_reason: string;
+  english_summary: string;
+};
+export const isV3 = (d: AiMatchDetails | AiMatchDetailsV3 | null | undefined): d is AiMatchDetailsV3 => !!d && d.version === 3;
 export type AiMatch = {
   score: number; verdict: "STRONG" | "GOOD" | "PARTIAL" | "WEAK"; summary: string; strengths: string[]; gaps: string[];
-  provider: string; model: string; cv_hash: string; jd_hash: string; created_at: string; created_by: string; details?: AiMatchDetails | null;
+  provider: string; model: string; cv_hash: string; jd_hash: string; created_at: string; created_by: string; details?: AiMatchDetails | AiMatchDetailsV3 | null;
 };
 export type AiMatchContext = { job_id: string; job_title: string; can_run: boolean; has_jd: boolean; jd_text: string; jd_hash: string; providers_ready: number; has_sr_link?: boolean; has_drive_cv?: boolean; drive_reader?: string | null };
 export type AiMatchView = { context: AiMatchContext; match: AiMatch | null; cached?: boolean };

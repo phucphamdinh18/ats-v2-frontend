@@ -56,6 +56,24 @@ describe("AI match panel", () => {
     expect(screen.getByText(/giới hạn ở 69%/)).toBeTruthy();
     expect(screen.getByText("Kể về chiến dịch SEO gần nhất?")).toBeTruthy();
   });
+  it("shows the v3 Senior Recruiter assessment (overview, score table, JD vs CV, TA recommendation)", async () => {
+    const details = { version: 3, level: "POTENTIAL",
+      overview: { current_company: "Acme", current_title: "Firmware Engineer", total_years: 6, relevant_years: 3, technical_domain: "Embedded Software", recommended_position: "Embedded Engineer" },
+      categories: [{ key: "core_skills", label: "Kỹ năng chuyên môn cốt lõi", weight: 40, max: 40, points: 30, score: 75, note: "C, RTOS" }],
+      requirements: [{ requirement: "AUTOSAR", priority: "MUST", status: "CLARIFY", candidate: "Không rõ", evidence: "CV không đề cập" }],
+      must_unproven: ["AUTOSAR"], strengths: [{ point: "C/C++ 6 năm", why: "Cốt lõi của vị trí" }], gaps: [{ type: "DOMAIN", point: "Chưa có Automotive" }],
+      alternatives: [], screening_questions: [{ question: "Bạn đã dùng AUTOSAR chưa?", purpose: "Xác minh Must-have" }],
+      ta_recommendation: "FURTHER_SCREENING", ta_reason: "Cần làm rõ AUTOSAR.", english_summary: "Six years of embedded C experience." };
+    api.get.mockResolvedValue({ context: { ...ctx, can_run: false }, match: { score: 72, verdict: "PARTIAL", summary: "Có tiềm năng.", strengths: ["C/C++ 6 năm"], gaps: [], provider: "groq", model: "m", cv_hash: "c", jd_hash: "h", created_at: "2026-12-10T10:00:00Z", created_by: "Peter", details } });
+    render(<AiMatchPanel applicationId="a1" candidateName="Nguyen Van A" jobTitle="Embedded Engineer" en={false} heading="h3" onSessionLost={vi.fn()} />);
+    expect(await screen.findByText("Potential Match · Có tiềm năng")).toBeTruthy();
+    expect(screen.getByText("Recommended for Further Screening")).toBeTruthy();
+    expect(screen.getByText("Acme")).toBeTruthy();
+    expect(screen.getByText("Need to Clarify")).toBeTruthy();
+    expect(screen.getByText("Domain Gap")).toBeTruthy();
+    expect(screen.getByText("Six years of embedded C experience.")).toBeTruthy();
+    expect(screen.getAllByText("AUTOSAR").length).toBeGreaterThan(0);
+  });
   it("asks for the JD first when the Job has none", async () => {
     api.get.mockResolvedValue({ context: { ...ctx, has_jd: false, jd_text: "" }, match: null });
     render(<AiMatchPanel applicationId="a1" candidateName="X" jobTitle="Embedded Engineer" en={false} heading="h3" onSessionLost={vi.fn()} />);
