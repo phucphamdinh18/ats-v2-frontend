@@ -259,7 +259,7 @@ describe("Bosch list-only hiring pipeline", () => {
     fireEvent.click(tabs.getByRole("button", { name: "Hồ sơ" }));
     expect(await screen.findByText("ada@example.test")).toBeTruthy();
     expect(screen.getByText("Test Company")).toBeTruthy();
-    expect(screen.getByText("0 năm")).toBeTruthy();
+    expect(screen.getByText("0 năm", { selector: "dd" })).toBeTruthy();
     expect(screen.getByText("HCMC")).toBeTruthy();
     expect(overview.getAllByRole("term").map((item) => item.textContent)).toEqual([
       "Email", "Số điện thoại", "Địa điểm", "Vị trí hiện tại", "Công ty hiện tại", "Cấp bậc", "Kinh nghiệm",

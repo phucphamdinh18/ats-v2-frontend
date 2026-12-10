@@ -24,6 +24,7 @@ import { listOfferBoard, moveApplicationToOffer, type OfferBoardItem } from "@/l
 import ManualCandidateForm from "./manual-candidate-form";
 import AiMatchPanel from "./ai-match-panel";
 import { listJobAiScores } from "@/lib/ai-match";
+import { listJobExperience } from "@/lib/job-experience";
 import CandidateActionsMenu from "./candidate-actions-menu";
 import { closeRemainingApplications, filledCount, listApplicationStates, outcomeError, statusView, stopCounts, stopGroupLabel, STOP_GROUPS, type ApplicationState } from "@/lib/application-outcomes";
 import { CandidateFeedbackRound, useCandidateInterviewRounds } from "./candidate-interview-progress";
@@ -112,6 +113,18 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       .catch(() => { /* Column stays "—"; the snapshot shows the real error. */ });
     return () => { current = false; };
   }, [job.id]);
+  const [experience, setExperience] = useState<Map<string, number>>(() => new Map());
+  useEffect(() => {
+    let current = true;
+    listJobExperience(job.id).then((map) => { if (current) setExperience(map); }).catch(() => { /* Column stays "—". */ });
+    return () => { current = false; };
+  }, [job.id, items]);
+  const syncExperience = useCallback((applicationId: string, years: number | null) => setExperience((current) => {
+    if ((current.get(applicationId) ?? null) === years) return current;
+    const next = new Map(current);
+    if (years == null) next.delete(applicationId); else next.set(applicationId, years);
+    return next;
+  }), []);
   const addCandidateRef = useRef<HTMLDetailsElement>(null);
   // Peter 2026-12-09: "Add candidate" closes on Esc, and on an outside click while the form is still empty.
   useDismiss(addCandidateOpen, [addCandidateRef], () => {
@@ -615,7 +628,9 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
               {aiScores.has(application.application_id)
                 ? <td title={en ? "AI match score (CV vs JD)" : "Điểm phù hợp AI (CV so với JD)"}><strong className={styles.matchScore}>{aiScores.get(application.application_id)}%</strong></td>
                 : <td className={styles.emptyValue} title={en ? "Not assessed by AI yet" : "Chưa đánh giá bằng AI"}>—</td>}
-              <td className={styles.emptyValue} title={en ? "The Application API doesn’t return experience" : "API hồ sơ chưa trả về kinh nghiệm"}>—</td>
+              {experience.has(application.application_id)
+                ? <td>{experience.get(application.application_id)} {en ? "yrs" : "năm"}</td>
+                : <td className={styles.emptyValue} title={en ? "No experience in the profile yet" : "Hồ sơ chưa có kinh nghiệm"}>—</td>}
               <td><span className={styles.sourceText} title={application.source || "—"}>{application.source || "—"}</span></td>
             </tr>
           ); }))}
@@ -687,7 +702,8 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
           : <PipelineCandidateProfile key={detail.application.application_id}
             candidateId={detail.application.candidate_id} jobId={job.id}
             applicationId={detail.application.application_id} canFillWithAi={canManageApplications}
-            fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />
+            fullPage={applicationDetails} en={en} onSessionLost={onSessionLost}
+            onExperience={(years) => syncExperience(detail.application.application_id, years)} />
       )}
       {detail && candidateTab === "overview" && <AiMatchPanel key={detail.application.application_id}
         applicationId={detail.application.application_id} candidateName={detail.application.candidate_name} jobTitle={job.title}

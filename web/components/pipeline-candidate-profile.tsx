@@ -21,7 +21,9 @@ function drivePreviewUrl(link: string | null) {
   return preview.href;
 }
 
-export default function PipelineCandidateProfile({ candidateId, jobId, en, onSessionLost, fullPage = false, applicationId, canFillWithAi = false }: {
+export default function PipelineCandidateProfile({ candidateId, jobId, en, onSessionLost, fullPage = false, applicationId, canFillWithAi = false, onExperience }: {
+  /** Reports the loaded years of experience so the pipeline column stays in sync. */
+  onExperience?: (years: number | null) => void;
   candidateId: string;
   /** With canFillWithAi (Admin / TA of the Job): button that fills the profile from the stored CV with AI. */
   applicationId?: string;
@@ -57,6 +59,7 @@ export default function PipelineCandidateProfile({ candidateId, jobId, en, onSes
       if (!active) return;
       if (result.candidate.id !== candidateId) throw new Error(en ? "Could not load the right candidate." : "Chưa tải được hồ sơ ứng viên đã chọn.");
       setProfile(result);
+      onExperience?.(result.candidate.total_experience_years ?? null);
     }).catch((cause: unknown) => {
       if (!active) return;
       setProfile(null);
