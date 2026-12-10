@@ -613,7 +613,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
                 </> : roundsError ? (en ? "Unavailable" : "Chưa tải được") : rounds ? "—" : "…"}
               </td>}
               {aiScores.has(application.application_id)
-                ? <td title={en ? "AI match score (CV vs JD)" : "Điểm phù hợp AI (CV so với JD)"}><strong>{aiScores.get(application.application_id)}%</strong></td>
+                ? <td title={en ? "AI match score (CV vs JD)" : "Điểm phù hợp AI (CV so với JD)"}><strong className={styles.matchScore}>{aiScores.get(application.application_id)}%</strong></td>
                 : <td className={styles.emptyValue} title={en ? "Not assessed by AI yet" : "Chưa đánh giá bằng AI"}>—</td>}
               <td className={styles.emptyValue} title={en ? "The Application API doesn’t return experience" : "API hồ sơ chưa trả về kinh nghiệm"}>—</td>
               <td><span className={styles.sourceText} title={application.source || "—"}>{application.source || "—"}</span></td>

@@ -178,7 +178,7 @@ export default function BoschJobsMaster({
                     onClick={() => choose(job)}>{job.title}</button>
                   <span className={styles.jobCode}>{job.job_code || dash}</span></div></td>
                 <td><div className={styles.departmentCell}><b className={job.business_unit ? styles.department : styles.departmentEmpty}>{job.business_unit || dash}</b></div></td>
-                <td><div className={styles.departmentCell}>{job.function_group || dash}</div></td>
+                <td><div className={styles.departmentCell} title={job.function_group || undefined}>{job.function_group ? job.function_group.split("/").map((part, i) => <span key={i}>{i ? <>/<wbr/></> : null}{part}</span>) : dash}</div></td>
                 <td><span className={`${styles.state} ${job.status === "OPEN" ? styles.open : job.status === "DRAFT" ? styles.draft : ""}`}>{job.status === "OPEN" ? labels.open : job.status === "DRAFT" ? labels.draft : job.status}</span></td>
                 <td><div className={styles.applicationCell}><div><b>{job.metrics?.total_candidates ?? dash}</b> {labels.applications}</div>
                   <div className={styles.dim} title={sourceOf(job)}>{sourceOf(job)}</div></div></td>

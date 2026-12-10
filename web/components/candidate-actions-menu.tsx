@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { ArrowLeft, ArrowRight, CalendarPlus, ChevronDown, ChevronLeft, LogOut, Pencil, RotateCcw, X } from "lucide-react";
 import {
   closeApplication, outcomeError, reasonLabel, reopenApplication, suggestedRejectReason,
@@ -34,7 +34,28 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
   const awaitingOnboarding = active && application.offer_status === "ACCEPTED";
   const closed = application.status === "REJECTED" || application.status === "WITHDRAWN";
 
+  const [place, setPlace] = useState<CSSProperties>();
+
   useEffect(() => { setOpen(false); setMode("menu"); setError(""); }, [application.application_id, application.stage, application.status]);
+  // Peter 2026-12-10: the menu was cut off by the snapshot panel. It now floats over the page (fixed),
+  // next to the button, kept inside the window, and follows the button on scroll, resize and zoom.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const r = trigger.current?.getBoundingClientRect();
+      if (!r) return;
+      const vw = window.innerWidth, vh = window.innerHeight, gap = 8;
+      const width = Math.min(320, vw - 2 * gap);
+      const left = Math.max(gap, Math.min(r.left + width <= vw - gap ? r.left : r.right - width, vw - width - gap));
+      const below = vh - r.bottom - gap, above = r.top - gap;
+      const up = below < 260 && above > below;
+      setPlace({ position: "fixed", left, width, right: "auto", ...(up ? { top: "auto", bottom: vh - r.top + 5, maxHeight: above - 5 } : { top: r.bottom + 5, maxHeight: below - 5 }), overflowY: "auto" });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => { window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true); };
+  }, [open, mode]);
   useEffect(() => {
     if (!open) return;
     const outside = (e: PointerEvent) => { if (e.target instanceof Node && !wrapper.current?.contains(e.target)) setOpen(false); };
@@ -86,7 +107,7 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
       onClick={() => { setMode("menu"); setOpen((x) => !x); }}>
       {busy || saving ? (en ? "Processing…" : "Đang xử lý…") : (en ? "Actions" : "Thao tác")} <ChevronDown size={15} aria-hidden="true"/>
     </button>
-    {open && <div id={id} className={styles.panel} role={mode === "menu" ? "menu" : "dialog"} aria-label={en ? "Candidate actions" : "Thao tác ứng viên"} onKeyDown={keys}>
+    {open && <div id={id} className={styles.panel} style={place} role={mode === "menu" ? "menu" : "dialog"} aria-label={en ? "Candidate actions" : "Thao tác ứng viên"} onKeyDown={keys}>
       {mode === "menu" ? <>
         {onEdit && item("edit", <Pencil size={17} aria-hidden="true"/>, en ? "Edit candidate" : "Sửa ứng viên",
           en ? "Name, contact, profile" : "Tên, liên hệ, hồ sơ", () => { close(); onEdit(); })}

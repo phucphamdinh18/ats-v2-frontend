@@ -136,3 +136,6 @@
 
 .table td:last-child .action{width:100%;min-width:0;justify-content:center;white-space:normal;overflow-wrap:anywhere}
 .table td:last-child .action svg{flex:none}
+
+/* Peter 2026-12-10: long Function values (Non-Tech/Non-Product) overflowed into the Status column. */
+.departmentCell{overflow-wrap:anywhere}

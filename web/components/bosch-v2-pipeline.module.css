@@ -381,3 +381,14 @@ p>.feedbackLink{margin-left:8px}
 .stageSummary,.stageSummary[data-offers]{grid-template-columns:repeat(var(--stage-cols,5),minmax(0,1fr))}
 .stageStopped strong{color:#b21d32}
 .stageStopped small b{font-weight:700;color:#3d4a60}
+
+/* Peter 2026-12-10: AI % was 10px (global td>strong rule). */
+.table td>strong.matchScore{font-size:inherit;font-weight:700;color:#17334c}
+
+/* Peter 2026-12-10: with a long candidate list the snapshot stayed short (max 600px) and scrolled away.
+   On wide screens it now fills the window height and stays in view while the list scrolls.
+   Sized from the window (dvh), so zooming in/out keeps the same proportions. contain:size keeps
+   its long content from stretching the list rows. */
+@media(min-width:1201px){
+  .snapshot{position:sticky;top:12px;align-self:stretch;contain:size;height:auto;min-height:min(420px,calc(100dvh - 24px));max-height:calc(100dvh - 24px)}
+}
