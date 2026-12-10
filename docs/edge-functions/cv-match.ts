@@ -194,38 +194,75 @@ function parseMatch(raw: string, english = false): Match | null {
 }
 
 type Attempt<T = Match> = { provider: string; model: string; status: 'ok' | 'quota' | 'error' | 'skipped'; match?: T };
-async function callProvider<T = Match>(provider: string, system: string, user: string, parse: (raw: string) => T | null, maxTokens = 9000): Promise<Attempt<T>> {
-  const timeout = AbortSignal.timeout(70000);
+// Each provider has several free models with SEPARATE quotas (Peter 2026-12-10: use them all).
+// Order = preference. Override with secrets GROQ_MODELS / GEMINI_MODELS / OPENROUTER_MODELS (comma separated).
+// A model that no longer exists (404/400) is skipped automatically.
+const DEFAULT_MODELS: Record<string, string[]> = {
+  groq: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3-32b'],
+  gemini: ['gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'],
+  openrouter: ['openrouter/free'],
+};
+function modelChain() {
+  const chain: { provider: string; model: string }[] = [];
+  for (const provider of ['groq', 'gemini', 'openrouter']) {
+    if (!Deno.env.get(`${provider.toUpperCase()}_API_KEY`)) continue;
+    const listed = (Deno.env.get(`${provider.toUpperCase()}_MODELS`) || '').split(',').map(m => m.trim()).filter(Boolean);
+    const single = Deno.env.get(`${provider.toUpperCase()}_MODEL`);
+    for (const model of new Set([...(single ? [single] : []), ...(listed.length ? listed : DEFAULT_MODELS[provider])])) chain.push({ provider, model });
+  }
+  return chain;
+}
+// Models that just hit their limit are skipped for a while (per warm function instance).
+const coolDown = new Map<string, number>();
+function retryAfterMs(res: Response) {
+  const s = Number(res.headers.get('retry-after'));
+  return Number.isFinite(s) && s > 0 ? Math.min(s * 1000, 6 * 3600_000) : 120_000;
+}
+/** Tries every model in order until one returns a valid answer; stops before the function time limit. */
+async function runModels<T>(system: string, user: string, parse: (raw: string) => T | null, maxTokens: number): Promise<{ ok?: Attempt<T>; attempts: Attempt<T>[] }> {
+  const attempts: Attempt<T>[] = [];
+  const deadline = Date.now() + 130_000;
+  for (const { provider, model } of modelChain()) {
+    const left = deadline - Date.now();
+    if (left < 8000) break;
+    if ((coolDown.get(`${provider}:${model}`) ?? 0) > Date.now()) { attempts.push({ provider, model, status: 'quota' }); continue; }
+    const attempt = await callProvider(provider, model, system, user, parse, maxTokens, Math.min(70000, left));
+    attempts.push(attempt);
+    if (attempt.status === 'ok' && attempt.match) return { ok: attempt, attempts };
+  }
+  return { attempts };
+}
+
+async function callProvider<T = Match>(provider: string, model: string, system: string, user: string, parse: (raw: string) => T | null, maxTokens = 9000, timeoutMs = 70000): Promise<Attempt<T>> {
+  const timeout = AbortSignal.timeout(timeoutMs);
   try {
     if (provider === 'groq' || provider === 'openrouter') {
       const key = Deno.env.get(provider === 'groq' ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY');
-      const model = Deno.env.get(provider === 'groq' ? 'GROQ_MODEL' : 'OPENROUTER_MODEL') || (provider === 'groq' ? 'openai/gpt-oss-120b' : 'openrouter/free');
       if (!key) return { provider, model, status: 'skipped' };
       const url = provider === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
       const res = await fetch(url, { method: 'POST', signal: timeout, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(provider === 'openrouter' ? { 'X-Title': 'ATS' } : {}) },
         body: JSON.stringify({ model, temperature: 0.1, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
-      if (res.status === 429 || res.status === 402) return { provider, model, status: 'quota' };
-      if (!res.ok) { console.error('ai provider http', provider, res.status); return { provider, model, status: 'error' }; }
+      if (res.status === 429 || res.status === 402) { coolDown.set(`${provider}:${model}`, Date.now() + retryAfterMs(res)); return { provider, model, status: 'quota' }; }
+      if (!res.ok) { console.error('ai provider http', provider, model, res.status); if (res.status === 404) coolDown.set(`${provider}:${model}`, Date.now() + 3600_000); return { provider, model, status: 'error' }; }
       const body = await res.json();
       const match = parse(String(body?.choices?.[0]?.message?.content ?? ''));
       return match ? { provider, model: String(body?.model || model).slice(0, 120), status: 'ok', match } : { provider, model, status: 'error' };
     }
     if (provider === 'gemini') {
       const key = Deno.env.get('GEMINI_API_KEY');
-      const model = Deno.env.get('GEMINI_MODEL') || 'gemini-2.5-flash';
       if (!key) return { provider, model, status: 'skipped' };
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST', signal: timeout, headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens, responseMimeType: 'application/json' } }) });
-      if (res.status === 429) return { provider, model, status: 'quota' };
-      if (!res.ok) { console.error('ai provider http', provider, res.status); return { provider, model, status: 'error' }; }
+      if (res.status === 429) { coolDown.set(`${provider}:${model}`, Date.now() + retryAfterMs(res)); return { provider, model, status: 'quota' }; }
+      if (!res.ok) { console.error('ai provider http', provider, model, res.status); if (res.status === 404) coolDown.set(`${provider}:${model}`, Date.now() + 3600_000); return { provider, model, status: 'error' }; }
       const body = await res.json();
       const text = (body?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
       const match = parse(text);
       return match ? { provider, model, status: 'ok', match } : { provider, model, status: 'error' };
     }
-  } catch (e) { console.error('ai provider failed', provider, e instanceof Error ? e.name : 'error'); }
-  return { provider, model: '', status: 'error' };
+  } catch (e) { console.error('ai provider failed', provider, model, e instanceof Error ? e.name : 'error'); }
+  return { provider, model, status: 'error' };
 }
 
 
@@ -390,6 +427,10 @@ Deno.serve(async req => {
   };
   const fail = (e: { message: string }) => { const m = known[e.message]; return m ? respond({ error: m[1] }, m[0]) : respond({ error: 'Lỗi máy chủ. Hãy thử lại.' }, 503); };
   const providers = ['groq', 'gemini', 'openrouter'].filter(p => Deno.env.get(`${p.toUpperCase()}_API_KEY`));
+  const noAnswer = (attempts: Attempt<unknown>[]) => {
+    const allQuota = attempts.length > 0 && attempts.every(a => a.status === 'quota' || a.status === 'skipped');
+    return respond({ error: allQuota ? 'Đã hết lượt AI miễn phí hôm nay ở tất cả model. Lượt sẽ được cấp lại sau.' : 'AI chưa trả kết quả hợp lệ. Hãy thử lại sau ít phút.', attempts: attempts.map(a => ({ provider: a.provider, model: a.model, status: a.status })) }, allQuota ? 429 : 502);
+  };
 
   if (input.action === 'job_scores') {
     if (typeof input.job_id !== 'string' || !uuid.test(input.job_id)) return respond({ error: 'Job không hợp lệ.' }, 400);
@@ -467,18 +508,11 @@ Deno.serve(async req => {
       text = got.text;
     }
     const cv = redactCvText(text, [String(context.candidate_name ?? '')]).slice(0, 14000);
-    const attempts: Attempt<Profile>[] = [];
-    for (const provider of providers) {
-      const attempt = await callProvider(provider, PROFILE_SYSTEM, `<CV>\n${cv}\n</CV>`, parseProfile, 3000);
-      attempts.push(attempt);
-      if (attempt.status === 'ok' && attempt.match) {
-        const p = attempt.match;
-        const filled = await fillCandidateProfile(db, input.application_id as string, { ...p }, input.overwrite === true);
-        return respond({ filled, profile: p });
-      }
-    }
-    const allQuota = attempts.every(a => a.status === 'quota' || a.status === 'skipped');
-    return respond({ error: allQuota ? 'Đã hết lượt AI miễn phí hôm nay.' : 'AI chưa đọc được CV. Hãy thử lại sau ít phút.' }, allQuota ? 429 : 502);
+    const run = await runModels(PROFILE_SYSTEM, `<CV>\n${cv}\n</CV>`, parseProfile, 3000);
+    if (!run.ok?.match) return noAnswer(run.attempts);
+    const p = run.ok.match;
+    const filled = await fillCandidateProfile(db, input.application_id as string, { ...p }, input.overwrite === true);
+    return respond({ filled, profile: p, model: `${run.ok.provider}/${run.ok.model}` });
   }
 
   if (input.action === 'evaluate') {
@@ -497,25 +531,18 @@ Deno.serve(async req => {
     const { data: others } = await db.from('jobs').select('title, jd_text').eq('status', 'OPEN').neq('id', context.job_id).not('jd_text', 'is', null).limit(4);
     const otherBlock = (others ?? []).map(j => `### ${String(j.title ?? '').slice(0, 120)}\n${String(j.jd_text ?? '').trim().slice(0, 1500)}`).join('\n\n');
     const userPrompt = `<JD>\n${jdBlock(context).slice(0, 12000)}\n</JD>\n\n<CV>\n${cv}\n</CV>${otherBlock ? `\n\n<OTHER_OPEN_JOBS>\n${otherBlock}\n</OTHER_OPEN_JOBS>` : ''}`;
-    const attempts: Attempt[] = [];
-    for (const provider of providers) {
-      const attempt = await callProvider(provider, system, userPrompt, raw => parseMatch(raw, language === 'English'));
-      attempts.push(attempt);
-      if (attempt.status === 'ok' && attempt.match) {
-        const m = attempt.match;
-        const base = { p_actor: user.id, p_application_id: input.application_id, p_score: m.score, p_verdict: m.verdict, p_summary: m.summary, p_strengths: m.strengths, p_gaps: m.gaps, p_provider: attempt.provider, p_model: attempt.model, p_cv_hash: cvHash, p_jd_hash: jdHash };
-        let { error } = await db.rpc('save_application_ai_match', { ...base, p_details: m.details });
-        // Before ai_match_details_20261209.sql is run the RPC has no p_details: save the short result only.
-        if (error && (error.code === 'PGRST202' || /p_details|function .* does not exist/i.test(error.message))) ({ error } = await db.rpc('save_application_ai_match', base));
-        if (error) return fail(error);
-        if (m.details) await fillCandidateProfile(db, input.application_id as string, m.details.overview);
-        const { data: fresh } = await db.rpc('ai_match_context', { p_actor: user.id, p_application_id: input.application_id });
-        if (fresh) Object.assign(context, fresh);
-        return respond({ ...view(), cached: false });
-      }
-    }
-    const allQuota = attempts.every(a => a.status === 'quota' || a.status === 'skipped');
-    return respond({ error: allQuota ? 'Đã hết lượt AI miễn phí hôm nay ở tất cả nhà cung cấp. Lượt sẽ được cấp lại vào ngày mai.' : 'AI chưa trả kết quả hợp lệ. Hãy thử lại sau ít phút.', attempts: attempts.map(a => ({ provider: a.provider, status: a.status })) }, allQuota ? 429 : 502);
+    const run = await runModels(system, userPrompt, raw => parseMatch(raw, language === 'English'), 9000);
+    if (!run.ok?.match) return noAnswer(run.attempts);
+    const attempt = run.ok, m = run.ok.match;
+    const base = { p_actor: user.id, p_application_id: input.application_id, p_score: m.score, p_verdict: m.verdict, p_summary: m.summary, p_strengths: m.strengths, p_gaps: m.gaps, p_provider: attempt.provider, p_model: attempt.model, p_cv_hash: cvHash, p_jd_hash: jdHash };
+    let { error } = await db.rpc('save_application_ai_match', { ...base, p_details: m.details });
+    // Before ai_match_details_20261209.sql is run the RPC has no p_details: save the short result only.
+    if (error && (error.code === 'PGRST202' || /p_details|function .* does not exist/i.test(error.message))) ({ error } = await db.rpc('save_application_ai_match', base));
+    if (error) return fail(error);
+    if (m.details) await fillCandidateProfile(db, input.application_id as string, m.details.overview);
+    const { data: fresh } = await db.rpc('ai_match_context', { p_actor: user.id, p_application_id: input.application_id });
+    if (fresh) Object.assign(context, fresh);
+    return respond({ ...view(), cached: false });
   }
 
   return respond({ error: 'Thao tác không hỗ trợ.' }, 400);
