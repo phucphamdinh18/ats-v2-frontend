@@ -92,15 +92,19 @@ async function callProvider<T = Narrative>(provider: string, model: string, syst
 }
 
 const SYSTEM = `You are a Head of Talent Acquisition writing the 10-second executive summary of a recruitment dashboard for the CEO, Section Heads and HR Manager.
-Write in LANGUAGE. Plain business language, short sentences, no jargon, no emojis.
+Write the same summary twice: in Vietnamese ("vi") and in English ("en"), same meaning and numbers. Plain business language, short sentences, no jargon, no emojis.
 Use ONLY the numbers in <FACTS>. Never invent numbers, names, causes or dates. If something is unknown, do not mention it.
 Follow SCR / Pyramid: lead with the answer.
-Return ONLY a JSON object:
+Return ONLY a JSON object {"vi": SUMMARY, "en": SUMMARY} where each SUMMARY is:
 {"conclusion": one sentence, max 35 words: the key result + the main problem (action title),
  "happening": 1-2 sentences, max 45 words: what is happening, with the key numbers vs the previous period,
  "why": 1-2 sentences, max 45 words: the most likely cause, backed by numbers from FACTS (weakest funnel step, stop reasons, stuck Jobs),
  "next": array of 2-3 concrete actions, each max 20 words, naming who acts (Hiring Manager, HRL-TA, approver, HRM) and by when (e.g. within 48 hours, this week),
  "jobs": array with one item per stuck Job in FACTS: {"id": the job id exactly as given, "next": max 14 words, the single next step for that Job}}`;
+
+const TRANSLATE = `Translate this recruitment dashboard summary from SOURCE to TARGET for a CEO audience.
+Keep every number, name, Job id and meaning exactly; do not add or drop anything. Keep the JSON keys and structure.
+Return ONLY the translated JSON object.`;
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 function parseNarrative(raw: string, jobIds: Set<string>): Narrative | null {
@@ -115,6 +119,21 @@ function parseNarrative(raw: string, jobIds: Set<string>): Narrative | null {
     };
     return n.conclusion && n.happening && n.why && n.next.length ? n : null;
   } catch { return null; }
+}
+function parseBoth(raw: string, jobIds: Set<string>) {
+  try {
+    const m = raw.match(/\{[\s\S]*\}/); if (!m) return null;
+    const j = JSON.parse(m[0]);
+    const vi = parseNarrative(JSON.stringify(j.vi ?? null), jobIds), en = parseNarrative(JSON.stringify(j.en ?? null), jobIds);
+    return vi && en ? { vi, en } : null;
+  } catch { return null; }
+}
+// Older rows stored one Vietnamese summary; newer rows store {vi, en}.
+function both(x: unknown): { vi?: Narrative; en?: Narrative } {
+  if (!x || typeof x !== 'object') return {};
+  const o = x as Record<string, unknown>;
+  if (typeof o.conclusion === 'string') return { vi: o as unknown as Narrative };
+  return { ...(o.vi ? { vi: o.vi as Narrative } : {}), ...(o.en ? { en: o.en as Narrative } : {}) };
 }
 async function sha256(text: string) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -141,21 +160,39 @@ Deno.serve(async req => {
   const { data: me } = await db.from('app_users').select('is_admin, is_active').eq('id', user.id).maybeSingle();
   if (!me?.is_active || !me.is_admin) return respond({ error: 'Chỉ Admin mới tạo được nhận xét AI cho dashboard.' }, 403);
   const key = typeof input.key === 'string' && input.key.length >= 3 && input.key.length <= 200 ? input.key : null;
+  const shaped = (r: Record<string, unknown> | null) => r && ({ key: r.key, ai: r.ai, ai_model: r.ai_model, ai_at: r.ai_at, edited: r.edited, edited_at: r.edited_at, locked: r.locked, locked_at: r.locked_at });
+  if (input.mode === 'translate') {
+    // Fill the language the Admin's edited / locked text is missing. Only the missing language is written; the original stays as is.
+    if (!key) return respond({ error: 'Thiếu dữ liệu.' }, 400);
+    const { data: row, error: readError } = await db.from('dashboard_narratives').select('*').eq('key', key).maybeSingle();
+    if (readError) return respond({ error: 'Chưa chạy SQL dashboard_narratives_20261210.sql trên database.', code: 'SQL_MISSING' }, 503);
+    const ed = both(row?.edited);
+    const from = ed.vi && !ed.en ? 'vi' : ed.en && !ed.vi ? 'en' : null;
+    if (!row || !from) return respond({ narrative: shaped(row ?? null), cached: true });
+    if (!modelChain().length) return respond({ error: 'Chưa cấu hình API key AI trên Supabase.' }, 503);
+    const src = ed[from]!;
+    const ids = new Set(src.jobs.map(j => j.id));
+    const names = { vi: 'Vietnamese', en: 'English' };
+    const to = from === 'vi' ? 'en' : 'vi';
+    const run = await runModels(TRANSLATE.replace('SOURCE', names[from]).replace('TARGET', names[to]), JSON.stringify(src), t => parseNarrative(t, ids), 2500);
+    if (!run.ok?.match) return respond({ error: 'AI chưa dịch được, thử lại sau.', narrative: shaped(row) }, 502);
+    const { data: saved, error } = await db.from('dashboard_narratives').update({ edited: { ...ed, [to]: run.ok.match } }).eq('key', key).select('*').maybeSingle();
+    if (error) { console.error('narrative translate save failed', error.code); return respond({ error: 'Chưa lưu được bản dịch.' }, 500); }
+    return respond({ narrative: shaped(saved), cached: false });
+  }
   const facts = input.facts && typeof input.facts === 'object' && !Array.isArray(input.facts) ? input.facts as Record<string, unknown> : null;
   if (!key || !facts) return respond({ error: 'Thiếu dữ liệu.' }, 400);
   const factsText = JSON.stringify(facts);
   if (factsText.length > 20000) return respond({ error: 'Dữ liệu quá dài.' }, 413);
-  const language = input.language === 'en' ? 'English' : 'Vietnamese';
-  const hash = await sha256(language + factsText);
+  const hash = await sha256('vi+en:' + factsText);
   const { data: row, error: readError } = await db.from('dashboard_narratives').select('*').eq('key', key).maybeSingle();
   if (readError) { console.error('narrative read failed', readError.code); return respond({ error: 'Chưa chạy SQL dashboard_narratives_20261210.sql trên database.', code: 'SQL_MISSING' }, 503); }
-  const shaped = (r: Record<string, unknown> | null) => r && ({ key: r.key, ai: r.ai, ai_model: r.ai_model, ai_at: r.ai_at, edited: r.edited, edited_at: r.edited_at, locked: r.locked, locked_at: r.locked_at });
   if (row?.locked) return respond({ narrative: shaped(row), cached: true });
   const fresh = row?.ai && row.ai_facts_hash === hash && row.ai_at && Date.now() - new Date(row.ai_at).getTime() < 24 * 3600_000;
   if (fresh && !input.force) return respond({ narrative: shaped(row), cached: true });
   if (!modelChain().length) return respond({ error: 'Chưa cấu hình API key AI trên Supabase.' }, 503);
   const jobIds = new Set(((facts.stuck_jobs as { id?: string }[] | undefined) ?? []).map(j => String(j?.id ?? '')));
-  const run = await runModels(SYSTEM.replace('LANGUAGE', language), `<FACTS>\n${factsText}\n</FACTS>`, t => parseNarrative(t, jobIds), 2500);
+  const run = await runModels(SYSTEM, `<FACTS>\n${factsText}\n</FACTS>`, t => parseBoth(t, jobIds), 5000);
   if (!run.ok?.match) {
     const allQuota = run.attempts.length > 0 && run.attempts.every(a => a.status === 'quota' || a.status === 'skipped');
     return respond({ error: allQuota ? 'Đã hết lượt AI miễn phí, hãy thử lại sau.' : 'AI chưa trả kết quả hợp lệ.', narrative: shaped(row) }, allQuota ? 429 : 502);

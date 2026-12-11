@@ -222,11 +222,32 @@ export function weakestStep(rows: FunnelRow[]): FunnelRow | null {
 
 /* ---------- AI / edited text (dashboard_narratives, Edge Function dashboard-ai) ---------- */
 export type NarrativeText = { conclusion: string; happening: string; why: string; next: string[]; jobs: { id: string; next: string }[] };
+export type Lang = "vi" | "en";
+/** Stored text keeps both languages (Peter 2026-12-11: switching VI/EN must switch the summary too). Older rows hold one NarrativeText (Vietnamese). */
+export type Bilingual = Partial<Record<Lang, NarrativeText>>;
+type Stored = Bilingual | NarrativeText | null | undefined;
 export type Narrative = {
-  key: string; ai: NarrativeText | null; ai_model?: string | null; ai_at?: string | null;
-  edited: NarrativeText | null; edited_at?: string | null; edited_by_name?: string | null;
+  key: string; ai: Stored; ai_model?: string | null; ai_at?: string | null;
+  edited: Stored; edited_at?: string | null; edited_by_name?: string | null;
   locked: boolean; locked_at?: string | null; locked_by_name?: string | null;
 };
+const isText = (x: unknown): x is NarrativeText => !!x && typeof x === "object" && typeof (x as NarrativeText).conclusion === "string";
+export function bilingual(x: Stored): Bilingual {
+  if (!x) return {};
+  if (isText(x)) return { vi: x };
+  const out: Bilingual = {};
+  if (isText(x.vi)) out.vi = x.vi;
+  if (isText(x.en)) out.en = x.en;
+  return out;
+}
+/** Text in the wanted language, else the other language (lang says which one was found). */
+export function pickText(x: Stored, want: Lang): { text: NarrativeText; lang: Lang } | null {
+  const b = bilingual(x);
+  if (b[want]) return { text: b[want]!, lang: want };
+  const other: Lang = want === "vi" ? "en" : "vi";
+  return b[other] ? { text: b[other]!, lang: other } : null;
+}
+export const missingLang = (x: Stored) => { const b = bilingual(x); return Object.keys(b).length === 1 ? (b.vi ? "en" : "vi") as Lang : null; };
 export const narrativeKey = (period: DashPeriod, start: Date, unit: string, section: string) => `dash:${period}:${start.toISOString().slice(0, 10)}:${unit}:${section}`;
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await getClient().rpc(name, args);
@@ -234,10 +255,10 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 export const getNarrative = (key: string) => rpc<Narrative | null>("ats_get_dashboard_narrative", { p_key: key });
-export const saveNarrative = (key: string, text: NarrativeText | null) => rpc<Narrative>("ats_save_dashboard_narrative", { p_key: key, p_text: text });
-export const lockNarrative = (key: string, locked: boolean, text: NarrativeText | null) => rpc<Narrative>("ats_lock_dashboard_narrative", { p_key: key, p_locked: locked, p_text: text });
-export async function generateNarrative(key: string, facts: Record<string, unknown>, language: "vi" | "en", force = false): Promise<Narrative | null> {
-  const { data, error } = await getClient().functions.invoke("dashboard-ai", { body: { key, facts, language, force } });
+export const saveNarrative = (key: string, text: Bilingual | null) => rpc<Narrative>("ats_save_dashboard_narrative", { p_key: key, p_text: text });
+export const lockNarrative = (key: string, locked: boolean, text: Bilingual | null) => rpc<Narrative>("ats_lock_dashboard_narrative", { p_key: key, p_locked: locked, p_text: text });
+async function invokeAi(body: Record<string, unknown>): Promise<Narrative | null> {
+  const { data, error } = await getClient().functions.invoke("dashboard-ai", { body });
   if (error) {
     let message = "Chưa gọi được AI.";
     try { const payload = await error.context?.json(); if (typeof payload?.error === "string") message = payload.error; } catch { /* network */ }
@@ -245,6 +266,10 @@ export async function generateNarrative(key: string, facts: Record<string, unkno
   }
   return (data as { narrative: Narrative | null }).narrative;
 }
+/** AI writes Vietnamese and English in one call, from language-neutral facts. */
+export const generateNarrative = (key: string, facts: Record<string, unknown>, force = false) => invokeAi({ key, facts, force });
+/** Translate the Admin's edited / locked text into the language it is missing (never changes its meaning). */
+export const translateNarrative = (key: string) => invokeAi({ key, mode: "translate" });
 
 /** Aggregated numbers only (no candidate names or contact data) for the AI to write from. */
 export function narrativeFacts(d: Dashboard, labels: { period: string; previous: string; stage: (s: Stage) => string; reason: (k: string) => string; kind: (s: StuckJob) => string }) {

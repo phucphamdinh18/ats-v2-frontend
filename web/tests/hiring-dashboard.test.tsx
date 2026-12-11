@@ -54,3 +54,13 @@ it("filters by department and section and links blocks by shared tags", () => {
   expect(linked(["interview", "r:X"], ["offer", "interview"])).toBe(true);
   expect(linked(["new"], ["offer"])).toBe(false);
 });
+
+it("reads bilingual and older single-language summaries (Peter 2026-12-11: VI/EN switch)", async () => {
+  const { bilingual, missingLang, pickText } = await import("../lib/hiring-dashboard");
+  const t = (c: string) => ({ conclusion: c, happening: "h", why: "w", next: ["n"], jobs: [] });
+  expect(pickText(t("cũ"), "en")).toMatchObject({ lang: "vi", text: { conclusion: "cũ" } });
+  expect(pickText({ vi: t("vi"), en: t("en") }, "en")?.text.conclusion).toBe("en");
+  expect(missingLang({ vi: t("vi") })).toBe("en");
+  expect(missingLang({ vi: t("vi"), en: t("en") })).toBeNull();
+  expect(bilingual(null)).toEqual({});
+});

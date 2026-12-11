@@ -7,8 +7,8 @@ import { outcomeError } from "@/lib/application-outcomes";
 import { jobsInScope, OTHER_SOURCE, periodRange, unitOf, UNSET, type JobData, type PeriodRange } from "@/lib/recruitment-report";
 import {
   buildDashboard, DASH_PERIODS, filterJobs, generateNarrative, getNarrative, linked, loadAll, lockNarrative, narrativeFacts, narrativeKey,
-  reasonTag, saveNarrative, sectionOf, STUCK_DAYS, stopName, weakestStep,
-  type Dashboard, type DashPeriod, type Narrative, type NarrativeText, type Stage, type StuckJob,
+  reasonTag, saveNarrative, sectionOf, bilingual, missingLang, pickText, translateNarrative, STUCK_DAYS, stopName, weakestStep,
+  type Bilingual, type Dashboard, type DashPeriod, type Narrative, type NarrativeText, type Stage, type StuckJob,
 } from "@/lib/hiring-dashboard";
 import { useLanguage } from "./language";
 import { Calc, InfoTip } from "./info-tip";
@@ -65,29 +65,30 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
   const d = useMemo(() => (data ? buildDashboard(filterJobs(data, unit, section), now, period) : null), [data, unit, section, now, period]);
 
   const periodTab = (p: DashPeriod) => ({ month: tr("Tháng", "Month"), quarter: tr("Quý", "Quarter"), year: tr("Năm", "Year") })[p];
-  const periodName = (r: PeriodRange) => {
+  const periodName = (r: PeriodRange, e = en) => {
+    const tr = (vi: string, x: string) => (e ? x : vi);
     const s = ymd(r.start);
     if (r.period === "year") return `${tr("Năm", "Year")} ${s.y}`;
     if (r.period === "quarter") return `Q${Math.floor((s.m - 1) / 3) + 1}/${s.y}`;
     return `${tr("Tháng", "Month")} ${s.m}/${s.y}`;
   };
-  const prevName = (r: PeriodRange) => {
+  const prevName = (r: PeriodRange, e = en) => {
+    const tr = (vi: string, x: string) => (e ? x : vi);
     const s = ymd(r.prevStart);
     if (r.period === "year") return String(s.y);
     if (r.period === "quarter") return `Q${Math.floor((s.m - 1) / 3) + 1}/${s.y}`;
     return `${tr("T", "M")}${s.m}/${s.y}`;
   };
-  const stageName: Record<Stage, string> = en
-    ? { new: "Applied", screen: "Screened", interview: "Interviewed", offer: "Offer", hire: "Hired" }
-    : { new: "Ứng tuyển", screen: "Sơ loại đạt", interview: "Phỏng vấn", offer: "Offer", hire: "Hired" };
-  const kindName = (s: StuckJob) => ({
+  const stageVi: Record<Stage, string> = { new: "Ứng tuyển", screen: "Sơ loại đạt", interview: "Phỏng vấn", offer: "Offer", hire: "Hired" };
+  const stageName: Record<Stage, string> = en ? { new: "Applied", screen: "Screened", interview: "Interviewed", offer: "Offer", hire: "Hired" } : stageVi;
+  const kindName = (s: StuckJob, e = en) => { const tr = (vi: string, x: string) => (e ? x : vi); return ({
     feedback: tr("Phỏng vấn · chờ feedback", "Interview · awaiting feedback"),
     noInterview: tr("Phỏng vấn · chưa có lịch", "Interview · not booked"),
     offerApproval: tr("Offer · chờ duyệt / gửi", "Offer · approval or sending"),
     offerReply: tr("Offer · chờ ứng viên trả lời", "Offer · awaiting reply"),
     screening: tr("Sơ loại", "Screening"),
     sourcing: tr("Thiếu ứng viên", "Not enough candidates"),
-  })[s.kind];
+  })[s.kind]; };
   const ruleStep = (s: StuckJob) => ({
     feedback: tr(`HM chốt feedback ${s.count} ứng viên`, `HM to close feedback on ${s.count}`),
     noInterview: tr(`Đặt lịch PV cho ${s.count} ứng viên`, `Book interviews for ${s.count}`),
@@ -100,11 +101,19 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
 
   /* ---------- AI / edited text ---------- */
   const key = d ? narrativeKey(period, d.range.start, unit, section) : null;
-  const facts = useMemo(() => (d ? narrativeFacts(d, { period: periodName(d.range), previous: prevName(d.range), stage: (s) => stageName[s], reason: (k) => stopName(k, en), kind: kindName }) : null),
+  // Facts always use Vietnamese labels: the AI writes both languages from them, so switching VI/EN reuses the same text.
+  const facts = useMemo(() => (d ? narrativeFacts(d, { period: periodName(d.range, false), previous: prevName(d.range, false), stage: (s) => stageVi[s], reason: (k) => stopName(k, false), kind: (s) => kindName(s, false) }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [d, en]);
+    [d]);
   const factsJson = facts ? JSON.stringify(facts) : "";
   const asked = useRef(new Set<string>());
+  const lang = en ? "en" : "vi";
+  // Admin only: fill the language an edited / locked text is missing, then reload (keeps editor / locker names).
+  const translate = useCallback(async (k: string) => {
+    setAiState((s) => ({ ...s, busy: true, error: "" }));
+    try { await translateNarrative(k); const n = await getNarrative(k); setNarrative(n); setAiState((s) => ({ ...s, busy: false })); }
+    catch (e) { setAiState((s) => ({ ...s, busy: false, error: e instanceof Error ? e.message : String(e) })); }
+  }, []);
   useEffect(() => {
     if (!key || !facts) return;
     let alive = true;
@@ -113,20 +122,22 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
       let n: Narrative | null = null;
       try { n = await getNarrative(key); if (alive) { setNarrative(n); setAiState((s) => ({ ...s, sqlMissing: false, error: "" })); } }
       catch { if (alive) setAiState({ busy: false, error: "", sqlMissing: true }); return; }
-      const ask = `${key}|${locale}|${factsJson}`;
-      if (!admin || n?.locked || asked.current.has(ask)) return;
+      if (!admin || !alive) return;
+      if (n?.edited && missingLang(n.edited) && !asked.current.has(`tr|${key}`)) { asked.current.add(`tr|${key}`); await translate(key); }
+      const ask = `${key}|${factsJson}`;
+      if (n?.locked || asked.current.has(ask)) return;
       asked.current.add(ask);
       if (alive) setAiState((s) => ({ ...s, busy: true, error: "" }));
-      try { const g = await generateNarrative(key, facts, en ? "en" : "vi"); if (alive && g) setNarrative(g); if (alive) setAiState((s) => ({ ...s, busy: false })); }
+      try { const g = await generateNarrative(key, facts); if (alive && g) setNarrative((p) => ({ ...g, edited_by_name: p?.edited_by_name, locked_by_name: p?.locked_by_name })); if (alive) setAiState((s) => ({ ...s, busy: false })); }
       catch (e) { if (alive) setAiState((s) => ({ ...s, busy: false, error: e instanceof Error ? e.message : String(e) })); }
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, factsJson, admin, locale]);
+  }, [key, factsJson, admin]);
   const regenerate = async () => {
     if (!key || !facts) return;
     setAiState((s) => ({ ...s, busy: true, error: "" }));
-    try { const g = await generateNarrative(key, facts, en ? "en" : "vi", true); if (g) setNarrative(g); setAiState((s) => ({ ...s, busy: false })); }
+    try { const g = await generateNarrative(key, facts, true); if (g) setNarrative((p) => ({ ...g, edited_by_name: p?.edited_by_name, locked_by_name: p?.locked_by_name })); setAiState((s) => ({ ...s, busy: false })); }
     catch (e) { setAiState((s) => ({ ...s, busy: false, error: e instanceof Error ? e.message : String(e) })); }
   };
 
@@ -220,12 +231,20 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
       const next = d.stuck.slice(0, 3).map((s) => `${s.job.title}: ${ruleStep(s)}`);
       return { conclusion, happening, why, next: next.length ? next : [tr("Không có việc khẩn theo quy tắc ATS.", "No urgent action from the ATS rules.")], jobs: [] };
     })();
-    const shown: NarrativeText = narrative?.edited ?? narrative?.ai ?? rule;
+    const picked = pickText(narrative?.edited, lang) ?? pickText(narrative?.ai, lang);
+    const shown: NarrativeText = picked?.text ?? rule;
+    const otherLang = picked != null && picked.lang !== lang;
     const source: "locked" | "edited" | "ai" | "rule" = narrative?.locked ? "locked" : narrative?.edited ? "edited" : narrative?.ai ? "ai" : "rule";
     const jobStep = (s: StuckJob) => shown.jobs?.find((j) => j.id === s.job.id)?.next || ruleStep(s);
     const startEdit = () => setDraft({ ...shown, next: [...shown.next], jobs: d.stuck.map((s) => ({ id: s.job.id, next: jobStep(s) })) });
-    const run = async (fn: () => Promise<Narrative>) => { setSaving(true); setAiState((s) => ({ ...s, error: "" })); try { setNarrative(await fn()); setDraft(null); } catch (e) { setAiState((s) => ({ ...s, error: e instanceof Error ? e.message : String(e) })); } finally { setSaving(false); } };
+    const run = async (fn: () => Promise<Narrative>) => {
+      setSaving(true); setAiState((s) => ({ ...s, error: "" }));
+      try { const n = await fn(); setNarrative(n); setDraft(null); if (key && n?.edited && missingLang(n.edited)) void translate(key); }
+      catch (e) { setAiState((s) => ({ ...s, error: e instanceof Error ? e.message : String(e) })); } finally { setSaving(false); }
+    };
     const current = (): NarrativeText => ({ ...shown, jobs: d.stuck.map((s) => ({ id: s.job.id, next: jobStep(s) })) });
+    // Lock keeps both languages: the shown text in this language plus the other language when the AI / edit already has it.
+    const lockText = (): Bilingual => (otherLang ? bilingual(narrative?.edited ?? narrative?.ai) : { ...bilingual(source === "edited" ? narrative?.edited : source === "ai" ? narrative?.ai : null), [lang]: current() });
 
     /* ---- KPI tiles ---- */
     type Kpi = { id: string; tags: string[]; label: string; tip: [string, ReactNode]; value: string; sub: string; diff: string | null; good: boolean | null; now: number; before: number | null; max: number; text: string };
@@ -278,10 +297,10 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
             {!narrative?.locked && narrative?.edited && <button type="button" disabled={saving} onClick={() => key && run(() => saveNarrative(key, null))}><RotateCcw size={13} aria-hidden="true"/>{tr("Khôi phục bản AI", "Restore AI text")}</button>}
             {narrative?.locked
               ? <button type="button" disabled={saving} onClick={() => key && run(() => lockNarrative(key, false, null))}><LockOpen size={13} aria-hidden="true"/>{tr("Mở chốt", "Unlock")}</button>
-              : <button type="button" className={styles.primary} disabled={saving || aiState.sqlMissing} onClick={() => key && run(() => lockNarrative(key, true, current()))}><Lock size={13} aria-hidden="true"/>{tr("Chốt báo cáo", "Lock report")}</button>}
+              : <button type="button" className={styles.primary} disabled={saving || aiState.sqlMissing} onClick={() => key && run(() => lockNarrative(key, true, lockText()))}><Lock size={13} aria-hidden="true"/>{tr("Chốt báo cáo", "Lock report")}</button>}
           </span>}
         </div>
-        {draft ? <form className={styles.editor} onSubmit={(e) => { e.preventDefault(); if (key) void run(() => saveNarrative(key, { ...draft, next: draft.next.map((x) => x.trim()).filter(Boolean) })); }}>
+        {draft ? <form className={styles.editor} onSubmit={(e) => { e.preventDefault(); if (key) void run(() => saveNarrative(key, { [lang]: { ...draft, next: draft.next.map((x) => x.trim()).filter(Boolean) } })); }}>
           <label>{tr("Kết luận", "Conclusion")}<textarea rows={2} maxLength={400} value={draft.conclusion} onChange={(e) => setDraft({ ...draft, conclusion: e.target.value })}/></label>
           <div className={styles.editGrid}>
             <label>{tr("Đang xảy ra gì", "What is happening")}<textarea rows={4} maxLength={500} value={draft.happening} onChange={(e) => setDraft({ ...draft, happening: e.target.value })}/></label>
@@ -306,6 +325,10 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
           </div>
         </>}
         {aiState.sqlMissing && admin && <p className={styles.hint}>{tr("Để AI viết, sửa và chốt báo cáo, cần chạy SQL dashboard_narratives_20261210.sql trên database. Hiện đang dùng lời viết tự động theo quy tắc.", "Run dashboard_narratives_20261210.sql to enable AI text, editing and locking. Showing rule-based text for now.")}</p>}
+        {otherLang && !draft && <p className={styles.hint} role="status">{aiState.busy
+          ? tr("Đang dịch phần kết luận sang tiếng Việt…", "Translating the summary into English…")
+          : picked?.lang === "vi" ? tr("", "This summary is only available in Vietnamese so far. An Admin opening the dashboard in English adds the translation.")
+          : tr("Phần kết luận này mới có tiếng Anh. Admin mở dashboard bằng tiếng Việt sẽ bổ sung bản dịch.", "")}</p>}
         {aiState.error && <p className={styles.hint} role="status">{aiState.error}</p>}
       </section>
 
