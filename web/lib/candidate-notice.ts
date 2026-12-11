@@ -101,3 +101,4 @@ export function noticeEmail(lang: "vi" | "en", jobTitle: string, candidateName?:
     ].join("\n"),
   };
 }
+

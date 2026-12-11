@@ -19,3 +19,7 @@
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .done{border-left-color:#00884a;background:#f2faf5;border-color:#cfe8d9}
 .done .head>svg{color:#00884a}
+.list{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:2px}
+.list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #dfe7f0;font-size:13px}
+.name{font-weight:600;min-width:160px}
+.why{flex:1;color:#5f6368}

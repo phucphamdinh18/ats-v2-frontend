@@ -40,24 +40,22 @@ vi.mock("../lib/candidate-notice", async (orig) => {
 });
 import CandidateNoticeBar from "../components/candidate-notice-bar";
 
-it("reminds on the Job pipeline, overdue after 7 days, sends through the queue", async () => {
+it("one strip, only while someone is left to tell; sends through the queue", async () => {
   render(<CandidateNoticeBar jobId="j" en={false}/>);
-  const text = (await screen.findByText(/Còn 2 ứng viên chưa được báo/)).textContent;
+  const text = (await screen.findByText(/2 ứng viên chưa được báo/)).textContent;
   expect(text).toContain("đã quá hạn");
-  expect(text).toContain("1 email đã lên lịch");
   expect(screen.getByRole("button", { name: "Gửi email (1)" })).toBeTruthy();
   expect(screen.queryByRole("link")).toBeNull();
-  expect(screen.getByText(/1 ứng viên không gửi được qua ATS/)).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
 });
 
 import { listCandidateNotices } from "../lib/candidate-notice";
-it("stays visible in green once everyone is told, so the TA can check", async () => {
+it("hides once everyone is told, but keeps the Job filled line", async () => {
   const at = new Date().toISOString();
   vi.mocked(listCandidateNotices).mockResolvedValueOnce([
     { application_id: "1", job_id: "j", job_title: "QA", candidate_name: "A", candidate_email: "a@x.com", closed_at: at, sent_at: null, sent_by_name: null, mail_status: "SENT", mail_sent_at: at },
-    { application_id: "2", job_id: "j", job_title: "QA", candidate_name: "B", candidate_email: null, closed_at: at, sent_at: at, sent_by_name: "Peter" },
   ]);
-  render(<CandidateNoticeBar jobId="j2" en={false}/>);
-  expect((await screen.findByText(/Đã báo cả 2 ứng viên/)).textContent).toContain("1 qua email, 1 báo cách khác");
-  expect(screen.getAllByRole("button", { name: "Xem danh sách" }).length).toBeGreaterThan(0);
+  const { container } = render(<CandidateNoticeBar jobId="j2" en={false} filledLine={<span>Job đã đủ người</span>}/>);
+  expect(await screen.findByText("Job đã đủ người")).toBeTruthy();
+  expect(container.textContent).not.toContain("chưa được báo");
 });
