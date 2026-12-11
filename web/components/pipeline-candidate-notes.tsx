@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { addApplicationNote, deleteApplicationNote, editApplicationNote, listApplicationNotes, type ApplicationNote, type ApplicationNoteScope } from "@/lib/applications";
+import { reasonLabel, type ApplicationState } from "@/lib/application-outcomes";
 import { ApiError } from "@/lib/supabase";
 import styles from "./bosch-v2-pipeline.module.css";
 import details from "./application-details.module.css";
@@ -15,12 +16,13 @@ function displayedBody(note: ApplicationNote) {
   return note.body.startsWith(phoneScreenPrefix) ? note.body.slice(phoneScreenPrefix.length) : note.body;
 }
 
-export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, fullPage = false }: {
+export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, fullPage = false, outcome }: {
   jobId: string;
   applicationId: string;
   en: boolean;
   onSessionLost: () => void;
   fullPage?: boolean;
+  outcome?: ApplicationState;
 }) {
   const [scope, setScope] = useState<ApplicationNoteScope>("SHARED");
   const [notes, setNotes] = useState<ApplicationNote[] | null>(null);
@@ -177,6 +179,12 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       {notes && !action && <button type="button" className={styles.actionSecondary} disabled={loading}
         onClick={() => startNote({ type: "add" })}>{en ? "Add note" : "Thêm ghi chú"}</button>}
     </div>
+    {outcome && ["REJECTED", "WITHDRAWN"].includes(outcome.status) && <div className={styles.outcomeNote} aria-label={en ? "Internal application outcome" : "Kết quả hồ sơ nội bộ"}>
+      <strong>{outcome.outcome_reason === "POSITION_FILLED" ? (en ? "Position filled" : "Vị trí đã đủ người") : outcome.status === "REJECTED" ? (en ? "Candidate rejected" : "Ứng viên bị loại") : (en ? "Candidate withdrew" : "Ứng viên rút")}</strong>
+      <p>{en ? "Reason" : "Lý do"}: {reasonLabel(outcome.outcome_reason, en) || (en ? "Not recorded" : "Chưa ghi nhận")}</p>
+      {outcome.outcome_note && <p>{outcome.outcome_note}</p>}
+      {outcome.closed_at && <small><time dateTime={outcome.closed_at}>{new Date(outcome.closed_at).toLocaleString(en ? "en-GB" : "vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</time> · {en ? "Internal only" : "Chỉ nội bộ"}</small>}
+    </div>}
     <div className={styles.noteVisibility} role="group" aria-label={en ? "Note visibility" : "Phạm vi ghi chú"}>
       <label><input name={scopeGroup} type="radio" checked={scope === "SHARED"} disabled={saving}
         onChange={() => changeScope("SHARED")}/>{en ? "Shared with job team" : "Ghi chú chung cho team"}</label>
@@ -207,7 +215,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
         </div>
         {action && action.type !== "add" && action.note.id === note.id && form}
       </li>)}
-    </ul> : <p>{en ? "No notes yet." : "Chưa có ghi chú."}</p>)}
+    </ul> : <p>{en ? "No manual notes yet." : "Chưa có ghi chú thủ công."}</p>)}
     {nextBeforeId && <button type="button" className={styles.actionSecondary} disabled={loading || !!action} onClick={() => void load(nextBeforeId)}>{en ? "Load older notes" : "Xem ghi chú cũ hơn"}</button>}
   </section>;
 }

@@ -706,7 +706,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
         en={en} heading={MatchHeading} onSessionLost={onSessionLost}
         onScored={(id, score) => setAiScores((current) => new Map(current).set(id, score))} />}
       {detail && candidateTab === "notes" && <PipelineCandidateNotes key={detail.application.application_id} jobId={job.id}
-        applicationId={detail.application.application_id} fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />}
+        applicationId={detail.application.application_id} outcome={canManageApplications ? stateById.get(detail.application.application_id) : undefined} fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />}
       </div>
     </aside>}
     {feedbackDialog && feedbackDialog.round.application_id === detail?.application.application_id && viewerId &&

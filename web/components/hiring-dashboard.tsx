@@ -448,7 +448,12 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
               <div><b>{d.stopInfo.filled}</b><span>{tr("Đóng vì đã đủ người", "Closed, seat filled")}</span></div>
               <div><b>{d.stopInfo.noReason}</b><span>{tr("Chưa ghi lý do", "No reason recorded")}</span></div>
             </div>
-            <p className={styles.note}>{tr("Khi loại hoặc đánh dấu ứng viên rút, hãy chọn lý do (lương, kỹ năng, nhận offer khác…) để dashboard chỉ ra được nguyên nhân.", "When rejecting or withdrawing a candidate, pick a reason (pay, skills, other offer…) so the dashboard can show causes.")}</p>
+            {d.stops.length > 0 && <div className={styles.stops} aria-label={tr("Lý do đã ghi nhận", "Recorded reasons")}>
+              <h3>{tr("Lý do đã ghi nhận", "Recorded reasons")}</h3>
+              {d.stops.map((s) => <div key={s.key} className={styles.stopTop}><span>{stopName(s.key, en)}</span><b>{s.count}</b></div>)}
+            </div>}
+            {d.stopInfo.noReason > 0 && <p className={styles.note}>{tr("Hãy ghi lý do cho các hồ sơ còn thiếu.", "Record reasons for applications that are missing one.")}</p>}
+            {d.stops.length > 0 && <p className={styles.note}>{tr("Số liệu thực tế; chưa đủ mẫu để kết luận xu hướng.", "Recorded counts; sample too small to conclude a trend.")}</p>}
           </>}
         </section>
       </div>
