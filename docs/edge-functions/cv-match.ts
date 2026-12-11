@@ -277,10 +277,13 @@ function retryAfterMs(res: Response) {
   return Number.isFinite(s) && s > 0 ? Math.min(s * 1000, 6 * 3600_000) : 120_000;
 }
 /** Tries every model in order until one returns a valid answer; stops before the function time limit. */
-async function runModels<T>(system: string, user: string, parse: (raw: string) => T | null, maxTokens: number): Promise<{ ok?: Attempt<T>; attempts: Attempt<T>[] }> {
+// Peter 2026-12-11: CV matching (and translating its result) never goes to Gemini (free tier may use prompts to improve models).
+// Gemini stays available for profile fill and the dashboard. Pass skip = NO_GEMINI for CV matching calls.
+const NO_GEMINI = ['gemini'];
+async function runModels<T>(system: string, user: string, parse: (raw: string) => T | null, maxTokens: number, skip: string[] = []): Promise<{ ok?: Attempt<T>; attempts: Attempt<T>[] }> {
   const attempts: Attempt<T>[] = [];
   const deadline = Date.now() + 130_000;
-  for (const { provider, model } of modelChain()) {
+  for (const { provider, model } of modelChain().filter(m => !skip.includes(m.provider))) {
     const left = deadline - Date.now();
     if (left < 8000) break;
     if ((coolDown.get(`${provider}:${model}`) ?? 0) > Date.now()) { attempts.push({ provider, model, status: 'quota' }); continue; }
@@ -593,7 +596,7 @@ Deno.serve(async req => {
     if (from === lang || d.translations?.[lang]) return respond(view());
     if (!providers.length) return respond({ error: 'Chưa cấu hình API key AI trên Supabase.' }, 503);
     const src = translateInput(String(prior.summary ?? ''), d);
-    const run = await runModels(TRANSLATE_SYSTEM.replace('LANGUAGE', lang === 'en' ? 'English' : 'Vietnamese'), JSON.stringify(src), raw => parseTranslation(raw, src), 9000);
+    const run = await runModels(TRANSLATE_SYSTEM.replace('LANGUAGE', lang === 'en' ? 'English' : 'Vietnamese'), JSON.stringify(src), raw => parseTranslation(raw, src), 9000, NO_GEMINI);
     if (!run.ok?.match) return noAnswer(run.attempts);
     const tr = run.ok.match;
     const translated = applyTranslation(d, tr, lang);
@@ -621,7 +624,7 @@ Deno.serve(async req => {
     const { data: others } = await db.from('jobs').select('title, jd_text').eq('status', 'OPEN').neq('id', context.job_id).not('jd_text', 'is', null).order('title').limit(4);
     const otherBlock = (others ?? []).map(j => `### ${String(j.title ?? '').slice(0, 120)}\n${String(j.jd_text ?? '').trim().slice(0, 1500)}`).join('\n\n');
     const userPrompt = `<JD>\n${jdBlock(context).slice(0, 12000)}\n</JD>\n\n<CV>\n${cv}\n</CV>${otherBlock ? `\n\n<OTHER_OPEN_JOBS>\n${otherBlock}\n</OTHER_OPEN_JOBS>` : ''}`;
-    const run = await runModels(system, userPrompt, raw => parseMatch(raw, language === 'English'), 9000);
+    const run = await runModels(system, userPrompt, raw => parseMatch(raw, language === 'English'), 9000, NO_GEMINI);
     if (!run.ok?.match) return noAnswer(run.attempts);
     const attempt = run.ok, m = run.ok.match;
     const base = { p_actor: user.id, p_application_id: input.application_id, p_score: m.score, p_verdict: m.verdict, p_summary: m.summary, p_strengths: m.strengths, p_gaps: m.gaps, p_provider: attempt.provider, p_model: attempt.model, p_cv_hash: cvHash, p_jd_hash: jdHash };
