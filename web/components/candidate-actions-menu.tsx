@@ -6,6 +6,8 @@ import {
   REJECT_REASONS, WITHDRAW_REASONS, type CloseKind, type OutcomeReason,
 } from "@/lib/application-outcomes";
 import styles from "./candidate-actions-menu.module.css";
+import RejectionMailDialog from "./rejection-mail-dialog";
+import { getClient } from "@/lib/supabase";
 
 export type CandidateMenuTarget = { application_id: string; candidate_name: string; stage: string; status: string; offer_status?: string | null };
 type Move = { stage: string; label: string; hint: string; blocked?: string };
@@ -23,6 +25,10 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
   jobLocked?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [rejectDialog,setRejectDialog]=useState(false);
+  const [mailStatus,setMailStatus]=useState<string|null>(null);
+  const [mailDue,setMailDue]=useState<string|null>(null);
+  useEffect(()=>{if(application.status!=="REJECTED")return;let live=true;void getClient().rpc("ats_rejection_mail_context",{p_application_id:application.application_id}).then(({data,error})=>{if(live&&!error){setMailStatus(data?.status??null);setMailDue(data?.due_at??null);}});return()=>{live=false};},[application.application_id,application.status]);
   const [mode, setMode] = useState<"menu" | CloseKind>("menu");
   const [reason, setReason] = useState<OutcomeReason>(suggestedRejectReason(application.stage));
   const [note, setNote] = useState("");
@@ -66,6 +72,7 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
 
   function close(focus = false) { setOpen(false); setMode("menu"); setError(""); if (focus) trigger.current?.focus(); }
   function startClose(kind: CloseKind) {
+    if(kind==="REJECT"){close();setRejectDialog(true);return;}
     setMode(kind); setNote(""); setError("");
     setReason(kind === "REJECT" ? suggestedRejectReason(application.stage) : "ACCEPTED_OTHER_OFFER");
   }
@@ -81,6 +88,7 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
     } catch (cause) { setError(outcomeError(cause, en)); } finally { setSaving(false); }
   }
   async function reopen() {
+    if(["SENT","UNCERTAIN","PROCESSING"].includes(mailStatus||"")&&!window.confirm(en?"A rejection/position-filled email was sent or may be sending. Reopen anyway?":"Email đã gửi hoặc có thể đang gửi. Bạn vẫn muốn mở lại hồ sơ?"))return;
     setSaving(true); setError("");
     try {
       await reopenApplication(application.application_id);
@@ -107,6 +115,7 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
       onClick={() => { setMode("menu"); setOpen((x) => !x); }}>
       {busy || saving ? (en ? "Processing…" : "Đang xử lý…") : (en ? "Actions" : "Thao tác")} <ChevronDown size={15} aria-hidden="true"/>
     </button>
+    {rejectDialog&&<RejectionMailDialog en={en} application={application} onCancel={()=>setRejectDialog(false)} onDone={message=>{setRejectDialog(false);onChanged(message);}}/>}
     {open && <div id={id} className={styles.panel} style={place} role={mode === "menu" ? "menu" : "dialog"} aria-label={en ? "Candidate actions" : "Thao tác ứng viên"} onKeyDown={keys}>
       {mode === "menu" ? <>
         {onEdit && item("edit", <Pencil size={17} aria-hidden="true"/>, en ? "Edit candidate" : "Sửa ứng viên",
@@ -124,6 +133,8 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
           en ? "Took another offer, no response…" : "Nhận offer khác, không phản hồi…", () => startClose("WITHDRAW"), { disabled: !closable })}
         {item("reopen", <RotateCcw size={17} aria-hidden="true"/>, en ? "Reopen application" : "Mở lại hồ sơ",
           en ? "Only for closed applications" : "Chỉ dùng khi hồ sơ đã dừng", () => void reopen(), { disabled: !closed || !!jobLocked })}
+        {mailStatus&&<p className={styles.hint}>{en?"Email":"Email"}: {mailStatus}{mailStatus==="QUEUED"&&mailDue?" · "+new Date(mailDue).toLocaleString(en?"en-GB":"vi-VN",{timeZone:"Asia/Ho_Chi_Minh"}):""}</p>}
+        {mailStatus==="FAILED"&&item("retry",<RotateCcw size={17}/>,en?"Retry email":"Gửi lại email",en?"Only confirmed failures":"Chỉ lỗi xác nhận chưa gửi",()=>{setSaving(true);void getClient().rpc("ats_retry_rejection_mail",{p_application_id:application.application_id}).then(({data,error})=>{if(error||!data)setError(error?.message||"Retry unavailable");else setMailStatus("QUEUED");}).finally(()=>setSaving(false));})}
         {error && <p className={styles.error} role="alert">{error}</p>}
       </> : <form onSubmit={(e) => { e.preventDefault(); void confirm(); }}>
         <div className={styles.head}>

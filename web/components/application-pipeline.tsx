@@ -26,8 +26,9 @@ import AiMatchPanel from "./ai-match-panel";
 import { listJobAiScores } from "@/lib/ai-match";
 import { listJobExperience } from "@/lib/job-experience";
 import CandidateActionsMenu from "./candidate-actions-menu";
+import RejectionMailDialog from "./rejection-mail-dialog";
 import CandidateNoticeBar from "./candidate-notice-bar";
-import { closeRemainingApplications, filledCount, listApplicationStates, outcomeError, statusView, stopCounts, stopGroupLabel, STOP_GROUPS, type ApplicationState } from "@/lib/application-outcomes";
+import { filledCount, listApplicationStates, outcomeError, statusView, stopCounts, stopGroupLabel, STOP_GROUPS, type ApplicationState } from "@/lib/application-outcomes";
 import { CandidateFeedbackRound, useCandidateInterviewRounds } from "./candidate-interview-progress";
 import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
 import CandidateEditForm from "./candidate-edit-form";
@@ -85,15 +86,6 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const jobLocked = job.status && job.status !== "OPEN" ? (en ? "This Job is not open: stage moves, interviews and offers are locked. You can still reject or mark withdrawn." : "Job không ở trạng thái Đang tuyển: khóa chuyển vòng, phỏng vấn và offer. Vẫn loại hoặc ghi nhận rút được.") : undefined;
   const [closingRest, setClosingRest] = useState(false);
   const [noticeVersion, setNoticeVersion] = useState(0);
-  async function closeRest() {
-    setClosingRest(true);
-    try {
-      const result = await closeRemainingApplications(job.id);
-      setOutcomeNotice(en ? `Closed ${result.closed} applications as "Position filled"${result.skipped ? `, ${result.skipped} need attention (open offer or scheduled interview)` : ""}.`
-        : `Đã đóng ${result.closed} hồ sơ với lý do "Vị trí đã tuyển đủ"${result.skipped ? `, còn ${result.skipped} hồ sơ cần xử lý tay (đang có offer hoặc lịch PV)` : ""}.`);
-      void refreshPipelineMetrics(); void load(); setNoticeVersion((v) => v + 1);
-    } catch (cause) { setOutcomeNotice(outcomeError(cause, en)); } finally { setClosingRest(false); }
-  }
   const [state, setState] = useState<State>("loading");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -588,8 +580,9 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
     {!canManageApplications && <div className={styles.notice} role="status">{copy.readOnly}</div>}
     {canManageApplications && states && stillActive > 0 && (job.status === "CLOSED" || filled >= headcount) && <div className={styles.notice} role="status">
       {en ? `This Job is filled (${filled}/${headcount}) but ${stillActive} candidates are still in progress.` : `Job đã đủ người (${filled}/${headcount}) nhưng còn ${stillActive} ứng viên đang xử lý.`}
-      <button type="button" className={styles.retry} disabled={closingRest} onClick={() => void closeRest()}>{closingRest ? (en ? "Closing…" : "Đang đóng…") : (en ? "Close all as Position filled" : "Đóng tất cả: Đã tuyển đủ")}</button>
+      <button type="button" className={styles.retry} disabled={closingRest} onClick={() => setClosingRest(true)}>{closingRest ? (en ? "Closing…" : "Đang đóng…") : (en ? "Close all as Position filled" : "Đóng tất cả: Đã tuyển đủ")}</button>
     </div>}
+    {closingRest&&<RejectionMailDialog en={en} job={{id:job.id,title:job.title}} onCancel={()=>setClosingRest(false)} onDone={message=>{setClosingRest(false);setOutcomeNotice(message);void refreshPipelineMetrics();void load();setNoticeVersion(v=>v+1);}}/>}
     {canManageApplications && <CandidateNoticeBar jobId={job.id} jobTitle={job.title} en={en} version={noticeVersion}/>}
     {outcomeNotice && <div className={styles.notice} role="status">{outcomeNotice}<button type="button" className={styles.retry} onClick={() => setOutcomeNotice("")}>{en ? "Dismiss" : "Đóng"}</button></div>}
     {state === "loading" && <p className={styles.loadingStatus} role="status" aria-live="polite"><span className={styles.loadingSpinner} aria-hidden="true" />{copy.loading}</p>}
