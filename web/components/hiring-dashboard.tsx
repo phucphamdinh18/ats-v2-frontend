@@ -426,35 +426,45 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
         </section>
 
         <section className={styles.panel} aria-label={tr("Lý do dừng", "Stop reasons")}>
-          {enoughReasons ? <>
-            <h2>{tr(`"${stopName(d.stops[0].key, en)}" là lý do dừng số 1 (${d.stops[0].share}%)`, `"${stopName(d.stops[0].key, en)}" is the top stop reason (${d.stops[0].share}%)`)}<InfoTip title={tr("Lý do dừng", "Stop reasons")}>{tr("Vì sao ứng viên dừng lại: bị loại, tự rút hoặc từ chối offer.", "Why candidates stopped: rejected, withdrew or declined the offer.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Tỷ trọng = số hồ sơ có lý do này ÷ số hồ sơ dừng có lý do trong kỳ. ± = chênh lệch điểm % so với kỳ so sánh; ▲ đỏ = lý do này tăng (xấu hơn). Không tính hồ sơ đóng vì vị trí đã đủ người và hồ sơ chưa ghi lý do.", "Share = applications with this reason ÷ stopped applications with a reason in the period. ± = change in pts vs the comparison period; red ▲ = this reason grew (worse). Excludes applications closed because the seat was filled and those without a reason.")}</Calc></InfoTip></h2>
-            <p className={styles.panelSub}>{tr(`${d.stopInfo.analysed} hồ sơ dừng có lý do · số ± = thay đổi tỷ trọng (điểm %) so với ${prev}`, `${d.stopInfo.analysed} stops with a reason · ± = change in share (pts) vs ${prev}`)}</p>
-            <div className={styles.stops}>{d.stops.slice(0, 6).map((s) => {
-              const id = reasonTag(s.key), tags = [id, ...(s.stage ? [s.stage] : [])];
-              const diff = s.before == null ? null : s.share - s.before;
-              const text = tr(`${stopName(s.key, en)}: ${s.count} hồ sơ (${s.share}%)${s.stage ? `, thuộc bước ${stageName[s.stage]}` : ""}. Các Job có lý do này sáng lên.`, `${stopName(s.key, en)}: ${s.count} (${s.share}%)${s.stage ? `, at ${stageName[s.stage]}` : ""}. Jobs with this reason light up.`);
-              return <button type="button" key={s.key} {...bind(id, tags, text)} aria-pressed={pinned?.id === id} className={`${styles.stop} ${lk(id, tags)}`}>
-                <span className={styles.stopTop}><span>{stopName(s.key, en)}</span><span><b>{s.share}%</b> {diff != null && d.hasPrev && <em className={diff > 0 ? styles.bad : diff < 0 ? styles.good : styles.muted}>{diff > 0 ? "▲ " : diff < 0 ? "▼ " : ""}{signed(diff)}</em>}</span></span>
-                <span className={styles.stopTrack}><b style={{ width: `${s.share}%` }}/></span>
-              </button>;
-            })}</div>
-            {(d.stopInfo.filled > 0 || d.stopInfo.noReason > 0) && <p className={styles.note}>{tr(`Không tính: ${d.stopInfo.filled} hồ sơ đóng vì vị trí đã đủ người, ${d.stopInfo.noReason} hồ sơ chưa ghi lý do.`, `Not counted: ${d.stopInfo.filled} closed because the seat was filled, ${d.stopInfo.noReason} without a reason.`)}</p>}
-          </> : <>
-            <h2>{d.stopInfo.total ? tr("Chưa đủ lý do dừng để kết luận", "Not enough stop reasons to conclude") : tr("Chưa có hồ sơ dừng trong kỳ", "No stopped candidates this period")}</h2>
-            <p className={styles.panelSub}>{tr(`${d.stopInfo.total} hồ sơ dừng trong kỳ, cần ít nhất 3 hồ sơ có lý do thật để phân tích`, `${d.stopInfo.total} stopped this period; at least 3 with a real reason are needed`)}</p>
-            <div className={styles.stopStats}>
-              <div><b>{d.stopInfo.rejected}</b><span>{tr("Bị loại", "Rejected")}</span></div>
-              <div><b>{d.stopInfo.withdrew}</b><span>{tr("Ứng viên rút / từ chối offer", "Withdrew / declined")}</span></div>
-              <div><b>{d.stopInfo.filled}</b><span>{tr("Đóng vì đã đủ người", "Closed, seat filled")}</span></div>
-              <div><b>{d.stopInfo.noReason}</b><span>{tr("Chưa ghi lý do", "No reason recorded")}</span></div>
-            </div>
-            {d.stops.length > 0 && <div className={styles.stops} aria-label={tr("Lý do đã ghi nhận", "Recorded reasons")}>
-              <h3>{tr("Lý do đã ghi nhận", "Recorded reasons")}</h3>
-              {d.stops.map((s) => <div key={s.key} className={styles.stopTop}><span>{stopName(s.key, en)}</span><b>{s.count}</b></div>)}
-            </div>}
-            {d.stopInfo.noReason > 0 && <p className={styles.note}>{tr("Hãy ghi lý do cho các hồ sơ còn thiếu.", "Record reasons for applications that are missing one.")}</p>}
-            {d.stops.length > 0 && <p className={styles.note}>{tr("Số liệu thực tế; chưa đủ mẫu để kết luận xu hướng.", "Recorded counts; sample too small to conclude a trend.")}</p>}
-          </>}
+          {(() => {
+            const si = d.stopInfo, list = (xs: string[]) => xs.join(", ");
+            const named = d.stops.slice(0, 2).map((s) => `${stopName(s.key, en)} ${s.count}`);
+            const title = !si.total ? tr("Chưa có hồ sơ dừng trong kỳ", "No stopped candidates this period")
+              : si.filled * 2 >= si.total ? tr(`${si.filled}/${si.total} hồ sơ dừng vì Job đã tuyển đủ, ${si.analysed} dừng vì lý do khác${si.analysed ? ` (${list(named)})` : ""}`, `${si.filled} of ${si.total} stops were seats already filled, ${si.analysed} for other reasons${si.analysed ? ` (${list(named)})` : ""}`)
+              : si.noReason * 2 >= si.total ? tr(`${si.noReason}/${si.total} hồ sơ dừng chưa ghi lý do`, `${si.noReason} of ${si.total} stops have no reason recorded`)
+              : enoughReasons ? tr(`"${stopName(d.stops[0].key, en)}" là lý do dừng số 1 (${d.stops[0].share}%)`, `"${stopName(d.stops[0].key, en)}" is the top stop reason (${d.stops[0].share}%)`)
+              : tr(`${si.total} hồ sơ dừng: ${list(named)}`, `${si.total} stops: ${list(named)}`);
+            const groups: [string, number, string][] = [
+              [tr("Không phù hợp", "Not a fit"), si.notFit, styles.segFit],
+              [tr("Ứng viên rút / từ chối offer", "Withdrew / declined"), si.left, styles.segLeft],
+              [tr("Job đã tuyển đủ", "Seat filled"), si.filled, styles.segFilled],
+              [tr("Chưa ghi lý do", "No reason"), si.noReason, styles.segNone],
+            ];
+            return <>
+              <h2>{title}<InfoTip title={tr("Lý do dừng", "Stop reasons")}>{tr("Vì sao hồ sơ dừng trong kỳ. Mỗi hồ sơ thuộc đúng một nhóm nên các nhóm cộng lại bằng tổng.", "Why applications stopped this period. Each one is in exactly one group, so the groups add up to the total.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Tổng = Không phù hợp + Ứng viên rút / từ chối offer + Job đã tuyển đủ + Chưa ghi lý do. Tỷ trọng % và ▲▼ chỉ hiện khi có từ 3 hồ sơ có lý do thật (không tính Job đã tuyển đủ và chưa ghi lý do); dưới mức đó chỉ hiện số hồ sơ.", "Total = not a fit + withdrew/declined + seat filled + no reason. Shares and ▲▼ only show with at least 3 stops that have a real reason (seat filled and no reason excluded); below that only counts show.")}</Calc></InfoTip></h2>
+              <p className={styles.panelSub}>{si.total ? tr(`${si.total} hồ sơ dừng trong kỳ = ${groups.map(([n, c]) => `${c} ${n.toLowerCase()}`).join(" + ")}`, `${si.total} stops this period = ${groups.map(([n, c]) => `${c} ${n.toLowerCase()}`).join(" + ")}`) : tr("Không có hồ sơ bị loại, rút hoặc từ chối offer trong kỳ.", "No application was rejected, withdrawn or declined this period.")}</p>
+              {si.total > 0 && <>
+                <div className={styles.stopBar} role="img" aria-label={groups.map(([n, c]) => `${n} ${c}`).join(", ")}>
+                  {groups.filter(([, c]) => c > 0).map(([n, c, cls]) => <i key={n} className={cls} style={{ width: `${(c / si.total) * 100}%` }} title={`${n}: ${c}`}/>)}
+                </div>
+                <div className={styles.stopLegend}>{groups.map(([n, c, cls]) => <span key={n}><i className={cls}/>{n} <b>{c}</b></span>)}</div>
+              </>}
+              {d.stops.length > 0 && <>
+                <h3 className={styles.stopHead}>{tr("Chi tiết lý do (không tính Job đã tuyển đủ, chưa ghi lý do)", "Reasons in detail (excluding seat filled and no reason)")}</h3>
+                <div className={styles.stops}>{d.stops.slice(0, 6).map((s) => {
+                  const id = reasonTag(s.key), tags = [id, ...(s.stage ? [s.stage] : [])];
+                  const diff = s.before == null ? null : s.share - s.before;
+                  const text = tr(`${stopName(s.key, en)}: ${s.count} hồ sơ${enoughReasons ? ` (${s.share}%)` : ""}${s.stage ? `, thuộc bước ${stageName[s.stage]}` : ""}. Các Job có lý do này sáng lên.`, `${stopName(s.key, en)}: ${s.count}${enoughReasons ? ` (${s.share}%)` : ""}${s.stage ? `, at ${stageName[s.stage]}` : ""}. Jobs with this reason light up.`);
+                  return <button type="button" key={s.key} {...bind(id, tags, text)} aria-pressed={pinned?.id === id} className={`${styles.stop} ${lk(id, tags)}`}>
+                    <span className={styles.stopTop}><span>{stopName(s.key, en)}</span><span><b>{s.count}</b>{enoughReasons && <> · {s.share}% {diff != null && d.hasPrev && <em className={diff > 0 ? styles.bad : diff < 0 ? styles.good : styles.muted}>{diff > 0 ? "▲ " : diff < 0 ? "▼ " : ""}{signed(diff)}</em>}</>}</span></span>
+                    <span className={styles.stopTrack}><b style={{ width: `${(s.count / d.stops[0].count) * 100}%` }}/></span>
+                  </button>;
+                })}</div>
+              </>}
+              {si.total > 0 && !enoughReasons && <p className={styles.note}>{tr("Dưới 3 hồ sơ có lý do thật nên chỉ hiện số hồ sơ, chưa tính tỷ trọng hay xu hướng.", "Fewer than 3 stops with a real reason, so only counts show, no shares or trend.")}</p>}
+              {si.noReason > 0 && <p className={styles.note}>{tr(`Hãy ghi lý do cho ${si.noReason} hồ sơ còn thiếu.`, `Record a reason for the ${si.noReason} applications missing one.`)}</p>}
+            </>;
+          })()}
         </section>
       </div>
 

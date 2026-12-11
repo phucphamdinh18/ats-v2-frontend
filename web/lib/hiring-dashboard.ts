@@ -100,11 +100,18 @@ function stopCounts(s: WeekStats): Map<string, number> {
 /** Not a reason to analyse: the seat was filled, or nobody recorded why (Peter 2026-12-10). */
 export const NOT_A_REASON = new Set(["POSITION_FILLED", "REJECTED", "WITHDRAWN", ""]);
 const realReasons = (m: Map<string, number>) => new Map([...m].filter(([k]) => !NOT_A_REASON.has(k)));
-export type StopInfo = { total: number; analysed: number; filled: number; noReason: number; rejected: number; withdrew: number };
+/**
+ * Every stopped application falls in exactly one group, so the groups add up to total:
+ * notFit (we rejected, with a real reason) + left (candidate withdrew or declined the offer, with a reason)
+ * + filled (closed because the Job's HC was filled) + noReason.
+ */
+export type StopInfo = { total: number; analysed: number; filled: number; noReason: number; notFit: number; left: number; rejected: number; withdrew: number };
 function stopInfo(s: WeekStats): StopInfo {
   const all = stopCounts(s), sum = (m: Map<string, number>) => [...m.values()].reduce((x, y) => x + y, 0);
+  const real = (m: Map<string, number>) => [...m].filter(([k]) => { const r = k === "OFFER_DECLINED" ? k : k.split(":")[1] || ""; return !NOT_A_REASON.has(r); }).reduce((n, [, c]) => n + c, 0);
   return { total: sum(all), analysed: sum(realReasons(all)), filled: all.get("POSITION_FILLED") ?? 0,
-    noReason: (all.get("REJECTED") ?? 0) + (all.get("WITHDRAWN") ?? 0) + (all.get("") ?? 0), rejected: s.rejected, withdrew: s.withdrew };
+    noReason: (all.get("REJECTED") ?? 0) + (all.get("WITHDRAWN") ?? 0) + (all.get("") ?? 0),
+    notFit: real(s.rejectReasons), left: real(s.withdrawReasons), rejected: s.rejected, withdrew: s.withdrew };
 }
 function stopShares(cur: WeekStats, prev: WeekStats): StopShare[] {
   const a = realReasons(stopCounts(cur)), b = realReasons(stopCounts(prev));

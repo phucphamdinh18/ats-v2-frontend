@@ -149,3 +149,11 @@
 .lgNow,.lgPrev{display:inline-block;width:18px;height:10px}
 .lgNow{background:#004975}
 .lgPrev{border:1.5px solid #6b7682;background:#fff}
+
+.stopBar{display:flex;height:14px;background:#eef0f2;margin:4px 0 8px;overflow:hidden}
+.stopBar i{display:block;height:100%}
+.stopLegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin-bottom:10px}
+.stopLegend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
+.stopLegend b{color:var(--ink,#2e3033)}
+.segFit{background:var(--navy,#004975)}.segLeft{background:#e20015}.segFilled{background:#78be20}.segNone{background:#b6bcc2}
+.stopHead{font-size:13px;font-weight:700;margin:6px 0 2px;color:var(--muted)}

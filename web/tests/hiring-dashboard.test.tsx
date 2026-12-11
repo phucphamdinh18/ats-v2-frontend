@@ -43,7 +43,9 @@ it("leaves 'position filled' and missing reasons out of the stop analysis, and t
     events: [ev("9", "NEW", 45), ev("9", "HIRED", 12), ev("7", "NEW", 40), ev("7", "REJECTED", 11, "POSITION_FILLED"), ev("8", "NEW", 40), ev("8", "WITHDRAWN", 11, null)] };
   const d = buildDashboard([...data, closed], NOW, "quarter");
   expect(d.stops.map((s) => s.key)).toEqual(["SALARY_MISMATCH"]);
-  expect(d.stopInfo).toMatchObject({ analysed: 1, filled: 1, noReason: 1 });
+  expect(d.stopInfo).toMatchObject({ analysed: 1, filled: 1, noReason: 1, notFit: 1, left: 0 });
+  const s = d.stopInfo;
+  expect(s.notFit + s.left + s.filled + s.noReason).toBe(s.total); // groups never overlap
   expect(d.timeToClose).toMatchObject({ now: 40, jobs: 1 });
   expect(d.channels.length).toBeGreaterThan(0);
 });
