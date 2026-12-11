@@ -215,7 +215,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
         </div>
         {action && action.type !== "add" && action.note.id === note.id && form}
       </li>)}
-    </ul> : <p>{en ? "No manual notes yet." : "Chưa có ghi chú thủ công."}</p>)}
+    </ul> : <p>{outcome && ["REJECTED", "WITHDRAWN"].includes(outcome.status) ? (en ? "No manual notes yet." : "Chưa có ghi chú thủ công.") : (en ? "No notes yet." : "Chưa có ghi chú.")}</p>)}
     {nextBeforeId && <button type="button" className={styles.actionSecondary} disabled={loading || !!action} onClick={() => void load(nextBeforeId)}>{en ? "Load older notes" : "Xem ghi chú cũ hơn"}</button>}
   </section>;
 }
