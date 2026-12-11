@@ -1,0 +1,95 @@
+name: Deploy private ATS to Cloudflare
+on:
+  push:
+    branches: [infra/cloudflare-private]
+    paths: ['.github/workflows/deploy-cloudflare-private.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ats-cloudflare-private
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 7c536b25aabbfe3ee50f3cab8fdc327e06d56395
+          path: production
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 487ca169749ca160a79c5bf19c770d320e0a65c5
+          path: calendar-preview
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix production/web --no-fund --no-audit
+      - run: npm --prefix production/web run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://izchulqhmhqevfmuvqlx.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_3z9T_XwfGujrPObIj-8rbg_bjbpnXnt
+          NEXT_PUBLIC_BASE_PATH: /ats-v2-frontend
+          NEXT_PUBLIC_AUTH_REDIRECT_URL: https://ats-v2-private.phuc-phamdinh18.workers.dev/ats-v2-frontend/
+      - run: npm ci --prefix calendar-preview/web --no-fund --no-audit
+      - run: |
+          node --test control/tests/publish-pages-guard.test.cjs
+          npm --prefix calendar-preview/web test
+          npm --prefix calendar-preview/web run typecheck
+      - run: npm --prefix calendar-preview/web run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://gizkwboagulytbmbkire.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_43QuPyq0mp1NO-iKzXqL8Q_AZXloA2v
+          NEXT_PUBLIC_BASE_PATH: /ats-v2-frontend/preview
+          NEXT_PUBLIC_AUTH_REDIRECT_URL: https://ats-v2-private.phuc-phamdinh18.workers.dev/ats-v2-frontend/preview/
+      - run: |
+          node control/web/scripts/prepare-pages.mjs calendar-preview
+          mkdir -p deploy/assets
+          mv control/web/.pages-site deploy/assets/ats-v2-frontend
+          printf '%s' '<!doctype html><meta http-equiv="refresh" content="0;url=/ats-v2-frontend/preview/"><a href="/ats-v2-frontend/preview/">Open ATS Preview</a>' > deploy/assets/index.html
+          printf '%s\n' '{"name":"ats-v2-private","compatibility_date":"2026-12-11","workers_dev":true,"preview_urls":false,"assets":{"directory":"./assets","html_handling":"force-trailing-slash","not_found_handling":"404-page"}}' > deploy/wrangler.json
+        env:
+          ATS_PRODUCTION_ROOT: ${{ github.workspace }}/production
+          ATS_PRODUCTION_REVISION: 7c536b25aabbfe3ee50f3cab8fdc327e06d56395
+          ATS_PREVIEW_ROOT: ${{ github.workspace }}/calendar-preview
+          ATS_PREVIEW_REVISION: 487ca169749ca160a79c5bf19c770d320e0a65c5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-ats
+          path: deploy
+          retention-days: 1
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: private-ats
+          path: deploy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Deploy only to existing protected Worker
+        working-directory: deploy
+        run: npx --yes wrangler@4 deploy --config wrangler.json
+        env:
+          CLOUDFLARE_ACCOUNT_ID: 34edecb076da607b52fb0d6d677170fb
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_ATS_API_TOKEN }}
+      - name: Confirm unauthenticated requests are denied
+        run: |
+          for route in / /ats-v2-frontend/ /ats-v2-frontend/preview/ /ats-v2-frontend/release.json; do
+            response="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "https://ats-v2-private.phuc-phamdinh18.workers.dev$route")"
+            case "$response" in
+              302*cloudflareaccess.com*|303*cloudflareaccess.com*|401*|403*) ;;
+              *) echo "Access verification failed for $route"; exit 1 ;;
+            esac
+          done
