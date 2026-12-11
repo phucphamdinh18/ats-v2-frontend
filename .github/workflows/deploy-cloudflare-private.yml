@@ -40,10 +40,11 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: /ats-v2-frontend
           NEXT_PUBLIC_AUTH_REDIRECT_URL: https://ats-v2-private.phuc-phamdinh18.workers.dev/ats-v2-frontend/
       - run: npm ci --prefix calendar-preview/web --no-fund --no-audit
-      - run: |
-          node --test control/tests/publish-pages-guard.test.cjs
-          npm --prefix calendar-preview/web test
-          npm --prefix calendar-preview/web run typecheck
+      - working-directory: control
+        run: |
+          node --test tests/publish-pages-guard.test.cjs
+          npm --prefix ../calendar-preview/web test
+          npm --prefix ../calendar-preview/web run typecheck
       - run: npm --prefix calendar-preview/web run build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://gizkwboagulytbmbkire.supabase.co
