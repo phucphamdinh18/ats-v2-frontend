@@ -21,6 +21,8 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"" | "reading" | "evaluating" | "saving-jd" | "importing" | "drive-cv">("");
   const [error, setError] = useState("");
+  // Short, friendly hint when a stored link (SR / Drive CV) can't be read: no technical detail, just what to do instead.
+  const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [editingJd, setEditingJd] = useState(false);
@@ -40,7 +42,7 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
 
   useEffect(() => {
     const current = ++ticket.current;
-    setView(null); setLoadError(""); setError(""); setPending(null); setEditingJd(false);
+    setView(null); setLoadError(""); setError(""); setNotice(""); setPending(null); setEditingJd(false);
     getAiMatch(applicationId).then((result) => { if (current === ticket.current) setView(result); })
       .catch((cause) => { if (current !== ticket.current) return; if (cause instanceof ApiError && cause.status === 401) onSessionLost(); setLoadError(cause instanceof Error ? cause.message : ""); });
     return () => { ticket.current += 1; };
@@ -48,12 +50,16 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
 
   async function importJd() {
     const current = ticket.current;
-    setBusy("importing"); setError(""); setImported(false);
+    setBusy("importing"); setError(""); setNotice(""); setImported(false);
     try {
       const result = await importSrJd(applicationId);
       if (current !== ticket.current) return;
       setView(result); setEditingJd(false); setImported(true);
-    } catch (cause) { if (current === ticket.current) handle(cause); } finally { if (current === ticket.current) setBusy(""); }
+    } catch (cause) {
+      if (current !== ticket.current) return;
+      if (cause instanceof ApiError && cause.field === "jd") setNotice(t("Chưa lấy được JD từ SR link. Bạn dán nội dung JD hoặc chọn file JD (PDF) nhé.", "Couldn't read the JD from the SR link. Paste the JD text or choose the JD PDF."));
+      else handle(cause);
+    } finally { if (current === ticket.current) setBusy(""); }
   }
 
   // The Job's SR / JD link already holds the JD: fetch it once automatically instead of asking to paste.
@@ -82,7 +88,7 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    setBusy("reading"); setError(""); setPending(null);
+    setBusy("reading"); setError(""); setNotice(""); setPending(null);
     try {
       const text = redactCvText(await readPdf(file, 6), [candidateName]);
       if (text.length < 200) throw new Error(t("CV quá ngắn hoặc không đọc được chữ.", "The CV is too short or has no readable text."));
@@ -93,18 +99,22 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
   // CV from the link already stored in ATS: the server reads it (service account) and returns it already redacted.
   async function useDriveCv() {
     const current = ticket.current;
-    setBusy("drive-cv"); setError(""); setPending(null);
+    setBusy("drive-cv"); setError(""); setNotice(""); setPending(null);
     try {
       const got = await readDriveCv(applicationId);
       if (current !== ticket.current) return;
       setPending({ text: redactCvText(got.cv_text, [candidateName]), fileName: got.file_name || "CV" }); setShowPreview(false);
-    } catch (cause) { if (current === ticket.current) handle(cause); } finally { if (current === ticket.current) setBusy(""); }
+    } catch (cause) {
+      if (current !== ticket.current) return;
+      if (cause instanceof ApiError && cause.field === "cv") setNotice(t("Chưa đọc được CV đã lưu trong ATS. Bạn chọn file CV (PDF) trên máy nhé.", "Couldn't read the CV stored in ATS. Choose the CV PDF from this computer instead."));
+      else handle(cause);
+    } finally { if (current === ticket.current) setBusy(""); }
   }
 
   async function evaluate(force = false) {
     if (!pending) return;
     const current = ticket.current;
-    setBusy("evaluating"); setError("");
+    setBusy("evaluating"); setError(""); setNotice("");
     try {
       const result = await evaluateAiMatch(applicationId, pending.text, en ? "en" : "vi", force);
       if (current !== ticket.current) return;
@@ -117,13 +127,13 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    setBusy("reading"); setError("");
+    setBusy("reading"); setError(""); setNotice("");
     try { setJdDraft((await readPdf(file, 8)).slice(0, 20000)); } catch (cause) { handle(cause); } finally { setBusy(""); }
   }
 
   async function saveJd() {
     const current = ticket.current;
-    setBusy("saving-jd"); setError("");
+    setBusy("saving-jd"); setError(""); setNotice("");
     try {
       const result = await saveJobJd(applicationId, jdDraft);
       if (current !== ticket.current) return;
@@ -226,6 +236,7 @@ export default function AiMatchPanel({ applicationId, candidateName, jobTitle, e
         <p style={{ margin: "10px 0 0" }}><button type="button" style={linkButton} onClick={() => { setJdDraft(ctx.jd_text); setEditingJd(true); }} disabled={!!busy}>{t("Xem / sửa JD của Job", "View / edit the Job description")}</button></p>
       </div>}
       {busy === "reading" && <p role="status" style={{ margin: "8px 0 0" }}>{t("Đang đọc PDF trên máy…", "Reading the PDF on this computer…")}</p>}
+      {notice && <p role="status" style={{ margin: "8px 0 0", color: "#526277" }}>{notice}</p>}
       {error && <p role="alert" style={{ margin: "8px 0 0", color: "#922139", fontWeight: 600 }}>{error}</p>}
     </div>}
     {ctx?.can_run && <AiConnectionCheck en={en} />}
