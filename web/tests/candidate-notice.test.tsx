@@ -49,3 +49,15 @@ it("reminds on the Job pipeline, overdue after 7 days, sends through the queue",
   expect(screen.queryByRole("link")).toBeNull();
   expect(screen.getByText(/1 ứng viên không gửi được qua ATS/)).toBeTruthy();
 });
+
+import { listCandidateNotices } from "../lib/candidate-notice";
+it("stays visible in green once everyone is told, so the TA can check", async () => {
+  const at = new Date().toISOString();
+  vi.mocked(listCandidateNotices).mockResolvedValueOnce([
+    { application_id: "1", job_id: "j", job_title: "QA", candidate_name: "A", candidate_email: "a@x.com", closed_at: at, sent_at: null, sent_by_name: null, mail_status: "SENT", mail_sent_at: at },
+    { application_id: "2", job_id: "j", job_title: "QA", candidate_name: "B", candidate_email: null, closed_at: at, sent_at: at, sent_by_name: "Peter" },
+  ]);
+  render(<CandidateNoticeBar jobId="j2" en={false}/>);
+  expect((await screen.findByText(/Đã báo cả 2 ứng viên/)).textContent).toContain("1 qua email, 1 báo cách khác");
+  expect(screen.getAllByRole("button", { name: "Xem danh sách" }).length).toBeGreaterThan(0);
+});

@@ -17,6 +17,7 @@ const dayTime = (iso: string) => new Intl.DateTimeFormat("vi-VN", { timeZone: "A
  * Peter 2026-12-11: candidates closed as "Position filled" keep that status, but must get a polite
  * "position filled, we keep your profile" email (not a rejection) within 7 days. Shown on the Job pipeline.
  * Reads the Apps Script email queue: scheduled emails are not reminded; sent ones count as told.
+ * Stays visible (green) once everyone is told, so the TA can check who was told and how (Peter 11/12).
  */
 export default function CandidateNoticeBar({ jobId, en, version = 0 }: { jobId: string; en: boolean; version?: number }) {
   const tr = (vi: string, e: string) => (en ? e : vi);
@@ -34,7 +35,6 @@ export default function CandidateNoticeBar({ jobId, en, version = 0 }: { jobId: 
   if (!rows?.length) return null;
   const pending = rows.filter(noticePending);
   const scheduled = rows.filter((r) => noticeState(r) === "scheduled");
-  if (!pending.length && !scheduled.length && !open && !info) return null;
   const queueable = pending.filter(noticeQueueable);
   const due = pending.length ? noticeDue(pending[0].closed_at) : null;
   const late = due != null && Date.parse(due) < Date.now();
@@ -52,13 +52,15 @@ export default function CandidateNoticeBar({ jobId, en, version = 0 }: { jobId: 
     const what = s === "todo" ? tr("Chưa báo", "Not told") : mailStatusLabel(r.mail_status, en);
     return <span className={overdue ? styles.overdue : undefined}>{what} · {tr("hạn", "due")} {day(noticeDue(r.closed_at))}</span>;
   };
-  return <div className={`${styles.bar} ${late ? styles.late : ""}`} role="status">
+  return <div className={`${styles.bar} ${late ? styles.late : !pending.length && !scheduled.length ? styles.done : ""}`} role="status">
     <div className={styles.head}>
       <Mail size={16} aria-hidden="true"/>
       <span className={styles.text}>{pending.length
         ? tr(`Còn ${pending.length} ứng viên chưa được báo "vị trí đã tuyển đủ". Hạn ${day(due!)} (${NOTICE_DAYS} ngày sau khi đóng)${late ? " · đã quá hạn" : ""}.`,
           `${pending.length} candidates have not been told the position is filled. Due ${day(due!)} (${NOTICE_DAYS} days after closing)${late ? " · overdue" : ""}.`)
-        : tr("Không còn ứng viên nào cần báo.", "No candidates left to tell.")}
+        : scheduled.length ? tr("Không còn ứng viên nào cần báo.", "No candidates left to tell.")
+        : tr(`Đã báo cả ${rows.length} ứng viên "vị trí đã tuyển đủ" (${rows.filter((r) => noticeState(r) === "sent").length} qua email, ${rows.filter((r) => noticeState(r) === "marked").length} báo cách khác).`,
+          `All ${rows.length} candidates told the position is filled (${rows.filter((r) => noticeState(r) === "sent").length} by email, ${rows.filter((r) => noticeState(r) === "marked").length} another way).`)}
         {scheduled.length > 0 && tr(` ${scheduled.length} email đã lên lịch.`, ` ${scheduled.length} emails scheduled.`)}</span>
       {queueable.length > 0 && <button type="button" className={styles.primary} disabled={busy} onClick={() => { setInfo(""); setCompose(queueable); }}>
         <Send size={14} aria-hidden="true"/>{tr(`Gửi email (${queueable.length})`, `Send email (${queueable.length})`)}</button>}

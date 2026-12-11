@@ -17,3 +17,5 @@
 .sent{color:#00884a;font-weight:600}
 .overdue{color:#e20015;font-weight:600}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.done{border-left-color:#00884a;background:#f2faf5;border-color:#cfe8d9}
+.done .head>svg{color:#00884a}

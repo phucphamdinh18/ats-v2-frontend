@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { addApplicationNote, deleteApplicationNote, editApplicationNote, listApplicationNotes, type ApplicationNote, type ApplicationNoteScope } from "@/lib/applications";
 import { reasonLabel, type ApplicationState } from "@/lib/application-outcomes";
 import { ApiError } from "@/lib/supabase";
+import NoticeStatusLine from "./notice-status-line";
 import styles from "./bosch-v2-pipeline.module.css";
 import details from "./application-details.module.css";
 import { NOTE_STORED_LIMIT, NOTE_TEXT_LIMIT, RichNoteEditor, RichNoteView, noteText } from "./rich-note";
@@ -184,6 +185,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       <p>{en ? "Reason" : "Lý do"}: {reasonLabel(outcome.outcome_reason, en) || (en ? "Not recorded" : "Chưa ghi nhận")}</p>
       {outcome.outcome_note && <p>{outcome.outcome_note}</p>}
       {outcome.closed_at && <small><time dateTime={outcome.closed_at}>{new Date(outcome.closed_at).toLocaleString(en ? "en-GB" : "vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</time> · {en ? "Internal only" : "Chỉ nội bộ"}</small>}
+      {outcome.status === "REJECTED" && <NoticeStatusLine applicationId={applicationId} jobId={jobId} positionFilled={outcome.outcome_reason === "POSITION_FILLED"} closedAt={outcome.closed_at} en={en}/>}
     </div>}
     <div className={styles.noteVisibility} role="group" aria-label={en ? "Note visibility" : "Phạm vi ghi chú"}>
       <label><input name={scopeGroup} type="radio" checked={scope === "SHARED"} disabled={saving}
