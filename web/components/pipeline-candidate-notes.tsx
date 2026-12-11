@@ -5,6 +5,7 @@ import { addApplicationNote, deleteApplicationNote, editApplicationNote, listApp
 import { reasonLabel, type ApplicationState } from "@/lib/application-outcomes";
 import { ApiError } from "@/lib/supabase";
 import NoticeStatusLine from "./notice-status-line";
+import { offerHistoryText, type OfferHistory } from "@/lib/offer-history";
 import styles from "./bosch-v2-pipeline.module.css";
 import details from "./application-details.module.css";
 import { NOTE_STORED_LIMIT, NOTE_TEXT_LIMIT, RichNoteEditor, RichNoteView, noteText } from "./rich-note";
@@ -17,13 +18,14 @@ function displayedBody(note: ApplicationNote) {
   return note.body.startsWith(phoneScreenPrefix) ? note.body.slice(phoneScreenPrefix.length) : note.body;
 }
 
-export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, fullPage = false, outcome }: {
+export default function PipelineCandidateNotes({ jobId, applicationId, en, onSessionLost, fullPage = false, outcome, offerHistory }: {
   jobId: string;
   applicationId: string;
   en: boolean;
   onSessionLost: () => void;
   fullPage?: boolean;
   outcome?: ApplicationState;
+  offerHistory?: OfferHistory[];
 }) {
   const [scope, setScope] = useState<ApplicationNoteScope>("SHARED");
   const [notes, setNotes] = useState<ApplicationNote[] | null>(null);
@@ -187,6 +189,7 @@ export default function PipelineCandidateNotes({ jobId, applicationId, en, onSes
       {outcome.closed_at && <small><time dateTime={outcome.closed_at}>{new Date(outcome.closed_at).toLocaleString(en ? "en-GB" : "vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</time> · {en ? "Internal only" : "Chỉ nội bộ"}</small>}
       {outcome.status === "REJECTED" && <NoticeStatusLine applicationId={applicationId} jobId={jobId} positionFilled={outcome.outcome_reason === "POSITION_FILLED"} closedAt={outcome.closed_at} en={en}/>}
     </div>}
+    {!!offerHistory?.length && <p className={styles.offeredLine}><strong>{en ? "Previously offered" : "Từng được offer"}</strong>: {offerHistory.map((h) => offerHistoryText(h, en)).join("; ")}</p>}
     <div className={styles.noteVisibility} role="group" aria-label={en ? "Note visibility" : "Phạm vi ghi chú"}>
       <label><input name={scopeGroup} type="radio" checked={scope === "SHARED"} disabled={saving}
         onChange={() => changeScope("SHARED")}/>{en ? "Shared with job team" : "Ghi chú chung cho team"}</label>

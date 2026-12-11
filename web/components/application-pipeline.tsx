@@ -28,6 +28,7 @@ import { listJobExperience } from "@/lib/job-experience";
 import CandidateActionsMenu from "./candidate-actions-menu";
 import RejectionMailDialog from "./rejection-mail-dialog";
 import CandidateNoticeBar from "./candidate-notice-bar";
+import { listOfferHistory, offerHistoryText, type OfferHistory } from "@/lib/offer-history";
 import { filledCount, listApplicationStates, outcomeError, statusView, stopCounts, stopGroupLabel, STOP_GROUPS, type ApplicationState } from "@/lib/application-outcomes";
 import { CandidateFeedbackRound, useCandidateInterviewRounds } from "./candidate-interview-progress";
 import HomeWorkDialog, { type DialogInterview } from "./home-work-dialog";
@@ -86,6 +87,9 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
   const jobLocked = job.status && job.status !== "OPEN" ? (en ? "This Job is not open: stage moves, interviews and offers are locked. You can still reject or mark withdrawn." : "Job không ở trạng thái Đang tuyển: khóa chuyển vòng, phỏng vấn và offer. Vẫn loại hoặc ghi nhận rút được.") : undefined;
   const [closingRest, setClosingRest] = useState(false);
   const [noticeVersion, setNoticeVersion] = useState(0);
+  // Peter 11/12: candidates whose approved offer ended without a hire are flagged "Từng được offer" (no salary/level).
+  const [offerHistory, setOfferHistory] = useState<Map<string, OfferHistory[]>>(new Map());
+  useEffect(() => { let live = true; void listOfferHistory(job.id).then((m) => { if (live) setOfferHistory(m); }); return () => { live = false; }; }, [job.id, states]);
   const [state, setState] = useState<State>("loading");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -611,9 +615,11 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
             return (
             <tr key={`${stage}:${application.application_id}`} className={selected?.application_id === application.application_id ? styles.selected : ""}>
               <td><input type="checkbox" aria-label={`Select ${application.candidate_name}`} checked={selected?.application_id === application.application_id} onChange={() => void openDetail(application)}/></td>
-              <td><button className={styles.candidateLink} type="button" title={application.candidate_name} onClick={() => void openDetail(application)}>{application.candidate_name}</button></td>
+              <td><button className={styles.candidateLink} type="button" title={application.candidate_name} onClick={() => void openDetail(application)}>{application.candidate_name}</button>
+                {offerHistory.has(application.application_id) && <span className={styles.offeredTag}
+                  title={(en ? "Previously offered: " : "Từng được offer: ") + offerHistory.get(application.application_id)!.map((h) => offerHistoryText(h, en)).join("; ")}>{en ? "Offered before" : "Từng offer"}</span>}</td>
               <td><span className={`${styles.stageBadge} ${stageBadges[stage] ?? ""}`}>{copy.stageLabel(stage)}</span></td>
-              {view ? <td><span className={`${styles.statusPill} ${styles[`tone_${view.tone}`] ?? ""}`}>{view.label}</span></td> :
+              {view ? <td><span className={`${styles.statusPill} ${styles[`tone_${view.tone}`] ?? ""}`} title={view.sub}>{view.label}</span></td> :
               <td className={round ? undefined : styles.emptyValue} title={roundsError ? (en ? "Could not load interview rounds" : "Chưa tải được vòng phỏng vấn") : undefined}>
                 {round ? <>
                   <span>{en ? "Round" : "Vòng"} {round.round_number}</span>
@@ -706,7 +712,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
         en={en} heading={MatchHeading} onSessionLost={onSessionLost}
         onScored={(id, score) => setAiScores((current) => new Map(current).set(id, score))} />}
       {detail && candidateTab === "notes" && <PipelineCandidateNotes key={detail.application.application_id} jobId={job.id}
-        applicationId={detail.application.application_id} outcome={canManageApplications ? stateById.get(detail.application.application_id) : undefined} fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />}
+        applicationId={detail.application.application_id} outcome={canManageApplications ? stateById.get(detail.application.application_id) : undefined} offerHistory={offerHistory.get(detail.application.application_id)} fullPage={applicationDetails} en={en} onSessionLost={onSessionLost} />}
       </div>
     </aside>}
     {feedbackDialog && feedbackDialog.round.application_id === detail?.application.application_id && viewerId &&

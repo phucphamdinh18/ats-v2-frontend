@@ -123,6 +123,7 @@ export function statusView(s: ApplicationState, en: boolean, now = new Date()): 
     case "DECLINED": return { label: en ? "Declined offer" : "Từ chối offer", tone: "red" };
     case "REJECTED": return { label: en ? "Offer not approved" : "Offer không được duyệt", tone: "red" };
     case "EXPIRED": return { label: en ? "Offer expired" : "Offer hết hạn", tone: "red" };
+    case "WITHDRAWN": if (s.status === "ACTIVE") return { label: en ? "Offer withdrawn" : "Offer đã rút", sub: en ? "Awaiting decision" : "Chờ quyết định", tone: "grey" }; break;
   }
   if (s.next_interview_at) return { label: en ? "Interview scheduled" : "Đã lên lịch PV", sub: [round(s.interview_round), shortDateTime(s.next_interview_at)].filter(Boolean).join(" · "), tone: "blue" };
   if (s.awaiting_feedback) return { label: en ? "Awaiting feedback" : "Chờ feedback", sub: [round(s.interview_round), s.last_interview_at && (en ? `${daysAgo(s.last_interview_at, now)}d ago` : `${daysAgo(s.last_interview_at, now)} ngày trước`)].filter(Boolean).join(" · "), tone: "orange" };

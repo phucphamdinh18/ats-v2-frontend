@@ -402,3 +402,5 @@ p>.feedbackLink{margin-left:8px}
 .noticeLine[data-tone="todo"]{color:#c81e36}
 .noticeAction{margin-left:8px;border:0;background:none;padding:0;color:#007bc0;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
 .noticeAction:disabled{opacity:.55;cursor:progress}
+.offeredTag{display:inline-block;margin-left:8px;padding:1px 7px;border:1px solid #d9c9ef;border-radius:10px;background:#f7f2fd;color:#5b3a8c;font-size:11px;font-weight:600;vertical-align:middle;white-space:nowrap}
+.offeredLine{margin:10px 0;padding:8px 12px;border-left:3px solid #8a5cc7;background:#f7f2fd;border-radius:4px;font-size:13px;color:#3b2a5a}
