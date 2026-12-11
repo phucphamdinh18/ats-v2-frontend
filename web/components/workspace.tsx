@@ -71,6 +71,8 @@ export default function Workspace() {
   const [localEmail, setLocalEmail] = useState("");
   const [localPassword, setLocalPassword] = useState("");
   const [error, setError] = useState("");
+  const [deletingJob, setDeletingJob] = useState(false);
+  const deleteJobLock = useRef(false);
   const [accessRequestStatus, setAccessRequestStatus] = useState<"ACTIVE" | "PENDING" | "REJECTED" | "DISABLED" | null>(null);
   const [accessRequestBusy, setAccessRequestBusy] = useState(false);
   const [calendarConnectionNotice, setCalendarConnectionNotice] = useState("");
@@ -401,6 +403,30 @@ export default function Workspace() {
   }, [jobs]);
   const reviewAllowed = !!allowed && canReview(access.roles);
   const adminAllowed = !!allowed && access.roles.includes("ADMIN");
+  const canDeleteJob = (job: Job) => adminAllowed || (!!allowed && !access?.membershipLoadFailed &&
+    !!access?.memberships.some(m => m.job_id === job.id && m.role === "TA_RECRUITER"));
+  async function deleteEmptyJob(job: Job) {
+    if (!canDeleteJob(job) || deleteJobLock.current) return;
+    const en = locale === "en";
+    if (!window.confirm(en ? `Permanently delete "${job.title}"? Only Jobs without applications or protected history can be deleted.` : `Xóa vĩnh viễn "${job.title}"? Chỉ xóa được Job chưa có hồ sơ hoặc lịch sử nghiệp vụ cần bảo lưu.`)) return;
+    deleteJobLock.current = true;
+    setDeletingJob(true);
+    try {
+      const { error: failure } = await getClient().rpc("ats_delete_empty_job", { p_job_id: job.id });
+      if (failure) throw failure;
+      setAccess(current => current ? {...current, jobs: current.jobs.filter(j => j.id !== job.id), memberships: current.memberships.filter(m => m.job_id !== job.id)} : current);
+      setSelectedJob(current => current?.id === job.id ? null : current);
+      await syncHomeSources();
+    } catch (cause) {
+      const message = (cause as {message?:string})?.message || "";
+      window.alert(message.includes("JOB_HAS_APPLICATIONS") || message.includes("JOB_HAS_HISTORY")
+        ? (en ? "This Job has applications or protected history. Close or cancel it instead." : "Job đã có hồ sơ hoặc lịch sử nghiệp vụ. Hãy đóng hoặc hủy Job thay vì xóa.")
+        : (en ? "Unable to delete Job. Refresh and check your access." : "Không thể xóa Job. Hãy tải lại và kiểm tra quyền."));
+    } finally {
+      deleteJobLock.current = false;
+      setDeletingJob(false);
+    }
+  }
   const selectedJobMemberships = selectedJob
     ? access?.memberships.filter((membership) => membership.job_id === selectedJob.id) || []
     : [];
@@ -833,6 +859,9 @@ export default function Workspace() {
                     <button type="button" className="secondary" onClick={() => setJobView("master")}>{locale === "en" ? "← Back to Job Openings" : "← Về danh sách Job"}</button>
                     <AdminConsole jobs={access.jobs} onRefresh={async () => { await refresh(true); setSearch(""); setStatus("ALL"); setJobView("master"); }} onAccessLost={invalidate} />
                   </> : jobView === "master" ? <BoschJobsMaster
+                    onDelete={job=>void deleteEmptyJob(job)}
+                    canDelete={canDeleteJob}
+                    deleting={deletingJob}
                     onEdit={adminAllowed ? job=>{setSelectedJob(job);setGuideOpen(false);setJobView("edit");} : undefined}
                     onCreate={adminAllowed ? () => { setGuideOpen(false); setJobView("create"); } : undefined}
                     jobs={jobs}

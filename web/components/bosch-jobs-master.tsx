@@ -15,6 +15,9 @@ import { jobFilled, jobPriorityLabel, jobStatusLabel, useJobTeamNames } from "@/
 type Props = {
   onCreate?: () => void;
   onEdit?: (job: Job) => void;
+  onDelete?: (job: Job) => void;
+  canDelete?: (job: Job) => boolean;
+  deleting?: boolean;
   jobs: Job[];
   allJobs: Job[];
   selectedJobId?: string | null;
@@ -51,7 +54,7 @@ function requestLabel(value: Job["request_type"]) {
 }
 
 export default function BoschJobsMaster({
-  jobs, allJobs, selectedJobId, query, onQuery, status, onStatus, onSelect, onOpen, onCreate, onEdit,
+  jobs, allJobs, selectedJobId, query, onQuery, status, onStatus, onSelect, onOpen, onCreate, onEdit, onDelete, canDelete, deleting,
 }: Props) {
   const { locale } = useLanguage();
   const en = locale === "en";
@@ -127,7 +130,7 @@ export default function BoschJobsMaster({
       <div className={styles.crumb}><strong>Jobs</strong></div>
       <div className={styles.tabs}>
         <span className={styles.tabActive}>{labels.overview}</span>
-        <JobActionsMenu job={selected} onCreate={onCreate} onEdit={onEdit} en={en}/>
+        <JobActionsMenu job={selected} onCreate={onCreate} onEdit={onEdit} onDelete={selected && canDelete?.(selected) ? onDelete : undefined} deleting={deleting} en={en}/>
       </div>
     </header>
     <div className={styles.workspace}>
