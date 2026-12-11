@@ -12,7 +12,7 @@ function deliverAtsCandidateNotification() {
     let sending=false;
     try {
       const recipient=String(job.recipient).trim().toLowerCase();
-      if (!/^((phuc\.phamdinh18|dinhphuc18101993)(\+[a-z0-9_-]{1,40})?|nguyen\.trong\.nghia\.81002119)@gmail\.com$/.test(recipient)) throw new Error('Not a Preview test mailbox.');
+      if (!ATS_PREVIEW_RECIPIENT_PATTERN.test(recipient)) throw new Error('Not a Preview test mailbox.');
       if(typeof job.subject!=='string'||typeof job.body!=='string')throw new Error('Invalid email.');
       sending=true;
       MailApp.sendEmail({to:recipient,subject:'[ATS PREVIEW] '+job.subject,body:job.body});

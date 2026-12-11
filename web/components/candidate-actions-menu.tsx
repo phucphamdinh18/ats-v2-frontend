@@ -74,7 +74,7 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
   function startClose(kind: CloseKind) {
     if(kind==="REJECT"){close();setRejectDialog(true);return;}
     setMode(kind); setNote(""); setError("");
-    setReason(kind === "REJECT" ? suggestedRejectReason(application.stage) : "ACCEPTED_OTHER_OFFER");
+    setReason("ACCEPTED_OTHER_OFFER");
   }
   async function confirm() {
     if (mode === "menu") return;
@@ -134,7 +134,7 @@ export default function CandidateActionsMenu({ application, en, busy, previous, 
         {item("reopen", <RotateCcw size={17} aria-hidden="true"/>, en ? "Reopen application" : "Mở lại hồ sơ",
           en ? "Only for closed applications" : "Chỉ dùng khi hồ sơ đã dừng", () => void reopen(), { disabled: !closed || !!jobLocked })}
         {mailStatus&&<p className={styles.hint}>{en?"Email":"Email"}: {mailStatus}{mailStatus==="QUEUED"&&mailDue?" · "+new Date(mailDue).toLocaleString(en?"en-GB":"vi-VN",{timeZone:"Asia/Ho_Chi_Minh"}):""}</p>}
-        {mailStatus==="FAILED"&&item("retry",<RotateCcw size={17}/>,en?"Retry email":"Gửi lại email",en?"Only confirmed failures":"Chỉ lỗi xác nhận chưa gửi",()=>{setSaving(true);void getClient().rpc("ats_retry_rejection_mail",{p_application_id:application.application_id}).then(({data,error})=>{if(error||!data)setError(error?.message||"Retry unavailable");else setMailStatus("QUEUED");}).finally(()=>setSaving(false));})}
+        {mailStatus==="FAILED"&&item("retry",<RotateCcw size={17}/>,en?"Retry email":"Gửi lại email",en?"Only confirmed failures":"Chỉ lỗi xác nhận chưa gửi",()=>{setSaving(true);void Promise.resolve(getClient().rpc("ats_retry_rejection_mail",{p_application_id:application.application_id})).then(({data,error})=>{if(error||!data)setError(error?.message||"Retry unavailable");else setMailStatus("QUEUED");}).finally(()=>setSaving(false));})}
         {error && <p className={styles.error} role="alert">{error}</p>}
       </> : <form onSubmit={(e) => { e.preventDefault(); void confirm(); }}>
         <div className={styles.head}>
