@@ -56,6 +56,13 @@ const errors: Record<string, [string, string]> = {
   HEADCOUNT_FULL: ["Job đã đủ HC (tính cả người đã nhận offer).", "This Job's headcount is already filled, counting accepted offers."],
   INTERVIEW_REQUIRED_BEFORE_OFFER: ["Cần phỏng vấn xong ít nhất 1 vòng trước khi offer.", "Finish at least one interview round before an offer."],
   INTERVIEW_NOT_PASSED: ["Vòng phỏng vấn cuối bị đánh Không đạt nên không offer được.", "The last interview round was not passed."],
+  REJECTION_MAIL_WORKER_OFFLINE: ["Bộ gửi email (Apps Script) đang tạm ngưng. Thử lại sau vài phút hoặc tắt gửi email.", "The email worker (Apps Script) is offline. Try again in a few minutes or turn off email."],
+  PREVIEW_TEST_MAILBOX_REQUIRED: ["Preview chỉ gửi tới hộp thư TEST; email này không nằm trong danh sách cho phép.", "Preview only sends to TEST mailboxes; this address is not allowed."],
+  INVALID_EMAIL_SCHEDULE: ["Thời gian gửi không hợp lệ (chọn thời điểm trong tương lai, tối đa 90 ngày).", "Invalid delivery time (pick a future time within 90 days)."],
+  INVALID_EMAIL_CONTENT: ["Tiêu đề hoặc nội dung email không hợp lệ.", "The email subject or message is not valid."],
+  REJECTION_MAIL_SENDING: ["Email đang được gửi, thử lại sau ít phút.", "The email is being sent right now; try again in a few minutes."],
+  NOT_POSITION_FILLED: ["Hồ sơ không còn ở trạng thái đóng vì đã tuyển đủ.", "This application is no longer closed as Position filled."],
+  ALREADY_QUEUED: ["Email cho ứng viên này đã được lên lịch hoặc đã gửi.", "An email for this candidate is already scheduled or sent."],
   JOB_NOT_FILLED: ["Job chưa đủ HC nên chưa đóng hàng loạt được.", "The Job is not filled yet."],
 };
 const MISSING_FN = /Could not find the function|does not exist|PGRST202/i;

@@ -583,7 +583,7 @@ export default function ApplicationPipeline({ job, viewerId, onSessionLost, canV
       <button type="button" className={styles.retry} disabled={closingRest} onClick={() => setClosingRest(true)}>{closingRest ? (en ? "Closing…" : "Đang đóng…") : (en ? "Close all as Position filled" : "Đóng tất cả: Đã tuyển đủ")}</button>
     </div>}
     {closingRest&&<RejectionMailDialog en={en} job={{id:job.id,title:job.title}} onCancel={()=>setClosingRest(false)} onDone={message=>{setClosingRest(false);setOutcomeNotice(message);void refreshPipelineMetrics();void load();setNoticeVersion(v=>v+1);}}/>}
-    {canManageApplications && <CandidateNoticeBar jobId={job.id} jobTitle={job.title} en={en} version={noticeVersion}/>}
+    {canManageApplications && <CandidateNoticeBar jobId={job.id} en={en} version={noticeVersion}/>}
     {outcomeNotice && <div className={styles.notice} role="status">{outcomeNotice}<button type="button" className={styles.retry} onClick={() => setOutcomeNotice("")}>{en ? "Dismiss" : "Đóng"}</button></div>}
     {state === "loading" && <p className={styles.loadingStatus} role="status" aria-live="polite"><span className={styles.loadingSpinner} aria-hidden="true" />{copy.loading}</p>}
     {state === "forbidden" && <div className={`${styles.notice} ${styles.error}`} role="alert">{copy.forbidden}</div>}

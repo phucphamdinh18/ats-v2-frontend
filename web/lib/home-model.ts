@@ -3,7 +3,7 @@ import type { WorkflowOffer } from "./offer-approval";
 import type { Job } from "./policy";
 import type { JobRecruiter } from "./admin-jobs";
 import type { RecruitmentTask } from "./home-data";
-import { noticeDue, type CandidateNotice } from "./candidate-notice";
+import { noticeDue, noticePending, type CandidateNotice } from "./candidate-notice";
 export type HomePerspective =
   | "ADMIN"
   | "RECRUITER"
@@ -217,7 +217,7 @@ export function buildHomeTasks(input: {
   // Peter 2026-12-11: candidates closed as "Position filled" must get the "position filled" email within 7 days.
   if (["ADMIN", "RECRUITER"].includes(p) && input.notices?.length) {
     const byJob = new Map<string, CandidateNotice[]>();
-    for (const n of input.notices) if (!n.sent_at) byJob.set(n.job_id, [...(byJob.get(n.job_id) ?? []), n]);
+    for (const n of input.notices) if (noticePending(n)) byJob.set(n.job_id, [...(byJob.get(n.job_id) ?? []), n]);
     for (const [jobId, list] of byJob) {
       const due = noticeDue(list.reduce((a, b) => (a.closed_at < b.closed_at ? a : b)).closed_at);
       const job = jobs.find((j) => j.id === jobId);
