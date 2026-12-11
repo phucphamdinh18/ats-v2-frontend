@@ -8,8 +8,12 @@ import { getClient } from "./supabase";
 export type OfferHistory = { application_id: string; job_id: string; job_title: string; offer_status: string; approved_at: string; ended_at: string | null };
 
 export async function listOfferHistory(jobId: string): Promise<Map<string, OfferHistory[]>> {
-  const { data, error } = await getClient().rpc("ats_offer_history", { p_job_id: jobId });
-  if (error) return new Map();
+  let data: unknown;
+  try {
+    const result = await getClient().rpc("ats_offer_history", { p_job_id: jobId });
+    if (result.error) return new Map();
+    data = result.data;
+  } catch { return new Map(); } // Optional extra: never break the pipeline.
   const map = new Map<string, OfferHistory[]>();
   for (const row of (data ?? []) as OfferHistory[]) map.set(row.application_id, [...(map.get(row.application_id) ?? []), row]);
   return map;
