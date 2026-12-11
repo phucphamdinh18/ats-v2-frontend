@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Lock, LockOpen, Link2, ListChecks, Pencil, Printer, RefreshCw, RotateCcw, Search, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Activity, Info, Lock, LockOpen, Link2, ListChecks, Pencil, Printer, RefreshCw, RotateCcw, Search, Sparkles } from "lucide-react";
 import type { Job } from "@/lib/policy";
 import { outcomeError } from "@/lib/application-outcomes";
 import { jobsInScope, OTHER_SOURCE, periodRange, unitOf, UNSET, type JobData, type PeriodRange } from "@/lib/recruitment-report";
@@ -11,6 +11,7 @@ import {
   type Dashboard, type DashPeriod, type Narrative, type NarrativeText, type Stage, type StuckJob,
 } from "@/lib/hiring-dashboard";
 import { useLanguage } from "./language";
+import { Calc, InfoTip } from "./info-tip";
 import styles from "./hiring-dashboard.module.css";
 
 const dash = "—";
@@ -170,6 +171,18 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
       </button>
     </div>
 
+    <div className={styles.legend} aria-label={tr("Cách đọc ký hiệu", "How to read the symbols")}>
+      <b>{tr("Cách đọc", "How to read")}</b>
+      <span><i className={styles.lgNow}/>{tr("Kỳ đang xem", "Selected period")}</span>
+      <span><i className={styles.lgPrev}/>{tr("Kỳ so sánh (viền hoặc vạch xám)", "Comparison period (outline or grey tick)")}</span>
+      <span><em className={styles.good}>▲▼</em>{tr("xanh = tốt hơn", "green = better")}</span>
+      <span><em className={styles.bad}>▲▼</em>{tr("đỏ = xấu hơn", "red = worse")}</span>
+      <span><em>±</em>{tr("chênh lệch so với kỳ so sánh", "change vs the comparison period")}</span>
+      <span><em>{tr("điểm", "pts")}</em>{tr("chênh lệch giữa hai tỷ lệ %, ví dụ 65% → 74% = +9 điểm", "difference between two percentages, e.g. 65% → 74% = +9 pts")}</span>
+      <span><em>{dash}</em>{tr("chưa có số để tính hoặc để so", "no data to calculate or compare yet")}</span>
+      <span><Info size={14} aria-hidden="true"/>{tr("rê chuột hoặc bấm để xem cách tính", "hover or click for the formula")}</span>
+    </div>
+
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {!d && !error && <p className={styles.muted}>{tr("Đang tải hoạt động từ ATS…", "Loading ATS activity…")}</p>}
     {d && body(d)}
@@ -215,29 +228,29 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
     const current = (): NarrativeText => ({ ...shown, jobs: d.stuck.map((s) => ({ id: s.job.id, next: jobStep(s) })) });
 
     /* ---- KPI tiles ---- */
-    type Kpi = { id: string; tags: string[]; label: string; value: string; sub: string; diff: string | null; good: boolean | null; now: number; before: number | null; max: number; text: string };
+    type Kpi = { id: string; tags: string[]; label: string; tip: [string, ReactNode]; value: string; sub: string; diff: string | null; good: boolean | null; now: number; before: number | null; max: number; text: string };
     const kpis: Kpi[] = [
-      { id: "k_fill", tags: ["hire", "trend"], label: "HC Fill Rate", value: d.fill.now.pct == null ? dash : `${d.fill.now.pct}%`,
+      { id: "k_fill", tags: ["hire", "trend"], label: "HC Fill Rate", tip: [tr("Tỷ lệ chỗ cần tuyển đã có người.", "Share of headcount that already has a person."), tr("HC đã lấp ÷ tổng HC của các Job đang xem. HC đã lấp = ứng viên Hired + ứng viên đã nhận offer (chờ onboard), không vượt quá HC của từng Job.", "Filled HC ÷ total HC of the Jobs in view. Filled = hired + offer accepted (waiting to onboard), capped at each Job's HC.")], value: d.fill.now.pct == null ? dash : `${d.fill.now.pct}%`,
         sub: tr(`${d.fill.now.num}/${d.fill.now.den} HC đã lấp`, `${d.fill.now.num}/${d.fill.now.den} HC filled`),
         diff: fillDiff == null || !d.hasPrev ? null : `${signed(fillDiff)} ${tr("điểm", "pts")}`, good: fillDiff == null || !fillDiff ? null : fillDiff > 0,
         now: d.fill.now.pct ?? 0, before: d.hasPrev ? d.fill.before.pct : null, max: 100,
         text: tr(`HC Fill Rate: ${d.fill.now.num}/${d.fill.now.den} HC đã lấp (hired hoặc đã nhận offer). Liên quan: bước Hired và xu hướng HC.`, `HC fill rate: ${d.fill.now.num}/${d.fill.now.den} HC filled. Linked: Hired step and the HC trend.`) },
-      { id: "k_ttc", tags: ["hire", "trend", "close"], label: tr("Số ngày để đóng Job", "Avg Time-to-Close Job"), value: d.timeToClose.now == null ? dash : tr(`${d.timeToClose.now} ngày`, `${d.timeToClose.now} d`),
+      { id: "k_ttc", tags: ["hire", "trend", "close"], label: tr("Số ngày để đóng Job", "Avg Time-to-Close Job"), tip: [tr("Trung bình mất bao lâu để tuyển đủ và đóng một Job.", "How long it takes on average to fill and close a Job."), tr("Trung bình (ngày đóng Job − ngày duyệt Job). Chỉ tính Job đóng trong kỳ và đã tuyển được người; Job hủy không tính. Càng thấp càng tốt.", "Average of (close date − approval date). Only Jobs closed in the period with a hire; cancelled Jobs excluded. Lower is better.")], value: d.timeToClose.now == null ? dash : tr(`${d.timeToClose.now} ngày`, `${d.timeToClose.now} d`),
         sub: tr(`Từ duyệt Job đến đóng · ${d.timeToClose.jobs} Job đã đóng trong kỳ`, `Approval to close · ${d.timeToClose.jobs} Jobs closed`),
         diff: ttcDiff == null ? null : `${signed(ttcDiff)} ${tr("ngày", "d")}`, good: ttcDiff == null || !ttcDiff ? null : ttcDiff < 0,
         now: d.timeToClose.now ?? 0, before: d.timeToClose.before, max: Math.max(1, d.timeToClose.now ?? 0, d.timeToClose.before ?? 0),
         text: tr(`Job tuyển đủ người được đóng trung bình sau ${d.timeToClose.now ?? dash} ngày kể từ ngày duyệt (${prev}: ${d.timeToClose.before ?? dash}).`, `Filled Jobs close ${d.timeToClose.now ?? dash} days after approval on average (${prev}: ${d.timeToClose.before ?? dash}).`) },
-      { id: "k_ttf", tags: ["interview", "offer"], label: "Avg Time-to-Fill", value: d.timeToFill.now == null ? dash : tr(`${d.timeToFill.now} ngày`, `${d.timeToFill.now} d`),
+      { id: "k_ttf", tags: ["interview", "offer"], label: "Avg Time-to-Fill", tip: [tr("Trung bình mất bao lâu để có một người cho Job.", "How long it takes on average to get one person for a Job."), tr("Với mỗi người hired trong kỳ: ngày hired − ngày duyệt Job; rồi lấy trung bình. Càng thấp càng tốt.", "For each person hired in the period: hire date − Job approval date; then averaged. Lower is better.")], value: d.timeToFill.now == null ? dash : tr(`${d.timeToFill.now} ngày`, `${d.timeToFill.now} d`),
         sub: tr("Từ duyệt Job đến từng người hired", "Job approval to each hire"),
         diff: ttfDiff == null ? null : `${signed(ttfDiff)} ${tr("ngày", "d")}`, good: ttfDiff == null || !ttfDiff ? null : ttfDiff < 0,
         now: d.timeToFill.now ?? 0, before: d.timeToFill.before, max: Math.max(1, d.timeToFill.now ?? 0, d.timeToFill.before ?? 0),
         text: tr("Time-to-Fill bị kéo dài chủ yếu ở Phỏng vấn và Offer: xem các Job đang kẹt ở hai bước này.", "Time to fill grows mostly at Interview and Offer: see the Jobs stuck there.") },
-      { id: "k_pipe", tags: ["new", "screen", "interview"], label: "Active Pipeline", value: fmt(d.pipeline.active),
+      { id: "k_pipe", tags: ["new", "screen", "interview"], label: "Active Pipeline", tip: [tr("Số ứng viên đang được xử lý ngay lúc này.", "Candidates being processed right now."), tr("Ứng viên còn hoạt động (chưa hired, chưa bị loại, chưa rút) ở các Job đang xem. Số ± so sánh số ứng viên MỚI trong kỳ với kỳ so sánh.", "Candidates still active (not hired, rejected or withdrawn) on the Jobs in view. The ± compares NEW candidates in the period with the comparison period.")], value: fmt(d.pipeline.active),
         sub: tr(`ứng viên đang xử lý · ${d.pipeline.jobs} Job · ${d.pipeline.newNow} mới`, `active · ${d.pipeline.jobs} Jobs · ${d.pipeline.newNow} new`),
         diff: d.hasPrev ? `${signed(newDiff)} ${tr("mới", "new")}` : null, good: !d.hasPrev || !newDiff ? null : newDiff > 0,
         now: d.pipeline.newNow, before: d.hasPrev ? d.pipeline.newBefore : null, max: Math.max(1, d.pipeline.newNow, d.pipeline.newBefore),
         text: tr(`${d.pipeline.active} ứng viên đang xử lý; ${d.pipeline.newNow} ứng viên mới trong kỳ (${prev}: ${d.pipeline.newBefore}).`, `${d.pipeline.active} active candidates; ${d.pipeline.newNow} new this period (${prev}: ${d.pipeline.newBefore}).`) },
-      { id: "k_offer", tags: offerTags, label: "Offer Accept Rate", value: d.offerAccept.now.pct == null ? dash : `${d.offerAccept.now.pct}%`,
+      { id: "k_offer", tags: offerTags, label: "Offer Accept Rate", tip: [tr("Trong các offer đã có kết quả, bao nhiêu % được ứng viên nhận.", "Of the offers with an answer, the share candidates accepted."), tr("Offer được nhận ÷ (nhận + từ chối + hết hạn). Chỉ tính offer gửi trong kỳ; offer chưa có trả lời không tính.", "Accepted ÷ (accepted + declined + expired). Offers sent in the period only; unanswered offers are not counted.")], value: d.offerAccept.now.pct == null ? dash : `${d.offerAccept.now.pct}%`,
         sub: tr(`${d.offerAccept.now.num}/${d.offerAccept.now.den} offer được nhận`, `${d.offerAccept.now.num}/${d.offerAccept.now.den} accepted`),
         diff: oaDiff == null ? null : `${signed(oaDiff)} ${tr("điểm", "pts")}`, good: oaDiff == null || !oaDiff ? null : oaDiff > 0,
         now: d.offerAccept.now.pct ?? 0, before: d.offerAccept.before.pct, max: 100,
@@ -304,7 +317,7 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
 
       <div className={styles.kpis}>
         {kpis.map((k) => <button type="button" key={k.id} {...bind(k.id, k.tags, k.text)} aria-pressed={pinned?.id === k.id} className={`${styles.kpi} ${lk(k.id, k.tags)}`}>
-          <span className={styles.kpiLabel}>{k.label}</span>
+          <span className={styles.kpiLabel}>{k.label}<InfoTip title={k.label}>{k.tip[0]}<Calc label={tr("Cách tính", "How it is calculated")}>{k.tip[1]}</Calc></InfoTip></span>
           <span className={styles.kpiValue}><strong>{k.value}</strong>{k.diff && <em className={k.good == null ? styles.muted : k.good ? styles.good : styles.bad}>{k.diff.startsWith("+") ? "▲ " : k.diff.startsWith("−") ? "▼ " : ""}{k.diff}</em>}</span>
           <small>{k.sub}</small>
           <span className={styles.mini} aria-hidden="true">
@@ -316,7 +329,7 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
 
       <div className={styles.grid2}>
         <section className={styles.panel} aria-label={tr("Phễu tuyển dụng", "Hiring funnel")}>
-          <h2>{weak ? tr(`Phễu tuyển dụng: rơi nhiều nhất ở bước → ${stageName[weak.key]} (${weak.conv}%)`, `Funnel: biggest drop at → ${stageName[weak.key]} (${weak.conv}%)`) : tr("Phễu tuyển dụng", "Hiring funnel")}</h2>
+          <h2>{weak ? tr(`Phễu tuyển dụng: rơi nhiều nhất ở bước → ${stageName[weak.key]} (${weak.conv}%)`, `Funnel: biggest drop at → ${stageName[weak.key]} (${weak.conv}%)`) : tr("Phễu tuyển dụng", "Hiring funnel")}<InfoTip title={tr("Phễu tuyển dụng", "Hiring funnel")}>{tr("Bao nhiêu ứng viên đi tới từng bước trong kỳ, và bước nào rơi nhiều nhất.", "How many candidates reached each step in the period, and where most drop out.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Mỗi ứng viên được đếm 1 lần ở mỗi bước họ đạt tới trong kỳ. % = số ở bước này ÷ số ở bước trước (chỉ hiện khi bước trước có ≥ 3 ứng viên). Bước có % thấp nhất là chỗ rơi nhiều nhất; ▼ đỏ khi % giảm từ 5 điểm trở lên so với kỳ so sánh.", "Each candidate counts once per step reached in the period. % = this step ÷ previous step (shown when the previous step has ≥ 3). The lowest % is the biggest drop; red ▼ when it fell 5+ pts vs the comparison period.")}</Calc></InfoTip></h2>
           <p className={styles.panelSub}>{tr(`Số ứng viên tới từng bước trong kỳ · thanh đậm = ${periodName(d.range)}, vạch xám = ${prev} · % = tỉ lệ chuyển từ bước trước (cần ≥ 3 ứng viên)`, `Candidates reaching each step · solid = ${periodName(d.range)}, grey tick = ${prev} · % = conversion from the previous step (needs ≥ 3)`)}</p>
           <div className={styles.funnel}>
             {d.funnel.map((f) => {
@@ -338,7 +351,7 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
         <section {...bind("trend", ["trend", "hire", "close"], tr(`HC mở mới và số người hired theo tháng. Còn thiếu ${d.backlog} HC.`, `HC opened and hires per month. ${d.backlog} HC still open.`))} className={`${styles.panel} ${styles.clickPanel} ${lk("trend", ["trend", "hire", "close"])}`} aria-label={tr("HC mở và tuyển theo tháng", "HC opened and hired per month")} tabIndex={0}>
           <h2>{d.report.hires.now >= d.opened.now && d.opened.now + d.report.hires.now > 0
             ? tr(`Tuyển được ${d.report.hires.now} người, bằng hoặc hơn ${d.opened.now} HC mở mới · còn thiếu ${d.backlog} HC`, `${d.report.hires.now} hired vs ${d.opened.now} HC opened · ${d.backlog} HC still open`)
-            : tr(`HC mở mới (${d.opened.now}) nhiều hơn số người tuyển được (${d.report.hires.now}) · còn thiếu ${d.backlog} HC`, `More HC opened (${d.opened.now}) than hired (${d.report.hires.now}) · ${d.backlog} HC still open`)}</h2>
+            : tr(`HC mở mới (${d.opened.now}) nhiều hơn số người tuyển được (${d.report.hires.now}) · còn thiếu ${d.backlog} HC`, `More HC opened (${d.opened.now}) than hired (${d.report.hires.now}) · ${d.backlog} HC still open`)}<InfoTip title={tr("HC mở và tuyển theo tháng", "HC opened and hired per month")}>{tr("So sánh nhu cầu tuyển mới với số người tuyển được mỗi tháng.", "Compares new hiring demand with people hired each month.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("HC mở mới = tổng HC của các Job, xếp vào tháng Job được duyệt. Hired = số người hired trong tháng. Còn thiếu = HC chưa có người của các Job đang tuyển, tính tại thời điểm hiện tại.", "HC opened = total HC of Jobs, by the month they were approved. Hired = people hired in the month. Still open = HC without a person on live Jobs, as of now.")}</Calc></InfoTip></h2>
           <p className={styles.panelSub}><i className={`${styles.sw} ${styles.swOpen}`}/>{tr("HC mở mới (theo ngày duyệt Job)", "HC opened (by Job approval date)")} <i className={`${styles.sw} ${styles.swHire}`}/>Hired · {tr("nền xám = kỳ đang xem", "grey band = selected period")}</p>
           <div className={styles.cols} style={{ gridTemplateColumns: `repeat(${d.trend.length},minmax(0,1fr))` }} role="img" aria-label={tr("HC mở mới và hired theo tháng", "HC opened and hired per month")}>
             {d.trend.map((t) => <div key={t.start.getTime()} className={`${styles.col} ${t.current ? styles.colCur : ""}`}>
@@ -361,15 +374,15 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
         <section className={`${styles.panel} ${styles.span2}`} aria-label={tr("Job kẹt lâu nhất", "Most stuck Jobs")}>
           <h2>{d.stuck.length
             ? tr(`Job kẹt lâu nhất: ${d.stuck[0].job.title} đứng yên ${d.stuck[0].idleDays} ngày`, `Most stuck: ${d.stuck[0].job.title}, idle ${d.stuck[0].idleDays} days`)
-            : tr("Không có Job đang tuyển còn thiếu HC", "No live Job with open HC")}</h2>
+            : tr("Không có Job đang tuyển còn thiếu HC", "No live Job with open HC")}<InfoTip title={tr("Job kẹt lâu nhất", "Most stuck Jobs")}>{tr("5 Job đang tuyển, còn thiếu người, lâu nhất không có tiến triển.", "The 5 live Jobs with open HC that have gone longest without progress.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr(`Ngày đứng yên = số ngày từ hoạt động gần nhất của Job (ứng viên mới, chuyển bước, phỏng vấn, offer), hoặc từ ngày duyệt nếu chưa có hoạt động. Đỏ khi từ ${STUCK_DAYS} ngày. "Kẹt ở" = bước đang có ứng viên chờ. HC = đã lấp / tổng HC.`, `Idle days = days since the Job's last activity (new candidate, stage move, interview, offer), or since approval if none. Red from ${STUCK_DAYS} days. "Stuck at" = the step where candidates are waiting. HC = filled / total HC.`)}</Calc></InfoTip></h2>
           <p className={styles.panelSub}>{tr(`Job đang tuyển còn thiếu HC, xếp theo số ngày không có tiến triển (ứng viên mới, chuyển bước, phỏng vấn, offer) · đỏ khi từ ${STUCK_DAYS} ngày`, `Live Jobs with open HC, by days without any movement · red from ${STUCK_DAYS} days`)}</p>
           {d.stuck.length ? <div className={styles.scroll}><table className={styles.table}>
             <thead><tr>
               <th scope="col" style={{ width: "28%" }}>Job</th>
               <th scope="col" style={{ width: "16%" }}>Department · Section</th>
               <th scope="col" style={{ width: "18%" }}>{tr("Kẹt ở", "Stuck at")}</th>
-              <th scope="col" className={styles.numCell} style={{ width: "9%" }}>{tr("Ngày đứng yên", "Idle days")}</th>
-              <th scope="col" className={styles.numCell} style={{ width: "7%" }}>HC</th>
+              <th scope="col" className={styles.numCell} style={{ width: "9%" }}>{tr("Ngày đứng yên", "Idle days")}<InfoTip title={tr("Ngày đứng yên", "Idle days")}>{tr("Job đã bao lâu không có gì thay đổi.", "How long nothing has changed on the Job.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr(`Hôm nay − ngày của hoạt động gần nhất (ứng viên mới, chuyển bước, phỏng vấn, offer). Đỏ khi từ ${STUCK_DAYS} ngày.`, `Today − date of the last activity (new candidate, stage move, interview, offer). Red from ${STUCK_DAYS} days.`)}</Calc></InfoTip></th>
+              <th scope="col" className={styles.numCell} style={{ width: "7%" }}>HC<InfoTip title={"HC"}>{tr("Headcount: số người Job cần tuyển.", "Headcount: how many people the Job needs.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Đã lấp / tổng HC. Đã lấp = hired + đã nhận offer.", "Filled / total HC. Filled = hired + offer accepted.")}</Calc></InfoTip></th>
               <th scope="col" style={{ width: "22%" }}>{tr("Việc tiếp theo", "Next step")}{source !== "rule" && <Sparkles size={12} aria-label="AI" className={styles.aiMark}/>}</th>
             </tr></thead>
             <tbody>{d.stuck.map((s) => {
@@ -391,8 +404,8 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
 
         <section className={styles.panel} aria-label={tr("Lý do dừng", "Stop reasons")}>
           {enoughReasons ? <>
-            <h2>{tr(`"${stopName(d.stops[0].key, en)}" là lý do dừng số 1 (${d.stops[0].share}%)`, `"${stopName(d.stops[0].key, en)}" is the top stop reason (${d.stops[0].share}%)`)}</h2>
-            <p className={styles.panelSub}>{tr(`${d.stopInfo.analysed} hồ sơ dừng có lý do · Δ = thay đổi tỷ trọng so với ${prev}`, `${d.stopInfo.analysed} stops with a reason · Δ = change in share vs ${prev}`)}</p>
+            <h2>{tr(`"${stopName(d.stops[0].key, en)}" là lý do dừng số 1 (${d.stops[0].share}%)`, `"${stopName(d.stops[0].key, en)}" is the top stop reason (${d.stops[0].share}%)`)}<InfoTip title={tr("Lý do dừng", "Stop reasons")}>{tr("Vì sao ứng viên dừng lại: bị loại, tự rút hoặc từ chối offer.", "Why candidates stopped: rejected, withdrew or declined the offer.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Tỷ trọng = số hồ sơ có lý do này ÷ số hồ sơ dừng có lý do trong kỳ. ± = chênh lệch điểm % so với kỳ so sánh; ▲ đỏ = lý do này tăng (xấu hơn). Không tính hồ sơ đóng vì vị trí đã đủ người và hồ sơ chưa ghi lý do.", "Share = applications with this reason ÷ stopped applications with a reason in the period. ± = change in pts vs the comparison period; red ▲ = this reason grew (worse). Excludes applications closed because the seat was filled and those without a reason.")}</Calc></InfoTip></h2>
+            <p className={styles.panelSub}>{tr(`${d.stopInfo.analysed} hồ sơ dừng có lý do · số ± = thay đổi tỷ trọng (điểm %) so với ${prev}`, `${d.stopInfo.analysed} stops with a reason · ± = change in share (pts) vs ${prev}`)}</p>
             <div className={styles.stops}>{d.stops.slice(0, 6).map((s) => {
               const id = reasonTag(s.key), tags = [id, ...(s.stage ? [s.stage] : [])];
               const diff = s.before == null ? null : s.share - s.before;
@@ -418,22 +431,22 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
       </div>
 
       <section className={styles.panel} aria-label={tr("Kênh tuyển dụng", "Hiring channels")}>
-        <h2>{best ? tr(`Kênh hiệu quả nhất: ${sourceName(best.source)}, ${best.hires.now} người được tuyển${best.conversion != null ? ` (${best.conversion}% ứng viên mới thành hired)` : ""}`, `Most effective channel: ${sourceName(best.source)}, ${best.hires.now} hired${best.conversion != null ? ` (${best.conversion}% of new candidates hired)` : ""}`) : tr("Kênh tuyển dụng: chưa có người được tuyển trong kỳ", "Hiring channels: no hires this period")}</h2>
-        <p className={styles.panelSub}>{tr(`Nguồn ghi trên hồ sơ · Hiệu quả = hired ÷ ứng viên mới trong kỳ (cần ≥ 3 ứng viên) · Δ so với ${prev}`, `Source recorded on the application · Effectiveness = hired ÷ new candidates (needs ≥ 3) · Δ vs ${prev}`)}</p>
+        <h2>{best ? tr(`Kênh hiệu quả nhất: ${sourceName(best.source)}, ${best.hires.now} người được tuyển${best.conversion != null ? ` (${best.conversion}% ứng viên mới thành hired)` : ""}`, `Most effective channel: ${sourceName(best.source)}, ${best.hires.now} hired${best.conversion != null ? ` (${best.conversion}% of new candidates hired)` : ""}`) : tr("Kênh tuyển dụng: chưa có người được tuyển trong kỳ", "Hiring channels: no hires this period")}<InfoTip title={tr("Kênh tuyển dụng", "Hiring channels")}>{tr("Ứng viên đến từ đâu và kênh nào ra người nhiều nhất.", "Where candidates come from and which channel produces the most hires.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Nguồn lấy theo trường Nguồn trên hồ sơ ứng viên. Hiệu quả nhất = kênh có nhiều người hired nhất (bằng nhau thì xét % hiệu quả); không tính nhóm Khác / chưa ghi nguồn.", "Source is the Source field on the application. Most effective = channel with the most hires (ties broken by effectiveness %); Other / not recorded is excluded.")}</Calc></InfoTip></h2>
+        <p className={styles.panelSub}>{tr(`Nguồn ghi trên hồ sơ · Hiệu quả = hired ÷ ứng viên mới trong kỳ (cần ≥ 3 ứng viên) · cột ± = chênh lệch so với ${prev}`, `Source recorded on the application · Effectiveness = hired ÷ new candidates (needs ≥ 3) · ± column = change vs ${prev}`)}</p>
         {d.channels.length ? <div className={styles.scroll}><table className={styles.table}>
           <thead><tr>
             <th scope="col" style={{ width: "28%" }}>{tr("Kênh / nguồn", "Channel / source")}</th>
-            <th scope="col" className={styles.numCell} style={{ width: "13%" }}>{tr("Ứng viên mới", "New")}</th>
-            <th scope="col" className={styles.numCell} style={{ width: "9%" }}>Δ</th>
-            <th scope="col" className={styles.numCell} style={{ width: "10%" }}>Hired</th>
-            <th scope="col" className={styles.numCell} style={{ width: "9%" }}>Δ</th>
-            <th scope="col" style={{ width: "31%" }}>{tr("Hiệu quả (hired / mới)", "Effectiveness (hired / new)")}</th>
+            <th scope="col" className={styles.numCell} style={{ width: "13%" }}>{tr("Ứng viên mới", "New")}<InfoTip title={tr("Ứng viên mới", "New candidates")}>{tr("Số hồ sơ mới vào từ kênh này trong kỳ.", "New applications from this channel in the period.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Đếm hồ sơ có ngày tạo nằm trong kỳ, theo Nguồn trên hồ sơ.", "Applications created in the period, by their Source.")}</Calc></InfoTip></th>
+            <th scope="col" className={styles.numCell} style={{ width: "9%" }}>{tr(`± ${prev}`, `± ${prev}`)}<InfoTip title={tr("Cột ±", "± column")}>{tr("Chênh lệch so với kỳ so sánh, ví dụ +12 = nhiều hơn 12.", "Change vs the comparison period, e.g. +12 = 12 more.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr(`Số kỳ này − số của ${prev} (cùng số ngày). Hiện "—" khi ${prev} chưa có dữ liệu để so.`, `This period − ${prev} (same number of days). Shows "—" when ${prev} has no data to compare.`)}</Calc></InfoTip></th>
+            <th scope="col" className={styles.numCell} style={{ width: "10%" }}>Hired<InfoTip title={"Hired"}>{tr("Số người được tuyển từ kênh này trong kỳ.", "People hired from this channel in the period.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Đếm ứng viên chuyển sang Hired trong kỳ, theo Nguồn trên hồ sơ.", "Candidates moved to Hired in the period, by their Source.")}</Calc></InfoTip></th>
+            <th scope="col" className={styles.numCell} style={{ width: "9%" }}>{tr(`± ${prev}`, `± ${prev}`)}</th>
+            <th scope="col" style={{ width: "31%" }}>{tr("Hiệu quả (hired / mới)", "Effectiveness (hired / new)")}<InfoTip title={tr("Hiệu quả", "Effectiveness")}>{tr("Cứ 100 ứng viên mới từ kênh này thì có bao nhiêu người được tuyển.", "Out of 100 new candidates from this channel, how many got hired.")}<Calc label={tr("Cách tính", "How it is calculated")}>{tr("Hired ÷ ứng viên mới × 100%. Chỉ tính khi kênh có từ 3 ứng viên mới; ít hơn thì hiện \"—\" vì số quá nhỏ để kết luận.", "Hired ÷ new candidates × 100%. Only when the channel has 3+ new candidates; otherwise \"—\" because the sample is too small.")}</Calc></InfoTip></th>
           </tr></thead>
           <tbody>{d.channels.map((c) => {
             const id = `src:${c.source}`, tags = ["new", "hire", id];
             const text = tr(`${sourceName(c.source)}: ${c.newApplicants.now} ứng viên mới (${c.share}% tổng), ${c.hires.now} hired${c.conversion != null ? `, hiệu quả ${c.conversion}%` : ""}.`, `${sourceName(c.source)}: ${c.newApplicants.now} new (${c.share}%), ${c.hires.now} hired${c.conversion != null ? `, ${c.conversion}% effective` : ""}.`);
             const b = bind(id, tags, text);
-            const delta = (x: { diff: number }) => (d.hasPrev ? <span className={x.diff > 0 ? styles.good : x.diff < 0 ? styles.bad : styles.muted}>{signed(x.diff)}</span> : <span className={styles.muted}>{dash}</span>);
+            const delta = (x: { diff: number }) => (d.hasPrev ? <span className={x.diff > 0 ? styles.good : x.diff < 0 ? styles.bad : styles.muted}>{signed(x.diff)}</span> : <span className={styles.muted} title={tr(`${prev} chưa có dữ liệu để so`, `No ${prev} data to compare`)}>{dash}</span>);
             return <tr key={c.source} onMouseEnter={b.onMouseEnter} onMouseLeave={b.onMouseLeave} onClick={b.onClick} className={`${styles.clickRow} ${lk(id, tags)}`}>
               <th scope="row">{sourceName(c.source)}{best?.source === c.source && <span className={styles.badge}>{tr("Hiệu quả nhất", "Best")}</span>}</th>
               <td className={styles.numCell}>{c.newApplicants.now}</td>
@@ -447,8 +460,8 @@ export default function HiringDashboard({ jobs, onRefresh, admin = false, onOpen
       </section>
 
       <p className={styles.note}>{tr(
-        `Cách đọc: đậm = kỳ hiện tại, xám/viền = ${prev} (cùng số ngày đã trôi qua). ▲▼ xanh = tốt hơn, đỏ = xấu hơn. Đếm giống Pipeline › Theo tuần. HC đã lấp = hired + đã nhận offer. Time-to-Fill = ngày hired − ngày duyệt Job. Số ngày để đóng Job = ngày đóng − ngày duyệt, Job đóng vì đã tuyển được người. Số liệu luôn do ATS tính; AI chỉ viết lời.`,
-        `How to read: solid = current period, grey/outline = ${prev} (same elapsed days). ▲▼ green = better, red = worse. Same counting as Pipeline › Weekly. Filled HC = hired + offer accepted. Time to fill = hire date − Job approval date. Time to close = close date − approval date, Jobs closed with a hire. Numbers are always computed by the ATS; AI only writes the words.`)}</p>
+        `Kỳ so sánh ${prev} luôn lấy cùng số ngày đã trôi qua để so công bằng. Cách đếm giống Pipeline › Theo tuần. Số liệu luôn do ATS tính; AI chỉ viết lời. Bấm biểu tượng ⓘ cạnh mỗi chỉ số để xem cách tính.`,
+        `${prev} always covers the same number of elapsed days, for a fair comparison. Same counting as Pipeline › Weekly. Numbers are always computed by the ATS; AI only writes the words. Click the ⓘ next to each metric for its formula.`)}</p>
     </>;
   }
 }

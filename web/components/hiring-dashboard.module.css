@@ -140,3 +140,12 @@
 @media(max-width:1300px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.editGrid{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr)}.span2{grid-column:auto}}
 @media(max-width:700px){.scr{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:minmax(0,1fr)}.fRow{grid-template-columns:84px minmax(0,1fr) 110px}}
+
+/* "Cách đọc" legend (Peter 2026-12-11: explain symbols for every reader, SaaS style) */
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px;color:#425166}
+.legend>b{font-weight:800;color:var(--navy);text-transform:uppercase;font-size:12px;letter-spacing:.04em}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend em{font-style:normal;font-weight:800;color:#283a54}
+.lgNow,.lgPrev{display:inline-block;width:18px;height:10px}
+.lgNow{background:#004975}
+.lgPrev{border:1.5px solid #6b7682;background:#fff}
