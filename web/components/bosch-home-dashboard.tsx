@@ -1,4 +1,5 @@
 "use client";
+import { listCandidateNotices, type CandidateNotice } from "@/lib/candidate-notice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readViewState, writeViewState } from "@/lib/view-state";
 import {
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   UserRound,
   Video,
+  Mail,
 } from "lucide-react";
 import type { Job } from "@/lib/policy";
 import type { InterviewWorklistItem } from "@/lib/interviews";
@@ -71,6 +73,7 @@ const groups: Record<HomeTask["group"], [string, string]> = {
   followup: ["Theo dõi phản hồi", "Follow-up"],
   approval: ["Đề xuất chờ tôi duyệt", "My pending approvals"],
   job: ["Job cần xử lý", "Job reminders"],
+  notice: ["Báo kết quả cho ứng viên", "Tell candidates"],
 };
 type DueBucket = "overdue" | "today" | "week" | "later" | "nodue";
 const bucketOrder: DueBucket[] = ["overdue", "today", "week", "later", "nodue"];
@@ -88,6 +91,7 @@ const icons = {
   followup: CalendarClock,
   approval: ClipboardCheck,
   job: BriefcaseBusiness,
+  notice: Mail,
 };
 export default function BoschHomeDashboard({
   jobs,
@@ -106,9 +110,12 @@ export default function BoschHomeDashboard({
   const { locale } = useLanguage(),
     en = locale === "en",
     tr = (vi: string, english: string) => (en ? english : vi);
+  const canNotice = useRef(false);
+  canNotice.current = roles.some((r) => r === "ADMIN" || r === "RECRUITER");
   const [interviews, setInterviews] = useState<InterviewWorklistItem[]>([]),
     [tasks, setTasks] = useState<RecruitmentTask[]>([]),
-    [offers, setOffers] = useState<WorkflowOffer[]>([]);
+    [offers, setOffers] = useState<WorkflowOffer[]>([]),
+    [notices, setNotices] = useState<CandidateNotice[]>([]);
   const [busy, setBusy] = useState(true),
     [errors, setErrors] = useState<Record<string, boolean>>({}),
     [now, setNow] = useState(Date.now());
@@ -148,6 +155,8 @@ export default function BoschHomeDashboard({
       allMyTasks(current),
       allHomeOffers(current),
     ]);
+    // "Position filled" notices: optional (needs candidate_notice SQL); a failure only hides the reminder.
+    const pendingNotices = canNotice.current ? await listCandidateNotices(null, true).catch(() => []) : [];
     if (!current()) return;
     const failed: Record<string, boolean> = {};
     r.forEach((x, index) => {
@@ -160,6 +169,7 @@ export default function BoschHomeDashboard({
     setInterviews(r[0].status === "fulfilled" ? r[0].value : []);
     setTasks(r[1].status === "fulfilled" ? r[1].value : []);
     setOffers(r[2].status === "fulfilled" ? r[2].value : []);
+    setNotices(Array.isArray(pendingNotices) ? pendingNotices : []);
     setErrors(failed);
     setNow(Date.now());
     loadedAt.current = Date.now();
@@ -220,9 +230,10 @@ export default function BoschHomeDashboard({
         tasks,
         interviews,
         offers,
+        notices,
         en,
       }),
-    [perspective, userId, userName, jobs, tasks, interviews, offers, en],
+    [perspective, userId, userName, jobs, tasks, interviews, offers, notices, en],
   );
   const taskError =
     !!errors.tasks ||

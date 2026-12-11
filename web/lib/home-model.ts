@@ -3,6 +3,7 @@ import type { WorkflowOffer } from "./offer-approval";
 import type { Job } from "./policy";
 import type { JobRecruiter } from "./admin-jobs";
 import type { RecruitmentTask } from "./home-data";
+import { noticeDue, type CandidateNotice } from "./candidate-notice";
 export type HomePerspective =
   | "ADMIN"
   | "RECRUITER"
@@ -32,7 +33,7 @@ export function homePerspectives(
 export type HomeTask = {
   id: string;
   group:
-    "applications" | "assigned" | "feedback" | "followup" | "approval" | "job";
+    "applications" | "assigned" | "feedback" | "followup" | "approval" | "job" | "notice";
   title: string;
   context: string;
   owner: string;
@@ -63,6 +64,7 @@ export function buildHomeTasks(input: {
   tasks: RecruitmentTask[];
   interviews: InterviewWorklistItem[];
   offers: WorkflowOffer[];
+  notices?: CandidateNotice[];
   en: boolean;
 }): HomeTask[] {
   const {
@@ -212,6 +214,28 @@ export function buildHomeTasks(input: {
         priority: !draft,
       });
     }
+  // Peter 2026-12-11: candidates closed as "Position filled" must get the "position filled" email within 7 days.
+  if (["ADMIN", "RECRUITER"].includes(p) && input.notices?.length) {
+    const byJob = new Map<string, CandidateNotice[]>();
+    for (const n of input.notices) if (!n.sent_at) byJob.set(n.job_id, [...(byJob.get(n.job_id) ?? []), n]);
+    for (const [jobId, list] of byJob) {
+      const due = noticeDue(list.reduce((a, b) => (a.closed_at < b.closed_at ? a : b)).closed_at);
+      const job = jobs.find((j) => j.id === jobId);
+      result.push({
+        id: `notice-${jobId}`,
+        group: "notice",
+        title: en ? `Tell ${list.length} candidate${list.length > 1 ? "s" : ""} the position is filled` : `Báo ${list.length} ứng viên: vị trí đã tuyển đủ`,
+        context: list[0].job_title,
+        ...jobRecruitingOwner(jobId, input.recruiters, en),
+        jobHeadcount: headcountFor(jobId),
+        due,
+        action: "job",
+        target: jobId,
+        job,
+        priority: Date.parse(due) < Date.now(),
+      });
+    }
+  }
   return result.sort(
     (a, b) =>
       Number(b.priority) - Number(a.priority) ||
