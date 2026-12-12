@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { isoWeek, dayLabel } from "@/lib/application-outcomes";
+import WeekPicker from "./week-picker";
 import { ApiError } from "@/lib/supabase";
 import {
   getJobInterviewFeedbackReport,
@@ -53,6 +55,10 @@ function periodLabel(start: string, period: InterviewReportPeriod, locale: Local
     day: "numeric", month: "short", year: long ? "numeric" : undefined, timeZone: "UTC",
   }).formatRange(startDate, endDate);
 }
+
+// API bucket dates are Vietnam-local Mondays, not UTC instants.
+const bucketDate = (start: string) => new Date(start + "T00:00:00+07:00");
+const bucketKey = (date: Date) => new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 
 function roundLabel(interview: InterviewReportAppointment, locale: Locale) {
   const type = {
@@ -345,12 +351,19 @@ export default function BoschJobInterviewReport({ jobId, jobTitle, viewerId, vie
         </div>}
         {selected && <div className={styles.navigation}>
           {!feedback && <button type="button" className={styles.iconButton} disabled={index <= 0} aria-label={en ? "Previous period" : "Kỳ trước"} onClick={() => setSelectedStart(buckets[index - 1].period_start)}><ChevronLeft size={18}/></button>}
-          <label className={styles.dateSelect}>
+          {feedback ? <>
+            <WeekPicker value={bucketDate(selected.period_start)}
+              min={bucketDate(buckets[0].period_start)} max={bucketDate(buckets[buckets.length - 1].period_start)}
+              label={`${en ? "Week" : "Tuần"} ${isoWeek(bucketDate(selected.period_start)).week} · ${dayLabel(bucketDate(selected.period_start))} – ${dayLabel(new Date(bucketDate(selected.period_start).getTime() + 6 * 86_400_000))} ${new Date(selected.period_start + "T00:00:00Z").getUTCFullYear()}`}
+              en={en} onChange={(week) => { const key = bucketKey(week); if (buckets.some((b) => b.period_start === key)) setSelectedStart(key); }}/>
+            <button type="button" className={styles.thisWeek} disabled={index === buckets.length - 1}
+              onClick={() => setSelectedStart(buckets[buckets.length - 1].period_start)}>{en ? "This week" : "Tuần này"}</button>
+          </> : <label className={styles.dateSelect}>
             <CalendarDays size={17} aria-hidden="true"/>
             <select aria-label={en ? "Select period" : "Chọn khoảng thời gian"} value={selected.period_start} onChange={(event) => setSelectedStart(event.target.value)}>
               {[...buckets].reverse().map((bucket) => <option key={bucket.period_start} value={bucket.period_start}>{periodLabel(bucket.period_start, reportPeriod, locale, true)}</option>)}
             </select>
-          </label>
+          </label>}
           {!feedback && <button type="button" className={styles.iconButton} disabled={index >= buckets.length - 1} aria-label={en ? "Next period" : "Kỳ sau"} onClick={() => setSelectedStart(buckets[index + 1].period_start)}><ChevronRight size={18}/></button>}
         </div>}
       </div>

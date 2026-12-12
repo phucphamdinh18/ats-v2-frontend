@@ -8,8 +8,8 @@ const DAY = 86_400_000, VN = 7 * 3600_000;
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** Calendar popover that picks a Monday-start week (Vietnam time). Peter, 2026-12-08. */
-export default function WeekPicker({ value, max, label, en, onChange }: {
-  value: Date; max: Date; label: string; en: boolean; onChange: (weekStart: Date) => void;
+export default function WeekPicker({ value, max, min, label, en, onChange }: {
+  value: Date; max: Date; min?: Date; label: string; en: boolean; onChange: (weekStart: Date) => void;
 }) {
   const [open, setOpen] = useState(false);
   const local = (d: Date) => new Date(d.getTime() + VN);
@@ -32,11 +32,12 @@ export default function WeekPicker({ value, max, label, en, onChange }: {
   const gridStart = first - firstDow * DAY;
   const rows = Array.from({ length: 6 }, (_, r) => gridStart + r * 7 * DAY).filter((t, r) => r < 5 || new Date(t).getUTCMonth() === month.m);
   const toWeek = (localMonday: number) => new Date(localMonday - VN);
-  const selected = value.getTime(), maxT = max.getTime();
+  const selected = value.getTime(), maxT = max.getTime(), minT = min?.getTime() ?? -Infinity;
   const todayLocal = local(new Date());
   const todayKey = Date.UTC(todayLocal.getUTCFullYear(), todayLocal.getUTCMonth(), todayLocal.getUTCDate());
   const shift = (n: number) => setMonth(({ y, m }) => { const d = new Date(Date.UTC(y, m + n, 1)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() }; });
   const nextDisabled = toWeek(Date.UTC(month.y, month.m + 1, 1) - ((new Date(Date.UTC(month.y, month.m + 1, 1)).getUTCDay() + 6) % 7) * DAY).getTime() > maxT;
+  const prevDisabled = toWeek(first - firstDow * DAY).getTime() <= minT;
   const dows = en ? ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] : ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
   return <div className={styles.wrap} ref={wrap}>
@@ -45,14 +46,14 @@ export default function WeekPicker({ value, max, label, en, onChange }: {
     </button>
     {open && <div className={styles.pop} role="dialog" aria-label={en ? "Choose a week" : "Chọn tuần"}>
       <div className={styles.head}>
-        <button type="button" aria-label={en ? "Previous month" : "Tháng trước"} onClick={() => shift(-1)}><ChevronLeft size={16}/></button>
+        <button type="button" aria-label={en ? "Previous month" : "Tháng trước"} disabled={prevDisabled} onClick={() => shift(-1)}><ChevronLeft size={16}/></button>
         <strong>{en ? `${MONTHS_EN[month.m]} ${month.y}` : `Tháng ${month.m + 1}, ${month.y}`}</strong>
         <button type="button" aria-label={en ? "Next month" : "Tháng sau"} disabled={nextDisabled} onClick={() => shift(1)}><ChevronRight size={16}/></button>
       </div>
       <table className={styles.cal}>
         <thead><tr><th className={styles.wk}>{en ? "Wk" : "Tuần"}</th>{dows.map((d) => <th key={d}>{d}</th>)}</tr></thead>
         <tbody>{rows.map((monday) => {
-          const w = toWeek(monday), t = w.getTime(), future = t > maxT;
+          const w = toWeek(monday), t = w.getTime(), future = t > maxT || t < minT;
           const cls = [styles.row, t === selected ? styles.sel : "", hover === t && !future ? styles.hov : "", future ? styles.future : ""].join(" ");
           return <tr key={monday} className={cls} onMouseEnter={() => setHover(t)} onMouseLeave={() => setHover(null)}>
             <td className={styles.wk}>

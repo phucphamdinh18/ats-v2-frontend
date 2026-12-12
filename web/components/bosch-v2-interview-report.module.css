@@ -204,3 +204,6 @@
   .feedbackFilters { grid-template-columns: minmax(0, 1fr); }
   .funnel > div { grid-template-columns: minmax(110px, 1.1fr) minmax(0, 1fr); }
 }
+
+.thisWeek { min-height: 36px; padding: 0 10px; border: 1px solid #cad3de; border-radius: 6px; background: #fff; color: #0b4f8a; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.thisWeek:disabled { opacity: .45; cursor: default; }

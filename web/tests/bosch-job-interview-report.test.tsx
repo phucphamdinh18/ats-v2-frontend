@@ -285,3 +285,19 @@ it("uses candidate counts in the funnel, outcomes and comparison rather than rou
   expect(fetchReport.mock.calls).toEqual([["job-1", "WEEK", "ANALYSIS"], ["job-1", "MONTH", "ANALYSIS"]]);
   expect(within(screen.getByRole("region", { name: "Phễu tuyển dụng" })).getByText("41")).toBeTruthy();
 });
+
+
+it("selects a historical feedback week with the shared calendar and returns to the latest week", async () => {
+  fetchReport.mockResolvedValue(report);
+  render(<BoschJobInterviewReport jobId="job-1" view="feedback" onAccessLost={vi.fn()}/>);
+  const trigger = await screen.findByRole("button", { name: /Tuần 48 ·/ });
+  expect(screen.getByRole("button", { name: /Nguyễn Minh Đức/ })).toBeTruthy();
+  fireEvent.click(trigger);
+  const picker = within(screen.getByRole("dialog", { name: "Chọn tuần" }));
+  expect((picker.getByRole("button", { name: "Tuần 46" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((picker.getByRole("button", { name: "Tuần 49" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(picker.getByRole("button", { name: "Tuần 47" }));
+  expect(screen.queryByText("Nguyễn Minh Đức")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Tuần này" }));
+  expect(screen.getByRole("button", { name: /Nguyễn Minh Đức/ })).toBeTruthy();
+});
